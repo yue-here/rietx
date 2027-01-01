@@ -27,6 +27,7 @@ from ..history.tree import RefinementTree
 from ..refine import Refinement, mode_fixed_column
 from ..schemas.common import Mode, phase_modes
 from ..schemas.history import HistoryNode
+from ..schemas.modulation import modulated_outside_pawley
 from ..schemas.plan import PlanSpec
 from ..schemas.project import ProjectDoc
 from ..schemas.structure import (
@@ -42,6 +43,17 @@ METHODS: tuple[str, ...] = ("rietveld", "pawley")
 
 #: Why a phase with a cell and no atoms cannot be fitted by Rietveld.
 NO_ATOMS = "This phase has a cell and no atoms. Add them from a CIF."
+
+#: Why a modulated phase cannot be fitted by Rietveld (WP-2420).
+MODULATED = ("This phase has a modulation, and only a Pawley fit refines it: the atoms "
+             "give its satellites no intensity.")
+
+#: Why a bare cell cannot be given back a modulated phase's atoms: they come back
+#: with the modulation, on Pawley (WP-2420).
+MODULATED_BEFORE = ("The atoms of this phase are in step {step}, where it has a modulation, "
+                    "and a phase with a modulation is fitted by Pawley alone. Go to that step "
+                    "in the history to have the atoms back, and remove the modulation there "
+                    "for a Rietveld fit.")
 
 #: The ``ui`` key holding the Rietveld preset a switch to Pawley put aside.
 PLAN_KEY = "rietveld_plan"
@@ -97,25 +109,43 @@ def changed(before: Structure, mode_before: str, after: Structure,
 def conflict(structure: Structure, mode: str) -> str | None:
     """Why this model cannot be fitted under ``mode``, or ``None``.
 
-    ``phase_modes`` and ``refine._refuse_without_atoms`` refuse the same pairs
-    at the fit, in the python API's words.
+    ``phase_modes``, ``refine._refuse_without_atoms`` and
+    ``refine._refuse_modulation_outside_pawley`` refuse the same pairs at the
+    fit, in the python API's words.
     """
     if mode == "rietveld":
         bare = fitted_without_atoms(structure, "rietveld")
         if bare:
             return (f"{_named(bare)} a cell and no atoms, and cannot be refined in "
                     "rietveld mode; add the atoms from a CIF, or fit by Pawley")
-        return None
+        return modulation_conflict(structure, mode)
     held = [ph.name for ph in structure.phases if ph.intensities == "extracted"]
     if held and mode in ("lebail", "pawley"):
         return (f"{_named(held)} extracted intensities, which a fit in {mode} mode "
                 "would refine again; keep the mode 'rietveld'")
     marked = [ph.name for ph in structure.phases if ph.intensities == "pawley"]
     if marked and mode == "lebail":
+        # a phase with a modulation has no Rietveld to be switched to (WP-2420)
+        way_out = ("" if any(ph.modulation is not None for ph in structure.phases
+                             if ph.intensities == "pawley")
+                   else ", or switch it to Rietveld first")
         return (f"Le Bail and Pawley do not mix in one fit, and {', '.join(map(repr, marked))} "
                 "is set to Pawley; keep the mode 'rietveld', which fits it by "
-                "Pawley, or switch it to Rietveld first")
-    return None
+                f"Pawley{way_out}")
+    return modulation_conflict(structure, mode)
+
+
+def modulation_conflict(structure: Structure, mode: str) -> str | None:
+    """:func:`conflict`'s answer about modulated phases alone (WP-2420), which the
+    preview reads too: it draws a phase with no atoms, and not a modulated one
+    without its satellites."""
+    modulated = modulated_outside_pawley(structure, mode)
+    if not modulated:
+        return None
+    why = ("whose q Le Bail leaves near the value it starts from" if mode == "lebail"
+           else "whose satellites get no intensity from the atoms")
+    return (f"{_named(modulated)} a modulation, {why}, and cannot be refined in {mode} mode; "
+            + ("fit by Pawley" if mode == "rietveld" else "set the mode 'pawley'"))
 
 
 def _named(names: list[str]) -> str:
@@ -168,9 +198,14 @@ def choices(structure: Structure, mode: str, tree: RefinementTree,
         else:
             now = "pawley" if "pawley" in (mode, phase.intensities) else "rietveld"
         to_rietveld = why
-        if why is None and needs_atoms(phase):
+        if why is None and phase.modulation is not None:
+            to_rietveld = MODULATED
+        elif why is None and needs_atoms(phase):
             if back is None:
                 to_rietveld = NO_ATOMS
+            elif any(ph.modulation is not None
+                     for ph in back.state.structure.phases[i:i + 1]):
+                to_rietveld = MODULATED_BEFORE.format(step=back.id)
             else:
                 source = back.id
         out.append({"phase": i, "method": now, "choices": {
@@ -205,7 +240,7 @@ def ticks(ref: Refinement, head: str, target: Structure, phases: Iterable[int],
         reach = table.column_reach()
         modes = ["pawley" if k == i else "rietveld"
                  for k in range(len(was.structure.phases))]
-        moves = numbering_moves(was.structure, target)
+        moves = numbering_moves(was.structure, target, placed=False)
         for path in table.free_paths:
             if not (mode_fixed_column(reach.get(path, [path]), modes)
                     or (whole and path.startswith(f"phases.{i}."))):
@@ -226,10 +261,13 @@ def _from_structure(node: HistoryNode, i: int, name: str) -> bool:
 
 
 def follow_plan(doc: ProjectDoc, was: Mode, now: Mode, *, geometry_was: str,
-                geometry: str) -> bool:
+                geometry: str, modulated_was: bool = False,
+                modulated: bool = False) -> bool:
     """Expand ``doc``'s stored preset again once the effective method has gone
     from ``was`` to ``now``, or the instrument's geometry from
-    ``geometry_was`` to ``geometry``; ``True`` when the plan changed.
+    ``geometry_was`` to ``geometry``, or a phase has its first modulation
+    (``modulated_was`` to ``modulated``, WP-2420), whose vector a preset stored
+    before that leaves out; ``True`` when the plan changed.
 
     Left alone, Pawley's stages would run on a Rietveld phase and never free
     its scale, and a capillary's would run on a flat plate and refine the zero
@@ -237,16 +275,16 @@ def follow_plan(doc: ProjectDoc, was: Mode, now: Mode, *, geometry_was: str,
     and its name is kept under :data:`PLAN_KEY` so that a switch back to
     Rietveld brings it back.  An edited plan, and no plan, stay as they are.
     """
-    if doc.plan is None or (was, geometry_was) == (now, geometry):
+    if doc.plan is None or (was, geometry_was, modulated_was) == (now, geometry, modulated):
         return False
     kept = doc.ui.get(PLAN_KEY)
     if now == "rietveld" and was != now:
         doc.ui.pop(PLAN_KEY, None)
     # the plan is still the one that stood in for the kept preset
-    stands_in = kept in PLAN_INFO and doc.plan == PlanSpec.from_plan(
-        resolve_plan("mccusker_default", was, geometry_was))
+    stands_in = kept in PLAN_INFO and doc.plan._runs_as(PlanSpec.from_plan(
+        resolve_plan("mccusker_default", was, geometry_was)), was, modulated_was)
     name = ("mccusker_default" if stands_in
-            else doc.plan.preset_name(was, geometry_was))
+            else doc.plan.preset_name(was, geometry_was, modulated_was))
     if name is None:
         return False
     if now not in PLAN_INFO[name].modes:
@@ -264,8 +302,13 @@ def follow_plan(doc: ProjectDoc, was: Mode, now: Mode, *, geometry_was: str,
 
 def restored(source: Structure, current: Structure) -> Structure:
     """``source``'s phases fitted by Rietveld, then the phases of ``current``
-    that were added since: those with atoms, under a name ``source`` lacks."""
+    that were added since: those with atoms, under a name ``source`` lacks.  A
+    modulated phase stays on Pawley, the one method that fits it (WP-2420), and
+    a phase with a held table keeps it, as :func:`marked` leaves it."""
     out = marked(source, "rietveld")
+    for phase in out.phases:
+        if phase.modulation is not None and phase.intensities != "extracted":
+            phase.intensities = "pawley"
     names = {ph.name for ph in out.phases}
     out.phases.extend(ph.model_copy(deep=True) for ph in current.phases
                       if ph.name not in names and not is_scaffold_phase(ph))

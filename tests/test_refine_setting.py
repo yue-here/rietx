@@ -12,6 +12,7 @@ set to refine beside a cell that refines is refused before the first stage, and
 
 from __future__ import annotations
 
+import math
 from pathlib import Path
 
 import pytest
@@ -21,7 +22,7 @@ from rietx.params.vector import ParameterTable
 from rietx.refine import replay
 from rietx.schemas.common import Parameter
 from rietx.schemas.instrument import Instrument
-from rietx.schemas.structure import Atom, Cell, Phase, Structure
+from rietx.schemas.structure import AnisoU, Atom, Cell, Phase, Structure
 from tests.test_absent_phase import _absent_phase_inputs
 from tests.test_refine_synthetic import perturbed_models, synthesize
 
@@ -755,3 +756,135 @@ def test_a_plan_that_is_no_plan_is_refused_before_any_work(nac_data):
     with pytest.raises(TypeError, match=r"plan=3 is not a plan.*run_stage"):
         ref.fit(nac_data, plan=3, telemetry=False)
     assert ref.history is None
+
+
+# ---------------------------------------------- a displacement that changes form
+B = "phases.0.atoms.B"
+
+
+def _switched(ref, to_tensor, *, biso="keep", tensor=None, move=0.0):
+    """B's displacement in its other form, by an edit written as a caller writes one."""
+    s = ref.structure.model_copy(deep=True)
+    atom = s.phases[0].atoms[1]
+    if biso != "keep":
+        atom.biso.vary = biso
+    if to_tensor:
+        atom.aniso = AnisoU.isotropic(atom.biso.value / (8 * math.pi**2),
+                                      s.phases[0].cell, vary=tensor)
+    else:
+        atom.aniso = None
+    atom.x.value += move
+    ref.edit(structure=s)
+    return {r.path.removeprefix(B + "."): r.vary for r in ref.parameters()
+            if r.path.startswith((B + ".biso", B + ".adp."))}
+
+
+def test_a_fixed_biso_stays_fixed_as_a_tensor_and_a_plan_does_not_free_it(data):
+    """Yue's answer of 2026-12-31 (WP-2435), from his ruling of 2026-12-05: what a person fixed is not freed
+    later.  The tensor arrived left to the plan, whose displacement stage then refined it."""
+    ref = _ref()
+    ref.set_vary(f"{B}.biso", False)
+    assert _switched(ref, True) == {"adp.0": False, "adp.1": False, "biso": False}
+    before = ref.structure.phases[0].atoms[1].aniso.values()
+    ref.set_values({"phases.0.atoms.La.biso": 0.5})
+    result = ref.fit(data, plan=rx.RefinementPlan(stages=[
+        rx.Stage("all", ["phases.*.scale", "phases.*.atoms.*.biso", "phases.*.atoms.*.adp.*"])]))
+    assert ref.structure.phases[0].atoms[1].aniso.values() == pytest.approx(before, abs=1e-15)
+    assert f"{B}.adp.0" in result.stages[0].blocked_by_hold
+    assert ref.structure.phases[0].atoms[0].biso.value != 0.5            # La's, which nobody fixed, refined
+
+
+def test_a_fixed_tensor_stays_fixed_as_a_biso():
+    ref = _ref()
+    _switched(ref, True)
+    ref.set_vary(f"{B}.adp.*", False)
+    assert _switched(ref, False) == {"biso": False}
+    assert ref.structure.phases[0].atoms[1].biso.vary is False
+
+
+@pytest.mark.parametrize("tensor, expected", [(True, None), (None, False)])
+def test_a_fixed_biso_comes_back_fixed_unless_its_tensor_was_set_to_refine(tensor, expected):
+    """Setting the tensor to refine releases the displacement; returning it to the plan says nothing."""
+    ref = _ref()
+    ref.set_vary(f"{B}.biso", False)
+    _switched(ref, True)
+    ref.set_vary(f"{B}.adp.*", tensor)
+    _switched(ref, False)
+    assert ref.structure.phases[0].atoms[1].biso.vary is expected
+
+
+def test_a_flag_on_a_component_symmetry_holds_at_zero_fixes_no_biso():
+    """A tensor written with its zero components at ``vary=False``, which nothing reads."""
+    ref = _ref()
+    _switched(ref, True)
+    s = ref.structure.model_copy(deep=True)
+    s.phases[0].atoms[1].aniso.u12.vary = False
+    ref.edit(structure=s)
+    assert _switched(ref, False)["biso"] is None
+
+
+@pytest.mark.parametrize("u12", [False, True])
+def test_a_flag_on_a_component_symmetry_holds_at_zero_frees_no_fixed_biso(u12):
+    """The same flag on the tensor an edit declares says nothing of the components that move."""
+    ref = _ref()
+    ref.set_vary(f"{B}.biso", False)
+    s = ref.structure.model_copy(deep=True)
+    atom = s.phases[0].atoms[1]
+    atom.aniso = AnisoU.isotropic(0.01, s.phases[0].cell)
+    atom.aniso.u12.vary = u12
+    ref.edit(structure=s)
+    assert {r.vary for r in ref.parameters() if r.path.startswith(f"{B}.adp.")} == {False}
+
+
+@pytest.mark.parametrize("before, after, expected", [
+    ("P m -3 m", "P 1", None),                      # held at zero before: nobody fixed the tensor
+    ("P 1", "P m -3 m", False),                     # a component that moved, and was fixed
+])
+def test_a_tensor_is_read_in_the_group_it_was_in_when_the_edit_changes_the_group(before, after, expected):
+    ref = _ref()
+    s = ref.structure.model_copy(deep=True)
+    s.phases[0].space_group = before
+    s.phases[0].atoms[1].aniso = AnisoU.isotropic(0.01, s.phases[0].cell)
+    s.phases[0].atoms[1].aniso.u12.vary = False
+    ref.edit(structure=s)
+    s = ref.structure.model_copy(deep=True)
+    s.phases[0].space_group = after
+    s.phases[0].atoms[1].aniso = None
+    ref.edit(structure=s)
+    assert ref.structure.phases[0].atoms[1].biso.vary is expected
+
+
+@pytest.mark.parametrize("fixed, edit, expected", [
+    (False, {}, None),                              # nobody fixed it
+    (False, {"biso": False}, None),                 # the edit's own False: a tensor needs a Biso that does not refine
+    (True, {"tensor": True}, True),                 # the edit says to refine the tensor
+    (True, {"biso": None}, None),                   # the edit released it
+])
+def test_what_the_edit_says_of_a_new_tensor_wins(fixed, edit, expected):
+    ref = _ref()
+    if fixed:
+        ref.set_vary(f"{B}.biso", False)
+    assert _switched(ref, True, **edit)["adp.0"] is expected
+
+
+@pytest.mark.parametrize("edit, expected", [({"biso": True}, True), ({"move": 0.01}, None)])
+def test_a_biso_the_edit_sets_or_another_file_brings_is_read_as_given(edit, expected):
+    """An atom that also stands elsewhere is a new file's, whose Biso nobody fixed."""
+    ref = _ref()
+    _switched(ref, True)
+    ref.set_vary(f"{B}.adp.*", False)
+    assert _switched(ref, False, **edit)["biso"] is expected
+
+
+def test_a_fix_goes_with_its_own_atom_when_the_list_is_reordered():
+    ref = _ref()
+    ref.set_vary(f"{B}.biso", False)
+    s = ref.structure.model_copy(deep=True)
+    s.phases[0].atoms[0].aniso = AnisoU.isotropic(0.01, s.phases[0].cell)    # nobody fixed La's
+    ref.edit(structure=s)
+    assert ref.structure.phases[0].atoms[0].aniso.u11.vary is None
+    s = ref.structure.model_copy(deep=True)
+    s.phases[0].atoms.reverse()
+    s.phases[0].atoms[0].aniso = AnisoU.isotropic(0.01, s.phases[0].cell)
+    ref.edit(structure=s)
+    assert {a.label: a.aniso.u11.vary for a in ref.structure.phases[0].atoms} == {"B": False, "La": None}

@@ -289,6 +289,22 @@ is free from the current values, so a re-fit in one stage is what their users do
 
 Surveyed 2026-11-27 for WP-2317 (R5(c)), which replaced the GSAS-II, FullProf and TOPAS rows and added the last five.
 
+**Correlated parameters** (2026-12-31, WP-2317, #2721). A test on each parameter's own shift over its
+esd cannot see a step along a well-measured combination of parameters, since correlation widens every
+single esd. Which programs could miss it:
+
+| Program | What the stop reads | Sees a correlated step? | Status |
+|---|---|---|---|
+| FullProf, Jana2020, McCusker et al. (1999) §7 | the largest shift over its own esd | no | as in the table above |
+| GSAS-I | Σ(shift/esd)² with each parameter's own esd ("GSAS considers the refinement to be converged when Σ(shift/ε)² is less than this", Toby's slides, slide 25) | no | checked (manual), re-read |
+| cctbx `lstbx` (Olex2's refinement engine; the link to Olex2 is recall) | the largest shift over its esd under `convergence_as_shift_over_esd` = 1e-5 (`scitbx/lstbx/normal_eqns_solving.py`) | only through its much smaller limit | checked (source) |
+| GSAS-II, TOPAS | the fall in χ² the last cycles made | yes, once a cycle has made it | as in the table above |
+| MINUIT, the particle-physics fitter | the predicted fall to the minimum: stop when "the estimated vertical distance to the minimum (EDM) is less than 0.001\*[tolerance]\*UP", tolerance 0.1, so 1e-4 in χ² (`TMinuit.cxx`, help text of MIGRAD) | yes | checked (source) |
+| R `nls` | the "relative-offset convergence criterion" of Bates & Watts: the part of the residual a step can still remove over the part it cannot, √(ΔᵀAΔ/S) at 1e-5 (`nls.R`, `convCrit`) | yes | checked (source) |
+
+The last two are the joint shift in other units. Both programs outside diffraction that were read use
+it, and no diffraction program read does.
+
 ### What a reported refinement is expected to show
 
 A test the field applies to the final cycle, separate from what stops a program.
@@ -320,7 +336,7 @@ Surveyed 2026-10-26 for WP-2052 (issue #1088); the GSAS-II lines re-read 2026-11
 
 | Program | When a site's multiplicity is decided | Status |
 |---|---|---|
-| rietx | at the first `fit()` or `run_stage()`, from the coordinates the call starts at; every stage compile and the closing compile reuse it, later calls on the same `Refinement` or `JointRefinement`, and a series' next pattern, keep it until the site's coordinates, occupancy or space group change, and a return to a step in the history brings its fit's back (WP-2418, WP-1990); a rigid body keeps the site symmetry its fit began with until its pose, an occupancy or the group changes, and a cell set later moves its atoms without ending that (WP-2418); and `SITE_MULTIPLICITY_KEPT` names a site the returned coordinates would recount | checked (source) |
+| rietx | at the first `fit()` or `run_stage()`, from the coordinates the call starts at; every stage compile and the closing compile reuse it, later calls on the same `Refinement` or `JointRefinement`, and a series' next pattern, keep it until the site's coordinates, occupancy or space group change, and a return to a step in the history brings its fit's back (WP-2418, WP-1990); a rigid body keeps the site symmetry its fit began with until its pose, an occupancy or the group changes, and a cell set later moves its atoms without ending that (WP-2418); and `SITE_MULTIPLICITY_KEPT` names a site the returned coordinates would recount; the refinement CIF states such a site as one atom of the fitted content (#2716) | checked (source) |
 | GSAS-II | once, at setup: `Amul` is read from the stored atom record (`GSASIIstrIO.py:1762`) and the structure factor weights every operation by `Mult·frac/nOps` (`GSASIIstrMath.py:1279`); it is rewritten only when the user edits or transforms the atom. Because every operation is summed at that weight, a site that leaves a special position keeps `Mult·frac` atoms per cell; rietx gives such a site its full orbit at its occupancy, as it did before WP-2052, and only a rigid body's pose reaches that case | checked (source), 5.8.4 |
 | TOPAS, FullProf, RIETAN-FP, BGMN, MAUD, EasyDiffraction | | not checked |
 
@@ -955,7 +971,7 @@ data point not used for refinement". It states no meaning for a null.
 
 | Program | What it does with the column |
 |---|---|
-| rietx | Reads it as 1/σ² when every entry is ≥ 0 and one is positive; a zero excludes its own point. Any negative or null entry drops the whole column to the Poisson σ. A run of `.` at an end of the scan whose calculated intensity is `.` too becomes an excluded region (2026-12-27). A column that grows with the intensity, as esds do, is still read as 1/σ², with a warning since 2026-12-23 (#1449) (checked (source), `io/formats/pdcif.py`) |
+| rietx | Reads it as 1/σ² when every entry is ≥ 0 and one is positive. Any negative or null entry drops the whole column to the Poisson σ. A zero excludes its own point, whichever item gives σ (2026-12-30; before, only where the column gave it), unless the column holds a negative entry or no positive one. A run of `.` at an end of the scan whose calculated intensity is `.` too becomes an excluded region (2026-12-27). A column that grows with the intensity, as esds do, is still read as 1/σ², with a warning since 2026-12-23 (#1449) (checked (source), `io/formats/pdcif.py`) |
 | GSAS-II 5.8.4 | `G2pwd_CIF.py:300-306` turns a null into a weight of 0 and passes a negative through unchecked. The line that would use the result, `w = np.array(vl)`, is commented out (`:334`). The weights come from the intensity's own su, else √y, whatever the weight column holds (checked (source); PyCifRW parses `?` and `.` as `None` and `-0.5` as itself, ran) |
 | MAUD 3.07 | `CIFDataFile.java:161, 219` sets each weight from √I and reads no weight or su column (checked (source) at tag v3.07) |
 | FullProf 8.20 | No pdCIF data input in the manual (checked (manual)) |
@@ -3942,6 +3958,12 @@ Measured on rietx at `8627f7915`:
   `${CLAUDE_PROJECT_DIR}` in `args`: the create hook because the reference promises no start
   directory, the remove hook because a relative path failed. The remove hook also moves out of
   the tree before it deletes anything.
+- Claude Code records each running session in `<config dir>/sessions/<pid>.json` and removes the
+  file at exit (its page on the `.claude` directory). `claude agents --json` prints them for
+  scripts, `cwd` included. It took 0.22-0.24 s a call and reads one config directory. Measured on
+  Windows, 2026-12-30, CLI 2.1.358: the file's `cwd` followed `EnterWorktree` and `ExitWorktree`
+  within a second, and `procStart` was the process's creation time. The hooks read the files
+  on Windows, which has no supported call for another process's directory (WP-2385).
 - That subagent made one tool call and used 99 916 tokens over two requests, about 50 000 a
   request. The root file and the design rules are about 22 700 of those, at four bytes a token.
 - The readers' and the GUI's nested rulebooks are 48 932 and 44 900 characters, above the
@@ -4523,3 +4545,24 @@ observed between determinations at room and reduced temperatures"
 § 12.2.1; checked (manual)). It gives a reason and no test, and a molecular crystal measured
 warm and cold can pass it. So rietx sets no number: it refuses another space group or another
 order of the axes, and reports the cell each pattern was fitted on.
+
+## A list of projects beside the work
+
+Surveyed 2026-12-30 for WP-2438: where a program lists what a person can open, and how it holds
+more than one thing open. Every row was read on the page linked unless marked.
+
+| Program or guide | The list | More than one open | Status |
+|---|---|---|---|
+| VS Code | the left Primary Side Bar, toggled by Ctrl+B. The Explorer in it is used to "browse, open, and manage the files and folders in your project". One click opens a preview tab ([interface](https://code.visualstudio.com/docs/editing/getting-started/userinterface)) | a tab for each file | checked (manual) |
+| VS Code's guide for extensions | 3 to 5 views in a side bar at most, no deep nesting, at most three actions on an item ([side bars](https://code.visualstudio.com/api/ux-guidelines/sidebars), [views](https://code.visualstudio.com/api/ux-guidelines/views)) | not applicable | checked (manual) |
+| JetBrains IDEs | a project widget in the header lists recent projects | the second project asks for this window or a new one. Project tabs exist only on macOS, by merging windows ([projects](https://www.jetbrains.com/help/idea/open-close-and-move-projects.html)) | checked (manual) |
+| Microsoft's NavigationView | a left pane for 5 to 10 destinations. It docks from 1008 px, shows icons from 641 to 1007 px and a button below. Opened in a narrow window it overlays. "Two levels is ideal" ([guidance](https://learn.microsoft.com/en-us/windows/apps/design/controls/navigationview)) | not applicable | checked (manual) |
+| Claude Code, desktop | sessions in a left bar, grouped by project and filtered by status ([desktop](https://code.claude.com/docs/en/desktop)). A row in its agent view names the work, its activity and its age ([agent view](https://code.claude.com/docs/en/agent-view)) | one session shown, others running | checked (manual) |
+| Origin | the Project Explorer docks, floats or hides itself, and lists the inside of one project ([page](https://docs.originlab.com/origin-help/project-explorer/)) | one project a session | checked (manual) |
+| Nielsen Norman Group | a vertical list suits a broad or growing set and costs width ([vertical navigation](https://www.nngroup.com/articles/vertical-nav/)) | few tabs, and no stacked rows of them ([tabs](https://www.nngroup.com/articles/tabs-used-right/)) | checked (manual) |
+| GSAS-II | a tree of the inside of one project | one project a window | recall |
+
+What it adds up to. A left list docks where there is room and overlays where there is not. It stays
+two levels deep. Tabs hold the documents inside a project, and a second project usually gets a
+window. Profex's site states neither a project list nor tabs. Apple's guidance on side bars did not
+load. TOPAS and FullProf were not checked, nor were Cursor and Codex.

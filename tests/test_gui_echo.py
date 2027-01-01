@@ -99,6 +99,9 @@ ALONE = {
     "Params.svelte: del structure.phases": SHOWN,
     "Params.svelte: ref.edit(structure=ref.history[": SHOWN,
     "Params.svelte: structure.phases[{}].intensities": SHOWN,
+    "Params.svelte: {}  # ref.edit(structure=…)": SHOWN,
+    "Params.svelte: {}  # ref.edit(instrument=…)": SHOWN,
+    "paramtree.ts: instrument.extra_components.{}": "a peak's place in the tree, never printed",
     "Params.svelte: ref.edit(structure=structure_from_cif": SHOWN,
     "SpaceGroup.svelte: structure.phases": SHOWN,
     "Plan.svelte: p.doc.plan = {}, {}": "shows the plan's length and name; its script is the plan",
@@ -395,8 +398,53 @@ def edits_of_the_whole_structure(pair):
     out = w.structure_aniso({"path": B, "on": True})
     pair.model(structure=out["structure"])
     pair.same()
+    for body in ({"feature": "stephens_strain"}, {"feature": "march_dollase", "axis": [0, 0, 1]},
+                 {"feature": "spherical_harmonics_texture", "order": 4},
+                 {"feature": "stephens_strain", "on": False}):
+        pair.model(structure=w.structure_feature({"phase": 0, **body})["structure"])
     out = w.params_patch({"atoms": {B: {"label": "B1"}}})
     pair.model(structure=w.structure()["structure"])
+
+
+@act(STRUCTURE)
+def corrections_off_and_on_after_a_run_freed_them(pair):
+    """Each comes back left to the plan in both, and so does a texture about another
+    axis.  A harmonic coefficient that two orders share keeps its tick in both."""
+    w = pair.window
+    calls = {"extinction": (w.structure_feature, {"phase": 0, "feature": "primary_extinction"}),
+             "preferred_orientation": (w.structure_feature, {
+                 "phase": 0, "feature": "march_dollase", "axis": [0, 0, 1]}),
+             "atoms.B.adp": (w.structure_aniso, {"path": B})}
+    for route, body in calls.values():
+        route({**body, "on": True})
+    w.run({"kind": "stage", "stage": {"name": "s", "max_iter": 2, "turn_on": [
+        f"phases.0.{stem}*" for stem in calls]}})
+    pair.idle()
+
+    def ticked() -> list[str]:
+        """The corrections with a free row."""
+        free = pair.p.refinement._working_table().free_paths
+        return [x for x in (*calls, "texture") if any(f"phases.0.{x}" in p for p in free)]
+
+    assert ticked() == list(calls)
+    pair.start()
+    for on in (False, True):
+        for route, body in calls.values():
+            pair.model(structure=route({**body, "on": on})["structure"])
+            pair.same()
+    assert not ticked()
+    for first, then in (({"feature": "march_dollase", "axis": [1, 1, 0]},
+                         {"feature": "march_dollase", "axis": [1, 0, 0]}),
+                        ({"feature": "spherical_harmonics_texture", "order": 4},
+                         {"feature": "spherical_harmonics_texture", "order": 6})):
+        pair.model(structure=w.structure_feature({"phase": 0, **first})["structure"])
+        stem = "texture" if "order" in first else "preferred_orientation"
+        for p in (pair.p, pair.copy["p"]):
+            assert p.refinement._free_again(
+                [r.path for r in p.refinement.parameters() if f"phases.0.{stem}." in r.path])
+        pair.model(structure=w.structure_feature({"phase": 0, **then})["structure"])
+        assert ticked() == (["texture"] if stem == "texture" else [])
+        pair.same()
 
 
 @act(STRUCTURE)
@@ -449,6 +497,40 @@ def another_geometry(pair):
     pair.same()
     w.params_patch({"values": {"instrument.zero_shift": 0.0212345678901}})
     pair.line("Instrument.svelte: ref.set_values(", repr({"instrument.zero_shift": 0.0212345678901}))
+
+
+@act(INSTRUMENT)
+def what_the_instrument_menu_adds_and_deletes(pair):
+    w = pair.window
+    # surface roughness needs a flat plate
+    ins = w.instrument()["instrument"]
+    ins["geometry"] = {"kind": "bragg_brentano", "goniometer_radius_mm": 217.5}
+    w.instrument_patch({"instrument": ins})
+    pair.start()
+    at = float(pair.p.data.two_theta[40])
+    for body in ({"feature": "suortti"}, {"feature": "pitschke"},
+                 {"feature": "pitschke", "on": False},
+                 {"feature": "peak", "two_theta": at}, {"feature": "peak", "two_theta": at + 1},
+                 {"feature": "hump", "two_theta": at, "height": 12.5},
+                 {"feature": "peak", "on": False, "index": 0}):
+        pair.model(instrument=w.instrument_feature(body)["instrument"])
+
+
+@act(INSTRUMENT)
+def one_of_two_peaks_alike_deleted(pair):
+    """The window knows which one was pointed at, and the script is told."""
+    w = pair.window
+    at = float(pair.p.data.two_theta[40])
+    for _ in range(2):
+        w.instrument_feature({"feature": "peak", "two_theta": at})
+    # each tie gives its row the value it had, so the two stay alike
+    w.params_patch({"ties": {"instrument.extra_components.1.eta": "0.5*phases.0.atoms.B.occ",
+                             "instrument.extra_components.0.fwhm": "0.1*phases.0.atoms.B.occ"}})
+    pair.start()
+    out = w.instrument_feature({"feature": "peak", "on": False, "index": 0})
+    assert list(pair.p.refinement._ties) == ["instrument.extra_components.0.eta"]
+    pair.run(out["mark"])
+    pair.model(instrument=out["instrument"])
 
 
 @act(INSTRUMENT, "model.ts: ref.set_vary({}, False)")

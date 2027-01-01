@@ -17,7 +17,7 @@ name = "rietx"
 # shipped.  The value itself is stamped into every RefinementResult's Provenance
 # and every history node, so a stale one mislabels the provenance of real
 # results, and the release workflow refuses a tag that disagrees with it.
-version = "1.15.0.dev0"
+version = "1.16.0.dev0"
 description = "Python-API-first analysis and Rietveld refinement of powder diffraction data"
 readme = "README.md"
 license = "MIT"
@@ -49,7 +49,11 @@ classifiers = [
 dependencies = [
     "numpy>=1.26",
     "scipy>=1.11",
-    "pydantic>=2.6",
+    # 2.8.0 is the first to accept `ser_json_inf_nan="strings"`, which every
+    # schema sets, and 2.10 the first to take the `Fraction`s a k-search's
+    # result holds; 2.10.0 refuses `FieldInfo.get_default` as
+    # `capabilities()` calls it (#2654).
+    "pydantic>=2.10.1",
     # 0.6.6 is the first gemmi whose SmallStructure has `spacegroup`, which
     # structure_from_cif reads; under 0.6.5 every call raised AttributeError.
     # Measured 2026-11-16 (WP-1933, #913): the CIF test files pass on 0.6.6.

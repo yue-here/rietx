@@ -2611,8 +2611,11 @@ def test_the_capability_flag_is_derived_from_the_fields():
     # after 1.14.0 shipped 0.63,
     # and WP-1998's ``ParameterCandidate.gain_unbounded`` and ``SuggestionResult.bound_limited`` in the same number,
     # and #1075's ``RefinementResult.magnetic_width_rungs`` rides in that
-    # same 0.64.
-    assert caps.schema_version == "0.64"
+    # same 0.64,
+    # and WP-2420's ``Phase.modulation`` bumps it to 0.65, the first change
+    # after 1.15.0 shipped 0.64; WP-2435's restraint symmetry codes and
+    # #1059's two members of ``IndexCaveat`` ride in the same 0.65.
+    assert caps.schema_version == "0.65"
 
 
 def test_every_moment_dof_has_a_help_entry():

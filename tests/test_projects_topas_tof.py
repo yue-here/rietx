@@ -553,16 +553,224 @@ def test_a_written_law_reads_back_whatever_its_size_or_sign(
         assert bank.profile[key].value == pytest.approx(v, rel=1e-6, abs=1e-9)
 
 
-def test_a_range_a_loop_states_for_every_dataset_is_unknown(tmp_path):
-    one = _HEAD.replace("start_X 5000 finish_X 30000", "") + _PHASE
-    good, bad = (_LAWS.format(**(dict.fromkeys("flab", "") | t))
-                 for t in ({}, {"f": _SHORT}))
+def _two_ranges(tmp_path, ends, between="", after="", term=_SHORT,
+               opener=None, head=""):
+    """Two datasets of one file, ``ends`` the range each states itself, with
+    text between them and after them; ``term`` is in the width of both."""
+    laws = _LAWS.format(**(dict.fromkeys("flab", "") | {"f": term}))
+    one, two = (_HEAD.replace("start_X 5000 finish_X 30000", e) + _PHASE + laws
+                for e in ends)
     path = tmp_path / "two.inp"
-    for loop in ("for xdds { start_X 1000 finish_X 30000 }\n",
-                 "macro Range { start_X 1000 finish_X 30000 }\nfor xdds { Range }\n"):
-        path.write_text(one + bad + one + good + loop, encoding="utf-8")
-        banks = read_topas_inp(path).tof_banks
-        assert [(b.start_x, b.refused) for b in banks.values()] == [(None, [])] * 2
+    text = head + one + between + two + after
+    if opener:
+        text = re.sub(r"\bxdd\s+\S+", opener, text)
+        assert text.count(opener) == 2
+    path.write_text(text, encoding="utf-8")
+    return list(read_topas_inp(path).tof_banks.values())
+
+
+@pytest.mark.parametrize("loop", [
+    "for xdds { start_X 1000 finish_X 30000 }\n",
+    "for xdds 1 to 2 { start_X 1000 finish_X 30000 }\n",
+    "macro Range { start_X 1000 finish_X 30000 }\nfor xdds { Range }\n"])
+def test_a_range_a_loop_states_is_read_for_the_banks_it_reaches(tmp_path, loop):
+    for term, refused in ((_SHORT, ["peak width"]), ("", [])):
+        banks = _two_ranges(tmp_path, ("", ""), after=loop, term=term)
+        assert [(b.start_x, b.finish_x) for b in banks] == [(1000.0, 30000.0)] * 2
+        assert [[c for c, _ in b.refused] for b in banks] == [refused] * 2
+
+
+@pytest.mark.parametrize("between, after, reached", [
+    # a loop reaches the datasets opened above it and none below
+    ("for xdds { start_X 1000 }\n", "", [1000.0, 5000.0]),
+    # `N to M` counts them from 1, wherever the loop is written
+    ("", "for xdds 1 to 1 { start_X 1000 }\n", [1000.0, 5000.0]),
+    ("", "for xdds 2 to 2 { start_X 1000 }\n", [None, None]),
+])
+def test_a_loop_says_nothing_of_a_bank_it_does_not_reach(
+        tmp_path, between, after, reached):
+    """A loop's range used to make the range of every bank in the file
+    unknown, and one written in a bank it does not reach to be read as its."""
+    banks = _two_ranges(tmp_path, ("finish_X 30000", "start_X 5000 finish_X 30000"),
+                       between, after)
+    assert [b.start_x for b in banks] == reached
+    if reached[1] is None:          # the second states 5000 and the loop 1000
+        assert not banks[0].refused
+        (why,) = [w for _, w in banks[1].refused]
+        assert "`start_X 5000` and `start_X 1000`, which differ" in why
+    else:
+        assert [[c for c, _ in b.refused] for b in banks] == [["peak width"], []]
+
+
+@pytest.mark.parametrize("macro, call, reads", [
+    ("macro R { for xdds { start_X 1000 } }\n", "R\n", (1000.0, 1000.0)),
+    ("macro R { for xdds 1 to 1 { start_X 1000 } }\n", "R\n", (1000.0, None)),
+    ("macro Q { R }\nmacro R { for xdds 2 to 2 { start_X 1000 } }\n", "Q\n", (None, 1000.0)),
+    ("macro R(a) { for xdds { start_X a } }\n", "R(1000)\n", ("?", "?")),
+])
+def test_a_loop_in_a_macro_reaches_the_banks_above_the_call(
+        tmp_path, macro, call, reads):
+    """It was read as the calling dataset's alone, whatever it reaches."""
+    banks = _two_ranges(tmp_path, ("finish_X 30000",) * 2, after=macro + call)
+    for bank, at in zip(banks, reads):
+        assert bank.start_x == (None if at == "?" else at)
+        assert [c for c, _ in bank.refused] == (["peak width"] if at else [])
+        assert ("does not read" in str(bank.refused)) is (at == "?")
+
+
+@pytest.mark.parametrize("loop, reached", [
+    ("for xdds 1 to 1 { start_X 1000 }\n", [1000.0, 5000.0]),
+    # a dataset made from an equation is not one this reader counts
+    ("yobs_eqn !lab = 1; min 1 max 2 del 1\nfor xdds 1 to 1 { start_X 1000 }\n",
+     [None, None])])
+def test_a_loop_counts_the_datasets_a_data_file_macro_opens(tmp_path, loop, reached):
+    banks = _two_ranges(tmp_path, ("finish_X 30000", "start_X 5000 finish_X 30000"),
+                       after=loop, opener='XYE("bank.xye")')
+    assert [b.start_x for b in banks] == reached
+
+
+@pytest.mark.parametrize("head, after, starts", [
+    # a name each loop declares for itself
+    ("", "for xdds 1 to 1 { local Lo 5000; start_X = Lo; }\n"
+     "for xdds 2 to 2 { local Lo 1000; start_X = Lo; }\n", ("?", "?")),
+    # one number printed for two datasets is not known to be each one's
+    ("", "for xdds { local Lo 5000; start_X = Lo;: 1000 }\n", ("?", "?")),
+    ("macro R { start_X = If(1, 5000, 2);: 1000 }\n", "for xdds { R }\n", ("?", "?")),
+    ("", "for xdds { if 0 { start_X 9000 } }\n", ("?", "?")),
+    ("", "if 0 {\nfor xdds { start_X 9000 }\n}\n", ("?", "?")),
+    ("macro C { if 0 { start_X 9000 } }\n", "for xdds { C }\n", ("?", "?")),
+    ("", "for xdds { start_X 1000 if 0 { bkg @ 0 0 } }\n", (1000.0, 1000.0)),
+    # a dataset opened where this reader does not count it
+    ('macro Mon { xdd "mon.xye" }\nMon\n',
+     "for xdds 2 to 2 { start_X 1000 }\n", ("?", "?")),
+    ('prm q 1 xdd "mon.xye"\n', "for xdds 2 to 2 { start_X 1000 }\n", ("?", "?")),
+    ('macro Mon { xdd "mon.xye" }\nMon\n',
+     "for xdds { start_X 1000 }\n", (1000.0, 1000.0)),
+    # a macro no call reaches, named in a string of one that is called
+    ('macro Range { for xdds { start_X 1000 } }\n'
+     'macro Save { out "Range.txt" }\n', "Save\n", (None, None)),
+])
+def test_a_loops_range_is_given_to_a_bank_only_where_that_is_certain(
+        tmp_path, head, after, starts):
+    banks = _two_ranges(tmp_path, ("finish_X 30000",) * 2, after=after, head=head)
+    assert [b.start_x for b in banks] == [None if x == "?" else x for x in starts]
+    for bank, at in zip(banks, starts):
+        assert ("does not read" in str(bank.refused)) is (at == "?")
+        assert bool(bank.refused) is (at is not None)
+
+
+@pytest.mark.parametrize("beside", [
+    "{} bkg @ 0 0", "{} scale_pks = D_spacing^4;", "{} for strs {{ scale_pks = D_spacing^4; }}",
+    "for strs {{ {} scale_pks = D_spacing^4; }}"])
+@pytest.mark.parametrize("stated, start", [
+    ("start_X = Xm;: 1000", None), ("prm Lo = If(1, 1000, 2);: 1000 start_X = Lo;", None),
+    ("if 0 { start_X 1000 }", None), ("start_X 1000", 1000.0)])
+def test_what_else_a_loop_states_does_not_change_the_range_it_gives(
+        tmp_path, beside, stated, start):
+    """A loop that states something of the model (here ``scale_pks``) has its text
+    written into each dataset, where its range read as that dataset's own."""
+    banks = _two_ranges(tmp_path, ("finish_X 30000",) * 2,
+                       after=f"for xdds {{ {beside.format(stated)} }}\n")
+    assert [b.start_x for b in banks] == [start] * 2
+    for bank in banks:
+        assert [c for c, _ in bank.refused] == ["peak width"]
+        assert ("does not read" in str(bank.refused)) is (start is None)
+
+
+@pytest.mark.parametrize("loop, starts", [
+    ("\nfor xdds { scale_pks = D_spacing^4; } ", [1000, 2000, 3000]),
+    (" for strs { scale_pks = D_spacing^4; } ", [1000, 2000, 3000]),     # on the last card's line
+    (" for xdds { for strs { scale_pks = D_spacing^4; } } ", [1000, 2000, 3000]),
+    ("\nfor xdds { start_X 1000 scale_pks = D_spacing^4; } ", [1000, 2000, 3000]),
+    ("\nfor xdds { start_X 1500 scale_pks = D_spacing^4; } ", [None, 2000, 3000]),    # 1000 and 1500
+    ("\nfor strs { extra_X_left 300 scale_pks = D_spacing^4; } ", [1000, 2000, 3000]),
+])
+def test_a_dataset_opened_on_the_line_a_loop_ends_keeps_its_own_range(tmp_path, loop, starts):
+    """The reader sees that dataset only once the loop is expanded.  What the loop states is not that dataset's."""
+    one, two, three = (
+        _HEAD.replace("start_X 5000 finish_X 30000", f"start_X {x} finish_X 30000") + _PHASE
+        + _LAWS.format(**dict.fromkeys("flab", "")) for x in (1000, 2000, 3000))
+    path = tmp_path / "three.inp"
+    path.write_text(f"{one.rstrip()}{loop}{two}{three}", encoding="utf-8")
+    banks = read_topas_inp(path).tof_banks.values()
+    assert [bank.start_x for bank in banks] == starts
+    assert [bank.extra_x for bank in banks] == [(300.0, 0.5) if "extra_X" in loop else None, None, None]
+
+
+@pytest.mark.parametrize("macro", [
+    "macro Bkg(c) { fit_obj = c Exp(-(X - Get(start_X)) / 100); }\n",
+    "macro Bkg(c) {\n#ifdef LONG\nprm q = Get( start_X );\n#endif\n}\n",
+    'macro Bkg(c) { out "a.txt" Out_String("start_X finish_X\\n") }\n',
+    'macro Bkg { out "a.txt" Out_String("start_X finish_X\\n") }\n'])
+def test_a_macro_that_only_names_an_end_states_none(tmp_path, macro):
+    call = "Bkg(3)" if "(c)" in macro else "Bkg"
+    _, bank = _judged(tmp_path, f"start_X 5000 finish_X 30000 {call}", macros=macro,
+                      f=_SHORT)
+    assert (bank.start_x, bank.finish_x, bank.refused) == (5000.0, 30000.0, [])
+
+
+def test_a_loop_whose_instances_do_not_read_leaves_the_banks_above_unknown(tmp_path):
+    banks = _two_ranges(tmp_path, ("finish_X 30000", "start_X 5000 finish_X 30000"),
+                       between="macro First { 1 to 1 }\nfor xdds First { start_X 1000 }\n")
+    assert [b.start_x for b in banks] == [None, 5000.0]
+    assert not banks[1].refused
+    (why,) = [w for _, w in banks[0].refused]
+    assert "`for xdds First`" in why
+
+
+@pytest.mark.parametrize("ends, read", [
+    ("start_X = Xm;: 1000 finish_X = Xn; : 3.e4", (1000.0, 30000.0)),
+    ("start_X @ = Xm;: 1000` finish_X 30000", (1000.0, 30000.0)),
+    # an equation that evaluates is the file's own, and what TOPAS would use
+    ("start_X = 2 500;: 5000 finish_X 30000", (1000.0, 30000.0))])
+def test_an_end_reads_as_the_value_topas_printed_after_its_equation(
+        tmp_path, ends, read):
+    for term, refused in ((_SHORT, ["peak width"]), ("", [])):
+        _, bank = _judged(tmp_path, ends, f=term)
+        assert (bank.start_x, bank.finish_x) == read
+        assert [c for c, _ in bank.refused] == refused
+        assert not any("does not read" in why for _, why in bank.refused)
+
+
+@pytest.mark.parametrize("law, construct", [
+    ("f", "peak width"), ("l", "peak width"), ("a", "early-side exponential"),
+    ("b", "late-side exponential"), ("t", "pk_xo")])
+@pytest.mark.parametrize("ends, keyword, words", [
+    ("start_X = If(1, 1000, 2); finish_X 30000", "start_X",
+     "`start_X = If(1, 1000, 2);`"),
+    ("start_X 5000 finish_X HI", "finish_X", "`finish_X HI`"),
+    ("start_X 5000 start_X 1000 finish_X 30000", "start_X",
+     "`start_X 5000` and `start_X 1000`"),
+    ("start_X @ LO finish_X 30000", "start_X", "`start_X @ LO`"),
+    ("start_X !Xs\n LO finish_X 30000", "start_X", "`start_X !Xs LO`"),
+    ("Window(1000) finish_X 30000", "start_X", "macro `Window`"),
+])
+def test_a_law_that_can_bend_is_refused_where_an_end_does_not_read(
+        tmp_path, law, construct, ends, keyword, words):
+    """Exp of d agrees with rietx's law over 0.25 to 8 Å and may leave it where
+    the bank reaches, and the file's word on how far that is does not read.
+    The same law with that end as a number is judged, and reads."""
+    macros = "macro Window(a) { start_X a }\nmacro HI { 30000 }\n"
+    cal = _CAL_EQ if law == "t" else _CAL
+    model, bank = _judged(tmp_path, ends, cal, macros, **{law: _SHORT})
+    assert [c for c, _ in bank.refused] == [construct]
+    (why,) = [w for _, w in bank.refused]
+    other = {"start_X": "finish_X", "finish_X": "start_X"}[keyword]
+    assert words in why and f"give {keyword} once" in why and other not in why
+    assert "Exp(-4000 (D_spacing - 0.11)^2)" in why
+    with pytest.raises(TopasInpError, match=f"give {keyword} once"):
+        TT.to_tof_refinement(model, dataset=0, two_theta_bank_deg=90.0)
+    model, bank = _judged(tmp_path, "start_X 5000 finish_X 30000", cal, macros,
+                          **{law: _SHORT})
+    assert not bank.refused
+    TT.to_tof_refinement(model, dataset=0, two_theta_bank_deg=90.0)
+
+
+def test_the_range_refusal_shows_the_law_behind_a_name(tmp_path):
+    _, bank = _bank(tmp_path, head=f"prm w = 3 D_spacing{_SHORT};\n" + _HEAD.replace(
+        "start_X 5000", "start_X LO"), phase=_PHASE + _LAW_SHAPE.format(width="w"))
+    (why,) = [w for _, w in bank.refused]
+    assert f"`w`, where `w = 3 D_spacing{_SHORT}`, follows" in why
 
 
 def test_a_macros_law_is_not_judged_by_the_range(tmp_path):
@@ -638,11 +846,14 @@ def test_the_judged_grid_runs_out_to_the_stated_ends(tmp_path):
      "macro Window { start_X 1000 finish_X 30000 }\n#endif\n", (None, None)),
 ])
 def test_an_end_this_reader_cannot_read_is_not_guessed(tmp_path, ends, macros, read):
-    """A law that departs below 0.25 Å is refused where ``start_X`` reads.  One
-    that does not read counts as one not stated: 0.25 to 8 Å decides."""
+    """A law that departs below 0.25 Å is refused where ``start_X`` reads, for
+    departing there; where it does not, because it may.  A law of powers of d
+    reads either way."""
     _, bank = _judged(tmp_path, ends, macros=macros, f=_SHORT)
     assert (bank.start_x, bank.finish_x) == read
-    assert [c for c, _ in bank.refused] == (["peak width"] if read[0] else [])
+    assert [c for c, _ in bank.refused] == ["peak width"]
+    for end, at in zip(("start_X", "finish_X"), read):
+        assert (end in bank.refused[0][1].partition(" give ")[2]) is (at is None)
     assert not _judged(tmp_path, ends, macros=macros)[1].refused
 
 
@@ -881,11 +1092,16 @@ _LAW_SHAPE = ('    peak_type pv pv_lor 0 pv_fwhm = {width};\n'
     ("prm w = 1.5 D_spacing;\nexisting_prm w *= 2;\n", "w"),
     ("local w = 1.5 D_spacing;: 0.00000\nlocal u = 2 w;\n", "u"),
     ("local w = 1.5 D_spacing;\nlocal u = 2 w;: 0\n", "u"),
+    ("local w = 3 D_spacing;: 4.5\n", "w"),
+    # a factor with no space after it
+    ("local w = 3D_spacing;: 4.5\n", "w"),
+    ("local w = 1.5 D_spacing;: 2.25\nlocal u = 2w;: 4.5\n", "u"),
 ])
 def test_a_law_reads_its_equation_and_its_edits(tmp_path, head, width):
-    """A `: 0` after an equation asks TOPAS for its value (Technical Reference
-    version 9, § 2.9), and `existing_prm` edits a parameter (§ 2.11). The law is
-    then read whole, so nothing is said of it."""
+    """The number after an equation is what TOPAS last wrote, and a `: 0` asks
+    for it (Technical Reference version 9, § 2.9), so neither is the law's value;
+    `existing_prm` edits a parameter (§ 2.11). The law is then read whole, so
+    nothing is said of it."""
     diags: list = []
     read_topas_inp(_inp(tmp_path, head + _HEAD + _PHASE + _LAW_SHAPE.format(width=width)),
                    diagnostics=diags)
@@ -896,6 +1112,394 @@ def test_a_law_reads_its_equation_and_its_edits(tmp_path, head, width):
     assert {k: v.value for k, v in bank.profile.items()} == pytest.approx(
         {k: v.value for k, v in plain.profile.items()}, rel=1e-12)
     assert plain.profile["sig1"].value > 0 and bank.refused == plain.refused
+
+
+_WRITTEN = ["", ": 4.5", ": 0"]
+
+
+@pytest.mark.parametrize("written", _WRITTEN)
+@pytest.mark.parametrize("name", ["H", "K", "L", "M", "Th", "Xo"])
+def test_a_law_in_another_name_of_the_reflections_is_refused(tmp_path, name, written):
+    """TOPAS's own names that change by reflection (Technical Reference version
+    9, § 2.18). rietx's law is in d alone, and the number TOPAS wrote after the
+    equation is no reflection's width, fraction, rate or position."""
+    shape = _LAW_SHAPE.format(width="3 D_spacing")
+    pk = "  pk_xo = 10000 D_spacing;\n"
+    calibrated = _HEAD.replace(_CAL, pk) + "prm t1 10000\n"
+    assert pk in calibrated
+    for construct, head, laws in (
+            ("pv_fwhm / pv_lor", _HEAD, _LAW_SHAPE.format(width="q")),
+            ("pv_fwhm / pv_lor", _HEAD, shape.replace("pv_lor 0", "pv_lor = q;")),
+            ("exp_conv_const", _HEAD, shape + "    exp_conv_const = q;\n"),
+            ("pk_xo", calibrated.replace(pk, "  pk_xo = q;\n"), shape)):
+        _, bank = _bank(tmp_path, head=f"prm q = 0.1 {name};{written}\n" + head,
+                        phase=_PHASE + laws)
+        assert (f"`{name}` changes from one reflection to the next"
+                in dict(bank.refused)[construct])
+
+
+@pytest.mark.parametrize("written", _WRITTEN)
+@pytest.mark.parametrize("edit", [
+    lambda s, w: s.replace("@, 50", f"@, = 30 D_spacing;{w}"),
+    lambda s, w: s.replace("@, 50", f"@, = 30 M;{w}"),
+    lambda s, w: s.replace("@, 0.3", f"@, = q;{w}"),
+    lambda s, w: s.replace("0.3, t1", "0.3, q"),
+    lambda s, w: s.replace("!a1, 4", f"!a1, = 2q;{w}"),
+    lambda s, w: s.replace("1, t1, -", "q, t1, -"),
+])
+def test_a_macro_argument_that_is_a_law_is_refused(tmp_path, edit, written):
+    """A macro's argument is one number here, so one that changes by reflection
+    is refused, whatever number TOPAS wrote after it."""
+    prm = f"prm q = 0.1 D_spacing;{written}\n"
+    _, bank = _bank(tmp_path, head=prm + _HEAD, phase=_PHASE + edit(_SHAPE, written))
+    (why, *_) = [w for c, w in bank.refused if c in ("TOF_PV", "TOF_Exponential")]
+    assert "which changes from one reflection to the next" in why
+    assert "One number in its place is another model" in why
+    assert "The 0 after an equation" not in why or written == ": 0"
+
+
+@pytest.mark.parametrize("one", ["local q 3", "local q = 2 k; local k 1"])
+@pytest.mark.parametrize("between", ["", _HEAD])
+@pytest.mark.parametrize("order", [1, -1])
+def test_a_macro_argument_over_a_local_that_is_a_law_here_is_refused(
+        tmp_path, one, between, order):
+    """The name is a number in the other phase or dataset, and a law in this one."""
+    width = _SHAPE.replace("@, 50", "@, = 10 q;: 45")
+    texts = [_PHASE + f"    {q}\n" + width for q in (one, "local q = 3 D_spacing;")[::order]]
+    banks = read_topas_inp(_inp(tmp_path, _HEAD + between.join(texts))).tof_banks
+    bank = banks[1 if between and order == 1 else 0]
+    assert "it takes D_spacing, which changes" in dict(bank.refused)["TOF_PV"]
+    if between:
+        assert banks[0 if order == 1 else 1].refused == []
+
+
+def test_the_rewrite_a_refused_tof_pv_offers_reads_as_that_law(tmp_path):
+    _, bank = _bank(tmp_path, phase=_PHASE + _SHAPE.replace("@, 50", "@, = 30 D_spacing;: 45"))
+    offered = re.search(r"without the macro is `([^`]*)`", dict(bank.refused)["TOF_PV"])[1]
+    _, again = _bank(tmp_path, phase=_PHASE + offered + "\n"
+                     + _LAW_SHAPE.split("\n", 1)[1])
+    assert again.refused == []
+    assert again.sources["widths"] == "pv_fwhm/pv_lor"
+    # and a fraction of zero, where the peak is rietx's own
+    _, bank = _bank(tmp_path, phase=_PHASE + _SHAPE.replace(
+        "@, 50", "@, = 30 D_spacing;: 45").replace("@, 0.3", "@, 0"))
+    offered = re.search(r"without the macro is `([^`]*)`", dict(bank.refused)["TOF_PV"])[1]
+    _, again = _bank(tmp_path, phase=_PHASE + offered + "\n"
+                     + _LAW_SHAPE.split("\n", 1)[1])
+    # σ = FWHM/2.3548 and FWHM = 1e-5 · 30 d · 10000 · d, so σ² = σ₂ d⁴
+    assert again.refused == []
+    assert again.profile["sig2"].value == pytest.approx(3.0 ** 2 / (8 * np.log(2)), rel=1e-6)
+
+
+@pytest.mark.parametrize("named, law, printed", [
+    ("str_hkl_angle ang 1 0 0", "3 + 2 Cos(ang)^2", "4.5"),
+    ("spherical_harmonics_hkl sh", "3 sh", "4.5"),
+    ("", "3 Multiplicities_Sum(If(L == 0, 1, 2))", "4.5"),
+])
+def test_a_law_of_a_name_the_file_gives_the_reflections_is_refused(
+        tmp_path, named, law, printed):
+    for shape in (_LAW_SHAPE.format(width="w"),
+                  _SHAPE.replace("@, 50", f"@, = {law};: {printed}")):
+        _, bank = _bank(tmp_path, phase=_PHASE + f"    {named}\n    local w = {law};"
+                                         f": {printed}\n" + shape)
+        (why, *_) = [w for c, w in bank.refused if c in ("TOF_PV", "pv_fwhm / pv_lor")]
+        assert "One number" in why and "is another model" in why
+
+
+@pytest.mark.parametrize("macros, shape", [
+    ("macro D { D_spacing }\nprm w = 3 D;: 4.5\n", _LAW_SHAPE.format(width="w")),
+    ("prm w = 1.5 q;: 4.5\n", _LAW_SHAPE.format(width="w").replace(
+        "pv_lor 0", "pv_lor 0 exp_conv_const q = 2 D_spacing;: 3")),
+])
+def test_a_law_reached_through_a_macro_or_a_keywords_name_reads(tmp_path, macros, shape):
+    _, plain = _bank(tmp_path, phase=_PHASE + _LAW_SHAPE.format(width="3 D_spacing"))
+    _, bank = _bank(tmp_path, head=macros + _HEAD, phase=_PHASE + shape)
+    assert bank.profile["sig1"].value == pytest.approx(plain.profile["sig1"].value, rel=1e-12)
+
+
+@pytest.mark.parametrize("macros, width", [
+    ("macro Q { 3 D_spacing }\n", "Q^2"),
+    ("macro Q { D_spacing }\nmacro Q { D_spacing }\n", "3 Q"),
+    ("#ifdef HR\nmacro Q { D_spacing }\n#else\nmacro Q { Xo }\n#endif\n", "3 Q"),
+])
+def test_no_law_is_read_through_a_macro_that_may_expand_otherwise(tmp_path, macros, width):
+    """TOPAS puts the text in place, so `Q^2` is `3 D_spacing^2` and not 9 d²."""
+    for law in (width, "w"):
+        _, bank = _bank(tmp_path, head=f"{macros}prm w = {width};: 4.5\n" + _HEAD,
+                        phase=_PHASE + _LAW_SHAPE.format(width=law))
+        assert "does not read" in dict(bank.refused)["pv_fwhm / pv_lor"]
+
+
+def test_the_rewrite_offered_keeps_the_fractions_flag(tmp_path):
+    for lor, kept in (("@, 0.3", "pv_lor @ 0.3`"), ("eta, 0.3", "pv_lor eta 0.3`"),
+                      ("!eta, 0.3", "pv_lor 0.3`"), (", 0.3", "pv_lor 0.3`")):
+        _, bank = _bank(tmp_path, phase=_PHASE + _SHAPE.replace(
+            "@, 50", ", = 30 D_spacing;: 45").replace("@, 0.3", lor))
+        assert kept in dict(bank.refused)["TOF_PV"]
+
+
+def test_a_macro_argument_that_is_one_number_keeps_its_equation(tmp_path):
+    _, plain = _bank(tmp_path)
+    _, bank = _bank(tmp_path, head="prm !k 5\n" + _HEAD,
+                    phase=_PHASE + _SHAPE.replace("@, 50", "@, = 10k;: 49"))
+    assert bank.refused == [] and bank.profile["sig1"].value > 0
+    assert bank.profile["sig1"].value == plain.profile["sig1"].value
+
+
+@pytest.mark.parametrize("first, second, refused", [
+    ("w = 3 D_spacing;", "w = 6 D_spacing;", True),
+    ("w = 3 D_spacing;: 4.5", "w = 6 D_spacing;: 9", True),
+    ("w 4.5", "w = 3 D_spacing;: 4.5", True),
+    ("w = 3 D_spacing;: 4.5", "w 4.5", True),
+    ("k 3 local w = k D_spacing;", "k 6 local w = k D_spacing;", True),
+    ("k 3 local w = 3 D_spacing; prm u = 2 k;", "k 6 local w = 6 D_spacing;", True),
+    ("k 3 local w = k D_spacing;: 3 prm u = 2 k;", "k 6 local w = k D_spacing;: 6", True),
+    ("w = 3 D_spacing;: 4.5", "w = 3D_spacing;", False),
+    ("k 3 local w = k D_spacing;", "k 1.5 local w = 2 k D_spacing;", False),
+])
+def test_a_phases_own_local_is_read_for_that_phase(tmp_path, first, second, refused):
+    """A `local` belongs to its phase (§ 2.7). Phases that state the same law
+    under one name read it; phases that differ are refused, and neither is in
+    doubt."""
+    diags: list = []
+    model = read_topas_inp(_inp(tmp_path, _HEAD + "".join(
+        _PHASE + f"    local {one}\n" + _LAW_SHAPE.format(width="w")
+        for one in (first, second))), diagnostics=diags)
+    bank = model.tof_banks[0]
+    assert [c for c, _ in bank.refused] == ["per-phase profile"] * refused
+    assert "TOPAS_VALUE_UNSETTLED" not in [d.code for d in diags]
+    if not refused:
+        _, plain = _bank(tmp_path, phase=_PHASE + _LAW_SHAPE.format(width="3 D_spacing"))
+        assert bank.profile["sig1"].value == pytest.approx(
+            plain.profile["sig1"].value, rel=1e-12)
+
+
+_K_LAW = _PHASE + _LAW_SHAPE.format(width="k D_spacing")
+_BY_MACRO = "macro Init { prm !k 3 }\n"
+_HKL = '  hkl_Is\n    phase_name "Q"\n    a 3.0 b 3.0 c 3.0 al 90 be 90 ga 90\n'
+_TWICE = "    existing_prm k *= 2;\n"
+
+
+@pytest.mark.parametrize("text, width, refused", [
+    # an edit acts wherever it stands: after both phases, in one, in a third
+    (_HEAD + "  local k 3\n" + _K_LAW * 2 + _HKL + _TWICE, 6, False),
+    (_BY_MACRO + _HEAD + "  Init\n" + _K_LAW * 2 + _HKL + _TWICE, 6, False),
+    (_BY_MACRO + _HEAD + "  Init\n" + _K_LAW + _TWICE
+     + _PHASE + _LAW_SHAPE.format(width="0.5 k D_spacing"), 6, True),
+    # a `prm` of a macro is the file's, whichever block calls it
+    (_BY_MACRO + _HEAD + _PHASE + "    Init\n" + _LAW_SHAPE.format(width="k D_spacing")
+     + _K_LAW, 3, False),
+    (_BY_MACRO + _HEAD + _K_LAW * 2 + "    Init\n", 3, False),
+    (_BY_MACRO + _HEAD + _HKL + "    Init\n" + _K_LAW * 2, 3, False),
+    # and a `local` of one is its phase's
+    ("macro A { local k 3 }\nmacro B { local k 6 }\n" + _HEAD + "".join(
+        _PHASE + f"    {m}\n" + _LAW_SHAPE.format(width="k D_spacing") for m in "AB"),
+     3, True),
+])
+@pytest.mark.parametrize("another", ["", _HEAD + "  local k 5\n" + _K_LAW])
+def test_the_phases_of_a_dataset_share_all_but_their_locals(
+        tmp_path, text, width, refused, another):
+    diags: list = []
+    bank = read_topas_inp(_inp(tmp_path, text + another), diagnostics=diags).tof_banks[0]
+    _, plain = _bank(tmp_path, phase=_PHASE + _LAW_SHAPE.format(width=f"{width} D_spacing"))
+    assert [c for c, _ in bank.refused] == ["per-phase profile"] * refused
+    assert bank.profile["sig1"].value == pytest.approx(plain.profile["sig1"].value, rel=1e-12)
+
+
+def test_a_local_with_no_name_renames_no_number_of_its_phase(tmp_path):
+    """The `prm` of the second phase is the dataset's, and its 3 stays a 3 though
+    a `local` beside it gives a value and no name."""
+    _, plain = _bank(tmp_path, phase=_K_LAW.replace("k D_", "3 D_") * 2)
+    bank = read_topas_inp(_inp(
+        tmp_path, _HEAD + "  local k 5\n" + _K_LAW + _HEAD + _K_LAW + _PHASE
+        + "    local 5\n    prm !k 3\n" + _LAW_SHAPE.format(width="k D_spacing")
+    )).tof_banks[1]
+    assert bank.refused == []
+    assert bank.profile["sig1"].value == plain.profile["sig1"].value
+
+
+def test_a_phases_edit_of_its_own_local_reaches_no_other_phase(tmp_path):
+    _, plain = _bank(tmp_path, phase=_K_LAW.replace("k D_", "3 D_"))
+    _, bank = _bank(tmp_path, phase=_PHASE + "    local k 3\n" + _LAW_SHAPE.format(
+        width="k D_spacing") + _PHASE + "    local k 1.5\n" + _TWICE
+        + _LAW_SHAPE.format(width="k D_spacing"))
+    assert bank.refused == []
+    assert bank.profile["sig1"].value == plain.profile["sig1"].value
+
+
+@pytest.mark.parametrize("text, width", [
+    # the dataset's own equations keep its own `local`, whatever a phase states
+    (_HEAD + "  local k 3 prm w = k D_spacing;\n" + _PHASE + "    local k 6\n"
+     + _LAW_SHAPE.format(width="w"), 3),
+    # and a phase's `prm` its phase's, in every phase that takes the `prm`
+    (_HEAD + _PHASE + "    local !k 3 prm !w = 2 k;: 6\n"
+     + _LAW_SHAPE.format(width="w D_spacing") + _PHASE + "    local !k 6\n"
+     + _LAW_SHAPE.format(width="w D_spacing"), 6),
+    # a macro of a `prm` law is that law
+    ("macro W { w }\nprm w = 3 D_spacing;\nprm z = 2 W;: 4.5\n" + _HEAD + _PHASE
+     + _LAW_SHAPE.format(width="z"), 6),
+])
+def test_an_equation_keeps_the_local_of_its_own_level(tmp_path, text, width):
+    bank = read_topas_inp(_inp(tmp_path, text), diagnostics=[]).tof_banks[0]
+    _, plain = _bank(tmp_path, phase=_PHASE + _LAW_SHAPE.format(width=f"{width} D_spacing"))
+    assert bank.refused == []
+    assert bank.profile["sig1"].value == pytest.approx(plain.profile["sig1"].value, rel=1e-12)
+
+
+@pytest.mark.parametrize("edits", [("", _TWICE), (_TWICE, ""), (_TWICE, _TWICE)])
+def test_a_datasets_edit_of_its_own_local_reaches_no_other_dataset(tmp_path, edits):
+    """A `local` is its dataset's (§ 2.7), and so is what an `existing_prm`
+    there makes of it."""
+    model = read_topas_inp(_inp(tmp_path, "".join(
+        _HEAD + _PHASE + "    local k 3\n" + edit + _LAW_SHAPE.format(width="k D_spacing")
+        for edit in edits)))
+    for k, edit in enumerate(edits):
+        _, plain = _bank(tmp_path, phase=_PHASE + _LAW_SHAPE.format(
+            width=f"{6 if edit else 3} D_spacing"))
+        assert model.tof_banks[k].profile["sig1"].value == plain.profile["sig1"].value
+
+
+@pytest.mark.parametrize("local, named", [
+    ("local s = If(1, 3, 4);", "s is declared as 's = If(1, 3, 4);'"),
+    ("local s 3 existing_prm s *= Foo(2);", "`existing_prm s *= Foo(2);` holds"),
+])
+def test_a_message_gives_a_phases_local_the_name_the_file_does(tmp_path, local, named):
+    diags: list = []
+    bank = read_topas_inp(_inp(tmp_path, _HEAD + _PHASE + _LAW_SHAPE.format(
+        width="w D_spacing") + _PHASE + f"    {local}\n    prm w = 3 s;\n"
+        + _LAW_SHAPE.format(width="w D_spacing")), diagnostics=diags).tof_banks[0]
+    said = [w for _, w in bank.refused] + [
+        d.message for d in diags if d.code == "TOPAS_VALUE_UNSETTLED"]
+    assert len(said) == 1 and named in said[0]
+    assert "of_phase" not in said[0]
+
+
+@pytest.mark.parametrize("macro, width, printed", [
+    ("D_(n) { n D_spacing }", "D_(3)", "4.5"),
+    ("Q(n) { n Xo / 10000 }", "2 Q(3)", "9"),
+])
+def test_a_macro_with_arguments_that_holds_a_law_gives_no_number(
+        tmp_path, macro, width, printed):
+    """Its text is not opened here, and the number TOPAS wrote is one
+    reflection's."""
+    _, bank = _bank(tmp_path, head=f"macro {macro}\nprm w = {width};: {printed}\n" + _HEAD,
+                    phase=_PHASE + _LAW_SHAPE.format(width="w"))
+    assert [c for c, _ in bank.refused] == ["pv_fwhm / pv_lor"]
+
+
+@pytest.mark.parametrize("macro, stated, width", [
+    ("M(v) { v }", "", "3 M"), ("Xo(v) { 2 v }", "", "Xo / 10000"),
+    ("ang(v) { 2 v }", "    str_hkl_angle ang 1 0 0\n", "3 + 2 Cos(ang)^2"),
+    ("q(v) { 2 v }", "    exp_conv_const q = 2 D_spacing;\n", "q"),
+])
+def test_a_macro_with_arguments_hides_no_reflections_name(tmp_path, macro, stated, width):
+    """It is called with a parenthesis, and the name alone is what it was."""
+    _, bank = _bank(tmp_path, head=f"macro {macro}\nprm w = {width};: 4.5\n" + _HEAD,
+                    phase=_PHASE + stated + _LAW_SHAPE.format(width="w"))
+    assert "pv_fwhm / pv_lor" in dict(bank.refused)
+    _, bank = _bank(tmp_path, head=f"macro {macro}\n" + _HEAD, phase=_PHASE + stated
+                    + _SHAPE.replace("@, 50", f"@, = {width};: 50"))
+    assert "TOF_PV" in dict(bank.refused)
+
+
+@pytest.mark.parametrize("macros, stated, width, printed", [
+    ("macro M(v) { 5 v }\n", "", "M(3)", "15"),
+    ("macro M { 5 }\nmacro M(v) { 5 v }\n", "", "3 M", "15"),
+    ("macro M(v) { 5 v }\nmacro M { 5 }\n", "", "3 M", "15"),
+    ("macro q(n) { n D_spacing }\n", "    pv_lor q = 0;\n", "q(3)", None),
+    ("macro q(n) { n D_spacing }\n", "    pv_lor 0 prm !q 5\n", "q(3)", None),
+    ("macro q(n) { n D_spacing }\n", "    pv_lor 0 prm !q 5\n", "3 q", "15"),
+    ("macro M(n) { n D_spacing }\nmacro M(n, m) { n m }\n", "", "M(3)", None),
+    ("macro M(n, m) { n m }\nmacro M(n) { n D_spacing }\n", "", "M(3)", None),
+])
+def test_a_macros_call_is_told_from_the_name_alone(
+        tmp_path, macros, stated, width, printed):
+    """`M(3)` is the macro with arguments, and `M` the one without, a parameter
+    or TOPAS's own."""
+    laws = _LAW_SHAPE.format(width="w")
+    if "pv_lor" in stated:
+        laws = laws.replace("pv_lor 0", "")
+    text = f"prm w = {width};: 15\n"
+    _, bank = _bank(tmp_path, head=macros + _HEAD, phase=_PHASE + stated + "    " + text + laws)
+    if printed is None:
+        assert [c for c, _ in bank.refused] == ["pv_fwhm / pv_lor"]
+        return
+    _, plain = _bank(tmp_path, phase=_PHASE + _LAW_SHAPE.format(width=printed))
+    assert bank.refused == [] and bank.profile["sig0"].value == plain.profile["sig0"].value
+
+
+def test_a_macro_argument_calls_the_macro_and_not_the_law_of_its_name(tmp_path):
+    _, plain = _bank(tmp_path, phase=_PHASE + _SHAPE.replace("@, 50", "@, 15"))
+    _, bank = _bank(tmp_path, head="macro q(v) { 5 v }\nprm !q = 5 D_spacing;\n" + _HEAD,
+                    phase=_PHASE + _SHAPE.replace("@, 50", "@, = q(3);: 15"))
+    assert bank.refused == [] and bank.profile == plain.profile
+
+
+@pytest.mark.parametrize("body", ["v D_spacing", "5 v"])
+def test_a_width_that_calls_a_macro_is_not_the_parameter_of_its_name(tmp_path, body):
+    """`pv_fwhm = q(3);` was 3 times the parameter `q`."""
+    _, bank = _bank(tmp_path, head=f"macro q(v) {{ {body} }}\nprm !q 5\n" + _HEAD,
+                    phase=_PHASE + "    peak_type pv\n    pv_fwhm = q(3);: 15\n    pv_lor 0\n")
+    assert "`q(…)` is a macro with arguments" in str(bank.refused)
+    assert "sig0" not in bank.profile and "sig1" not in bank.profile
+
+
+@pytest.mark.parametrize("body, declared", [
+    ("v D_spacing", "prm w = q(3);"),
+    ("v D_spacing", "prm w = q(3);: 15"),
+    ("5 v", "prm s = 3 D_spacing; prm w = q(3) s;: 15"),
+    ("5 v", "prm s = 3 D_spacing;: 4.5 prm w = q(3) s;: 15"),
+])
+def test_a_refused_call_that_changes_by_reflection_does_not_ask_for_a_number(
+        tmp_path, body, declared):
+    _, bank = _bank(tmp_path, head=f"macro q(v) {{ {body} }}\n" + _HEAD,
+                    phase=_PHASE + f"    {declared}\n    peak_type pv\n"
+                                   "    pv_fwhm = w;\n    pv_lor 0\n")
+    assert "One number there is another model" in str(bank.refused)
+
+
+def test_a_datasets_range_takes_no_phases_local(tmp_path):
+    """`k` in the dataset's head is the file's `prm`, edited in another dataset."""
+    bank = read_topas_inp(_inp(
+        tmp_path, "prm k 3\n" + _HEAD.replace("start_X 5000", "start_X = 1000 k;")
+        + _PHASE + "    local k 3\n" + _LAW_SHAPE.format(width="3 D_spacing")
+        + _HEAD + "  existing_prm k *= 2;\n" + _PHASE + _SHAPE)).tof_banks[0]
+    assert bank.start_x == 6000.0
+
+
+def test_a_macro_named_like_a_reflections_variable_is_its_text(tmp_path):
+    _, plain = _bank(tmp_path, phase=_PHASE + _LAW_SHAPE.format(width="15"))
+    _, bank = _bank(tmp_path, head="macro M { 5 }\nprm w = 3 M;: 15\n" + _HEAD,
+                    phase=_PHASE + _LAW_SHAPE.format(width="w"))
+    assert bank.refused == [] and bank.profile["sig0"].value == plain.profile["sig0"].value
+    _, plain = _bank(tmp_path)
+    _, bank = _bank(tmp_path, head="macro M { 2 }\n" + _HEAD,
+                    phase=_PHASE + _SHAPE.replace("@, 50", "@, = 25 M;: 50"))
+    assert bank.refused == []
+    assert bank.profile["sig1"].value == plain.profile["sig1"].value
+    # with no number to read, the reason is not that it changes by reflection
+    for text, width in (("prm w = 3 M;\n", "w"), ("", "3 M")):
+        _, bank = _bank(tmp_path, head="macro M { 5 }\n" + text + _HEAD,
+                        phase=_PHASE + _LAW_SHAPE.format(width=width))
+        (why,) = [w for _, w in bank.refused]
+        assert "one reflection to the next" not in why
+
+
+@pytest.mark.parametrize("name", ["bank.xdd", "xdd.xy", "run-xdd.xy", "xdd/bank.xy"])
+def test_a_data_file_named_xdd_is_no_second_dataset(tmp_path, name):
+    _, bank = _bank(tmp_path, head=_HEAD.replace('"bank.xye"', name).replace(
+        "  start_X 5000 finish_X 30000\n", ""), phase=_PHASE + _LAW_SHAPE.format(
+        width="3 Exp(Ln(D_spacing))") + "for xdds 1 to 1 { start_X 5000 finish_X 30000 }\n")
+    assert (bank.start_x, bank.finish_x) == (5000.0, 30000.0) and bank.refused == []
+
+
+def test_a_law_stated_by_the_dataset_and_again_by_its_phase_is_said(tmp_path):
+    diags: list = []
+    read_topas_inp(_inp(tmp_path, _HEAD + "  local w = 3 D_spacing;\n" + _PHASE
+                        + "    local w = 6 D_spacing;\n" + _LAW_SHAPE.format(width="w")),
+                   diagnostics=diags)
+    (one,) = [d for d in diags if d.code == "TOPAS_VALUE_UNSETTLED"]
+    assert "read with `= 3 D_spacing;`, a law no one number stands for" in one.message
 
 
 @pytest.mark.parametrize("opened", [
@@ -1063,7 +1667,8 @@ def test_a_law_this_reader_does_not_evaluate_is_quoted(tmp_path):
         width="If(D_spacing > 1, 3, 2)"))
     why = dict(bank.refused)["pv_fwhm / pv_lor"]
     assert "`= If(D_spacing > 1, 3, 2);` does not read: " in why
-    assert why.endswith("Write a number, or an equation this reader evaluates, in its place")
+    assert why.endswith("Write an equation in `D_spacing` this reader evaluates in its place. "
+                        "One number there is another model, so write one only if that is meant")
 
 
 @pytest.mark.parametrize("written", ["", ": 0"])

@@ -9,6 +9,7 @@ File menu and Settings. The action bar sits under the model and runs a refine.
 
 | Control | Does |
 |---|---|
+| the folder | keeps the project bar open, or closes it; `⇧⌘E` |
 | the left toggle | hides or shows the graphs; `⌘B` |
 | the workflow menu | `Refinement`, `Peaks and indexing` or `Series`; it reads the one you are in |
 | the project's name | opens the File menu, below; its tooltip names the data file and its point count; `No project` when none is open |
@@ -233,6 +234,11 @@ parameters`.
 `Restore` in History draws the node it moves to, and so do `⌘Z` and `⇧⌘Z`. A
 node keeps its values and no curve, so the curve is computed again. That took about
 0.1 s on the shipped examples.
+
+Opening a project you have fitted draws the node you left it at in the same way. No
+fit runs, and nothing is written to the project. Where the curve takes longer than a
+second, the project opens on its data. The status bar then says `Recomputing the
+curve` until it is drawn. You can work in the window meanwhile.
 
 `Restore` and `Branch from here…` also put back the excluded regions,
 the 2θ range, the fit mode and the plan the node was made under, and the next run uses

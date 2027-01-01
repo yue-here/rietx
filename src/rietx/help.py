@@ -85,11 +85,7 @@ __all__ = [
 class HelpEntry:
     """What one name is, in the fields a reference entry always carries.
 
-    ``unit`` and ``default`` are ``None`` where the quantity has none: a
-    fractional coordinate is dimensionless, and a cell edge has no default
-    because it arrives with the structure.
-
-    ``anchor`` is where the explanation continues, as ``page.html#heading-id``
+    ``anchor`` is ``page.html#heading-id``
     relative to the root of the manual in ``docs/docs/`` — so a consumer builds
     a link by joining it to :func:`rietx._about.docs_base` of the running
     version (``<DOCS_URL>/docs/dev`` or ``…/docs/X.Y``) and nothing has to know
@@ -115,6 +111,26 @@ class HelpEntry:
     an arm that draws no chip carries ``None``.  The indexing caveats are the
     one arm whose label is a phrase read in a list rather than a chip, so the
     test holds them to the prototype's seven words (WP-2249).
+
+    Attributes
+    ----------
+    title
+        What the thing is called.
+    description
+        What it means, in a sentence or a few.
+    unit
+        Its unit as a page prints it. ``None`` where it has none.
+    default
+        Its default, as text. ``None`` where it has none, as for a cell edge.
+    typical
+        The values it usually takes, as text. For a plan preset it says when to
+        choose it. ``None`` where nothing is stated.
+    anchor
+        Where the manual says more: a page and a heading, relative to the manual's
+        root. ``None`` where no page does.
+    label
+        A name of a few words for a small button or tag. ``None`` where none is
+        drawn.
     """
 
     title: str
@@ -1033,6 +1049,26 @@ PARAMETER_HELP: dict[str, HelpEntry] = {
     "phases.*.cell.alpha": _CELL_ANGLE,
     "phases.*.cell.beta": _CELL_ANGLE,
     "phases.*.cell.gamma": _CELL_ANGLE,
+    # the stored form's own family (``schemas.modulation.Q_GLOB``): spelled
+    # out, since the skill's vocabulary walk reads help keys as literals
+    "phases.*.modulation.vectors.*.q*": HelpEntry(
+        title="Modulation vector component",
+        description=(
+            "`qx`, `qy` or `qz` of the modulation vector q: the value itself, in units "
+            "of a*, b* or c* of the phase's conventional cell. It places every satellite "
+            "H + m·q as the cell places the main reflections, so a cell stage refines "
+            "it. The line Phase.modulation declares says which components are free, "
+            "which follow another (`qy` = `qx` on (α,α,0)) and which are exact (`qx` = "
+            "1/2 on (1/2,0,γ)); only a free one can be set or refined. Two limits on its "
+            "esd: it holds for the minimum the fit found, and another start can end "
+            "in another minimum at an equal Rwp, so refit from starts either side; "
+            "and the satellites take the phase's own peak width, so where they are "
+            "broader than the main reflections the esd leaves that misfit out."
+        ),
+        unit=None, default=None,
+        typical="between 0 and 1",
+        anchor="theory/peak-positions.html#a-refined-modulation-vector",
+    ),
     # the parent cell's edges are cell lengths and angles too: ``phases.*.cell.a``
     # claims them on purpose, since fnmatch's ``*`` spans the dots
     # (``phases.0.parent_cell.cell.a``), and ``tests/test_help.py`` pins that
@@ -1974,11 +2010,23 @@ CELL_RELATION_HELP: dict[str, HelpEntry] = {
 #: no threshold.
 _CONFIDENCE_GATE = "reference/indexing.html#the-confidence-gate"
 
+#: What the grade ``medium`` says, in the manual's words.  No entry is about
+#: the grade itself, so two that a reader of one meets carry it: the caveat
+#: of a cell some engine missed, and the run no fit tested.
+_MEDIUM_MEANS = (
+    "`medium` means that nothing has been found against the cell so far. Several "
+    "cells can be `medium`, and the true one may not be listed."
+)
+
 INDEXING_CAVEAT_HELP: dict[str, HelpEntry] = {
     "engines_disagree": HelpEntry(
         title="Engines disagree",
         label="engines disagree",
-        description="Some engine that ran did not find this lattice. It caps the grade.",
+        description=(
+            "Some engine that ran did not find this lattice. It caps the grade. A cell "
+            "only one engine found grades low whatever its caveats. That is a label on a "
+            "listed cell, not evidence against it. " + _MEDIUM_MEANS
+        ),
         anchor=_CONFIDENCE_GATE,
     ),
     "geometric_ambiguity": HelpEntry(
@@ -1986,8 +2034,18 @@ INDEXING_CAVEAT_HELP: dict[str, HelpEntry] = {
         label="another cell fits as well",
         description=(
             "The candidate has an ambiguity partner, a different cell that indexes "
-            "the same lines, or the ambiguity walk never reached it. It refutes the "
-            "candidate."
+            "the same lines. It refutes the candidate."
+        ),
+        anchor=_CONFIDENCE_GATE,
+    ),
+    "ambiguity_unchecked": HelpEntry(
+        title="Not checked for another cell",
+        label="not checked for another cell that fits",
+        description=(
+            "Nobody looked for a different cell that indexes the same lines: the "
+            "candidate was outside the checked set, or the run stopped or the check "
+            "refused the cell first. It caps the grade, since an unasked question is "
+            "not evidence against the cell."
         ),
         anchor=_CONFIDENCE_GATE,
     ),
@@ -1996,7 +2054,8 @@ INDEXING_CAVEAT_HELP: dict[str, HelpEntry] = {
         label="figures of merit disagree",
         description=(
             "The figures of merit put different candidates first. It is written on "
-            "every candidate of the run, and it refutes."
+            "every candidate of the run, so it says nothing about one cell. It caps "
+            "the grade."
         ),
         anchor=_CONFIDENCE_GATE,
     ),
@@ -2034,8 +2093,19 @@ INDEXING_CAVEAT_HELP: dict[str, HelpEntry] = {
         title="Whole-pattern check failed",
         label="whole-pattern check failed",
         description=(
-            "The whole-profile fit on this candidate failed or diverged. It refutes "
+            "The whole-profile fit on this candidate ran and diverged. It refutes "
             "the candidate."
+        ),
+        anchor=_CONFIDENCE_GATE,
+    ),
+    "validation_raised": HelpEntry(
+        title="Whole-pattern check stopped with an error",
+        label="whole-pattern check stopped with an error",
+        description=(
+            "The whole-profile fit on this candidate raised an error, so nothing was "
+            "measured. It caps the grade. An error on every candidate points at what the "
+            "fits share, the pattern, `two_theta_limits` and the instrument, not at "
+            "the cells."
         ),
         anchor=_CONFIDENCE_GATE,
     ),
@@ -3192,7 +3262,8 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "An X-ray polarisation is named where a rietx preset sets another one. "
             "A CIF that counts hydrogens without their positions is named here too. So is "
             "a CIF of a modulated structure. rietx builds its average, which has no "
-            "satellite peaks, and cannot refine the modulation."
+            "satellite peaks, and cannot refine the modulation's waves. A Pawley fit can "
+            "refine its wave vector, declared as Phase.modulation."
         ),
     ),
     "IMPORT_FIELD_NOT_CARRIED": HelpEntry(
@@ -3902,15 +3973,18 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         ),
     ),
     "HISTORY_RESTRAINT_IMAGE_UNSTATED": HelpEntry(
-        title="Stored restraint with a translation and no operation",
+        title="Stored restraint with no single symmetry image",
         description=(
-            "A restraint's translation is added to the image of the atom that its "
-            "symmetry operation gives. A history from release 1.14 or earlier can hold a "
-            "restraint with a translation and no operation. The fit that saved it dropped "
-            "the translation and took the nearest image, so the atoms may have been "
-            "pulled towards a distance or an angle meant for another image. The history "
-            "opens and its curves are drawn as they were. A Rietveld fit or an edit is "
-            "refused until you name the operation or set the translation to zero."
+            "Release 1.15 and earlier named the symmetry image in a restraint by a "
+            "number. The number counted a list that gets shorter when the atom sits on "
+            "a special position. The history reader turns each number into a CIF "
+            "symmetry code. It names a restraint here when the file does not say which "
+            "image was meant: the number fits two images, or the restraint has a "
+            "translation and no operation, or the translation is too long for a code. "
+            "The history opens and its curves are drawn as they were. A call that "
+            "uses the restraint, such as fit, evaluate or suggest, and an edit are "
+            "refused until you set the code. One edit sets the code of every restraint "
+            "named."
         ),
     ),
     "HISTORY_MOMENT_ION_UNSTATED": HelpEntry(
@@ -4040,7 +4114,8 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         description=(
             "The whole-run time limit ended the search, or the validation fits used up "
             "their share of it. Some systems were searched in part, some were never "
-            "reached, and some candidates were not validated. A missing cell or a "
+            "reached, and some candidates were not validated, or not checked for another "
+            "cell that fits as well. A missing cell or a "
             "missing system is then no evidence of absence. Raise the limit, or narrow "
             "the systems to where the cell can live."
         ),
@@ -4115,11 +4190,14 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
     "INDEX_NOT_VALIDATED": HelpEntry(
         title="Candidates were not checked against the pattern",
         description=(
-            "No whole-pattern fit ran, so no candidate was tested against the whole "
-            "profile. The figure-of-merit panel sees only the strongest lines. It is "
+            "No whole-pattern fit ran, or every one that ran stopped with an error, so no "
+            "candidate was tested against the whole profile. The figure-of-merit panel sees only the strongest lines. It is "
             "blind to impurity peaks and to reflections a cell predicts where the "
-            "pattern has none. Every candidate is capped below high confidence. To "
-            "validate them, pass the data and the instrument and leave `validate` on."
+            "pattern has none. Every candidate is capped below high confidence. "
+            + _MEDIUM_MEANS + " To "
+            "validate them, pass the data and the instrument and leave `validate` on. "
+            "Where the fits stopped with an error, read it first, then check "
+            "the pattern, `two_theta_limits` and the instrument."
         ),
     ),
     "INDEX_PREDICTED_BUT_ABSENT": HelpEntry(
@@ -4255,8 +4333,9 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         description=(
             "The whole-pattern fit that validates this candidate raised an "
             "error, so nothing was measured for it. The candidate is neither supported "
-            "nor refuted. A mis-declared instrument profile, or a wavelength on an "
-            "absorption edge, fails every candidate alike. Check those first."
+            "nor refuted, and `validation_raised` caps its grade. Read the error "
+            "first. If every candidate fails alike, check what the fits share: "
+            "the pattern, `two_theta_limits` and the instrument."
         ),
     ),
     "INDEX_VOLUME_TOO_LARGE": HelpEntry(
@@ -4643,6 +4722,31 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "particle-size analysis, and not from peak broadening; for an unmeasured phase, "
             "reach one of its reflections or remove it. With a structure-free phase, "
             "quote the fractions uncorrected, with that caveat."
+        ),
+    ),
+    "MODULATION_MORE_THAN_ONE_VECTOR": HelpEntry(
+        title="More than one modulation vector",
+        description=(
+            "Phase.modulation holds one vector. A structure with two has mixed "
+            "satellites at q1 ± q2 that nothing in rietx computes yet. Two vectors that "
+            "a symmetry operation relates, such as (α,0,0) and (0,α,0) in a tetragonal "
+            "group, can come from domains that each carry one, or from one crystal. "
+            "If the pattern shows no satellite at q1 ± q2 of two such "
+            "vectors, declare one, and the reflection list generates the satellites of "
+            "every arm. Otherwise rietx cannot fit all of the phase's satellites yet."
+        ),
+    ),
+    "MODULATION_WITH_PROPAGATION_VECTOR": HelpEntry(
+        title="Modulation beside a propagation vector",
+        description=(
+            "Phase.propagation_vector is a commensurate k that no fit moves, and "
+            "Phase.modulation declares a "
+            "vector whose free components refine. One order label serves both, so on one phase "
+            "the satellites of k would be drawn at the positions of q. Declare one. "
+            "A phase that really has both cannot be "
+            "fitted whole yet on this cell. "
+            "In the supercell of k the satellites of k are main reflections, so "
+            "declare that cell with the modulation alone, its q in that cell's axes."
         ),
     ),
     "MOMENT_ANGLE_STATIONARY": HelpEntry(
@@ -5238,6 +5342,8 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "The reader fell back to the Poisson σ = √max(y, 1), as it does for a file "
             "with no weights, and did not repair the column: it drops the whole column, "
             "not only the bad entries, even where most weights are positive. "
+            "A pdCIF column with a positive entry and no negative one still excludes the "
+            "points of its zeros, which `PATTERN_ZERO_WEIGHT_EXCLUDED` counts. "
             "A pdCIF message counts the negative and the missing entries separately and the "
             "code's value is their sum; a `.gpx` message counts the negative ones only "
             "and the value is that count. The value is 0 when the column holds no "
@@ -5269,14 +5375,15 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         title="Points of no weight became excluded regions",
         description=(
             "The pdCIF dictionary defines a `_pd_proc_ls_weight` of zero as a data point "
-            "not used for refinement. A run of `.` weights at an end of the scan, on points "
-            "whose calculated intensity is `.` too, is a range the file's authors left out "
+            "not used for refinement, so it excludes its point whichever item gives σ, unless "
+            "the column holds a negative entry or no positive one. "
+            "A run of `.` weights at an end of the scan, on points whose calculated intensity is `.` too, is a range the file's authors left out "
             "of their fit, as GSAS writes it. The message gives its share of the scan and how to fit "
             "those points. A GSAS-II `.gpx` histogram's zero weight "
             "takes a point out of every sum. FullProf and GSAS-II give a count of zero or "
             "below in a FullProf `Ins = 0` file no weight. The reader turned each run of such points "
             "into an excluded region, so the fit leaves out exactly those points, and "
-            "every other point keeps its weight. The code's value is the number of points "
+            "every other point keeps its σ. The code's value is the number of points "
             "excluded. Their σ is the file's own or the Poisson value, and the fit never reads it; "
             "remove a region from `excluded_regions` only if you mean to fit those points."
         ),
@@ -5872,9 +5979,10 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         ),
     ),
     "RESTRAINT_BODY_CONTACTS_UNCHECKED": HelpEntry(
-        title="A torsion turned, and the body's own contacts are not checked",
+        title="A torsion or Z-matrix internal moved, and the body's own contacts are not checked",
         description=(
-            "A rigid body's torsion turned during the run, and the anti-bump checks do not "
+            "A rigid body's torsion turned during the run, or a Z-matrix body's length, "
+            "angle or dihedral moved, and the anti-bump checks do not "
             "search the pairs inside that body's own molecule (its atoms, plus their images "
             "under the site's symmetry when its origin sits on a special position). The builder, "
             "`anti_bump_restraints`, skips those pairs by default, and the end-of-run contact "
@@ -5888,7 +5996,9 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "you allow, add an anti-bump row for that pair, with a minimum you state for it, or "
             "restrain or hold the torsion. Keep such a row off the two end atoms of a torsion: "
             "they sit 2.5 to 3.9 Å apart in real molecules, and a floor there pushes the "
-            "torsion towards anti."
+            "torsion towards anti. A Z-matrix body's internals do the same: a freed dihedral, "
+            "angle or length moves its atoms relative to each other, and the message names "
+            "each internal that moved, with its line and atom."
         ),
     ),
     "RESTRAINT_ON_FIXED_BODY_GEOMETRY": HelpEntry(
@@ -6144,8 +6254,11 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "fitted count. So do later calls on the same `Refinement` or "
             "`JointRefinement`, and the next pattern of a series, until the site's "
             "coordinates, occupancy or space group change. A return to the step in "
-            "the history and a replay of it use the fitted count too. A new "
-            "`Refinement` and a written CIF use the fresh one. "
+            "the history and a replay of it use the fitted count too. "
+            "`write_cif` states the site as one atom on the position, at the occupancy "
+            "that keeps the fitted content, and says so in the file. A new "
+            "`Refinement` uses the fresh count, and so does a structure written on its "
+            "own, as by `Structure.to_cif` or `write_topas_inp`. "
             "An anisotropic tensor stays as fitted, also where the position forbids "
             "one of its components to one atom (U12 on a mirror normal to b): that "
             "component is held from then on, and a new `Refinement` refuses it. "
@@ -6654,7 +6767,7 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
     "TOPAS_VALUE_UNSETTLED": HelpEntry(
         title="A TOPAS value was read that may not be the one TOPAS uses",
         description=(
-            "The message quotes the statement in the file and the number the reader "
+            "The message quotes the statement in the file and the number or law the reader "
             "used. There are four causes. An `existing_prm` changes a parameter in a way "
             "the reader does not follow, such as inside a loop, so the change was left "
             "out. Or the file gives one parameter several values, as a `local` may have "
@@ -6666,7 +6779,8 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "the reader cannot read is refused. For an equation, run the file in TOPAS with a `: 0` after it, and "
             "read the output file, where the value stands in place of the `0`. For any of "
             "them, write the value as a number in place of the equation, name or macro, "
-            "which drops any tie it states."
+            "which drops any tie it states. A law of `D_spacing` has no one value, so keep it "
+            "as an equation and give it a name of its own."
         ),
     ),
     "VARIABLE_NOT_FREED": HelpEntry(

@@ -111,6 +111,33 @@ def riding_parents(body) -> dict[str, str]:
     return out
 
 
+def _moved_by(zmatrix, h: int) -> list[tuple[int, str]]:
+    """The lines a change of line ``h``'s length ``r`` can move, as ``(line, role)``.
+
+    Read off the references alone, for the words of a refusal:
+    :func:`set_riding_lengths` places the lines to see which of these move,
+    since one in a plane with the H, or at an angle of 180°, may stay put.
+    A length moves the atom of line ``h`` along the ray from its ``b``, P, so
+    a line placed from it moves unless the change leaves its frame alone
+    (the placement of ``fragments.zmatrix_points``).  As ``b`` it always moves (its own length is measured
+    from that atom).  As ``c`` it moves unless the line's ``b`` is P, since
+    the angle is read from the unit vector b→c and that vector keeps its
+    direction.  As ``d`` it moves unless P is the line's ``b`` or ``c``,
+    since the half-plane through b, c and d then holds the whole ray.  A line
+    a moved line places moves with it, and is found by testing that line.
+    """
+    p = zmatrix[h].b
+    out = []
+    for k, z in enumerate(zmatrix):
+        if z.b == h:
+            out.append((k, "b"))
+        elif z.c == h and z.b != p:
+            out.append((k, "c"))
+        elif z.d == h and p not in (z.b, z.c):
+            out.append((k, "d"))
+    return out
+
+
 def set_riding_lengths(body, classes: Mapping[str, str], radiation: str):
     """A copy of ``body`` with each riding H at its class's length from its parent.
 
@@ -126,26 +153,67 @@ def set_riding_lengths(body, classes: Mapping[str, str], radiation: str):
 
     On a Z-matrix body (WP-1814) the parent is the H line's ``b`` and the
     length is that line's ``r``, held: the line's angle and dihedral keep the
-    direction, and the template is rewritten from the Z-matrix.
+    direction, and the template is rewritten from the Z-matrix.  The lines are
+    placed at the old and at the new length, and an H whose length moves any
+    other line's point (an atom or a dummy) past rounding is refused, naming
+    the H and each such line: a length that moves another point is not a
+    riding H's.
     """
-    from ..schemas.structure import RigidBody, ZLine, zmatrix_template
+    from ..schemas.structure import RIGID_BODY_DRIFT_TOL, RigidBody, zmatrix_template
 
     if getattr(body, "zmatrix", None):
+        from .fragments import zmatrix_points
+
+        def placed(lines):
+            return zmatrix_points([z.refs() for z in lines],
+                                  [tuple(p.value for _, p in z.internals()) for z in lines],
+                                  names=[z.atom or "dummy" for z in lines])
+
+        def named(k):
+            lab = body.zmatrix[k].atom
+            return f"line {k} ({lab})" if lab is not None else f"line {k} (a dummy)"
+
         unknown = sorted(set(classes) - set(body.atoms))
         if unknown:
             raise ValueError(f"rigid body {body.name!r} has no atoms {unknown}")
-        doc = body.model_dump()
-        index = {z["atom"]: k for k, z in enumerate(doc["zmatrix"]) if z["atom"] is not None}
+        lines = list(body.zmatrix)
+        index = {z.atom: k for k, z in enumerate(lines) if z.atom is not None}
+        points = placed(lines)
+        refused = []
+        # one H at a time, so a move is laid to the H that made it
         for h, cls in classes.items():
-            line = doc["zmatrix"][index[h]]
-            if line["b"] is None:
+            k = index[h]
+            if lines[k].b is None:
                 raise ValueError(f"rigid body {body.name!r}: {h!r} is the Z-matrix's "
                                  "first atom and has no parent to ride on")
-            line["r"] = {**line["r"], "value": riding_length(cls, radiation), "vary": False}
-        lines = [ZLine.model_validate(z) for z in doc["zmatrix"]]
-        doc["template"] = zmatrix_template(lines, body.zmatrix_origin)
-        doc["riding"] = sorted(set(body.riding) | set(classes), key=list(body.atoms).index)
-        return RigidBody.model_validate(doc)
+            r = lines[k].r.model_copy(update={
+                "value": riding_length(cls, radiation), "vary": False})
+            trial = [*lines[:k], lines[k].model_copy(update={"r": r}), *lines[k + 1:]]
+            try:
+                at = placed(trial)
+            except ValueError as exc:       # the H lands on a line it helps to place
+                raise ValueError(f"rigid body {body.name!r}: {h!r} cannot ride at "
+                                 f"{trial[k].r.value:g} Å: {exc}") from None
+            # the tolerance the template and its Z-matrix are one geometry within
+            moved = set(np.flatnonzero(
+                np.linalg.norm(at - points, axis=1) > RIGID_BODY_DRIFT_TOL).tolist()) - {k}
+            if not moved:
+                lines, points = trial, at
+                continue
+            refs = _moved_by(lines, k)
+            refs = [(j, role) for j, role in refs if j in moved] or refs
+            refused.append(f"{h!r} is the "
+                           + ", ".join(f"{role} of {named(j)}" for j, role in refs))
+        if refused:
+            raise ValueError(
+                f"rigid body {body.name!r}: " + "; ".join(refused)
+                + ", so a riding length on it would move that point too.  Place each "
+                "such line from heavy atoms (its b, c and d), then set the riding lengths")
+        return RigidBody.model_validate({
+            **body.model_dump(),
+            "zmatrix": [z.model_dump() for z in lines],
+            "template": zmatrix_template(lines, body.zmatrix_origin),
+            "riding": sorted(set(body.riding) | set(classes), key=list(body.atoms).index)})
 
     labels = list(body.atoms)
     unknown = sorted(set(classes) - set(labels))

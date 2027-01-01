@@ -73,8 +73,9 @@ Event kinds (closed set, versioned with the schema):
   ``elapsed_seconds`` (+ ``remaining_seconds`` under a declared ceiling), a
   finished search unit's ``stage_end`` carries ``provisional`` cells with no
   confidence field, and each completed system adds a ``consensus:<system>``
-  unit whose ``stage_end`` carries the graded shortlist in the WP-1043
-  evidence shape — added fields and added *units*, no new kind;
+  unit whose ``stage_end`` carries the ranked shortlist in the WP-1043
+  evidence shape, caveats and no grade (#1059) — added fields and added
+  *units*, no new kind;
 
 * ``solve_start`` / ``solve_step`` / ``solve_end`` — one **structure-solution**
   run (#562 S2b, WP-1997; ``solve.workflow.solve_structure``).  The
@@ -211,7 +212,9 @@ from ..schemas.common import Base
 #: "4" since #562 S2b added the ``solve_start``/``solve_step``/``solve_end``
 #: kinds.
 #: "5" since WP-2007 took ``abstained`` and ``cell`` off ``index_end``.
-EVENT_SCHEMA_VERSION = "5"
+#: "6" since #1059 took ``confidence`` off the candidates a completed system
+#: streams.
+EVENT_SCHEMA_VERSION = "6"
 
 #: The ``record`` tag of the one line a stream writes when it opens a file.
 RUN_RECORD = "run"

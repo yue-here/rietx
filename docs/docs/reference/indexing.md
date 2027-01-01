@@ -100,7 +100,6 @@ So a completed system holds every engine's answer, which the agreement gate need
 
 Under a ceiling, the search stops 15 % of it early when validation is going to run, so the validation fits are not starved.
 The fits then run cheapest first, by the number of reflections each refines, and each may use whatever the clock still holds.
-That order finishes the most fits before the ceiling.
 `rietx.indexing.engines.estimate_ceiling` is the arithmetic for choosing a value before starting, and [`rietx index --ceiling`](cli.md#the-cost-ceiling) prints it.
 
 After a run, every crystal system is in one of three states:
@@ -263,7 +262,7 @@ It has no `cell` and no `best`: the only route to one cell is `IndexingResult.be
 | `IndexingResult.engine_stats` | per-engine counters, each key prefixed with the engine's name and a dot; [below](#what-a-size-cap-left-out) |
 | `IndexingResult.fom_panel_disagrees` | whether the panel's members put different candidates first |
 | `IndexingResult.quality` | the `DataQualityReport` the run used |
-| `IndexingResult.validated` | whether a pattern was supplied and validation ran at all; it says nothing about any one candidate |
+| `IndexingResult.validated` | whether a pattern was supplied and validation ran, false when every fit raised; it says nothing about any one candidate |
 | `IndexingResult.n_usable_lines` | the usable lines the answer is about |
 | `IndexingResult.wavelength` | the primary wavelength, Å |
 | `IndexingResult.preset` | the preset that set the ceiling, `"custom"` when your own `total_budget_seconds` did, or `None` on a result recorded before presets |
@@ -334,8 +333,8 @@ A margin is comparable within one member and not across them, so the members vot
 | `FigureOfMerit.name` | which member this is |
 | `FigureOfMerit.value` | its value |
 | `FigureOfMerit.n_lines`, `FigureOfMerit.n_possible` | the observed lines it read, and the lines the lattice allows over them |
-| `FigureOfMerit.k_sigma` | the matching window it was computed at, in multiples of each line's σ |
-| `FigureOfMerit.mean_discrepancy` | the mean \|Δ\| of the matched lines in the member's own units, Å⁻² for M₂₀ and ° for $F_N$; −1 when nothing matched, which is not zero |
+| `FigureOfMerit.k_sigma` | the run's `SearchSpecSpec.k_sigma`; only the three coverage fractions use it |
+| `FigureOfMerit.mean_discrepancy` | the mean distance to the nearest line of the other kind, ° for $F_N$ and Å⁻² for M₂₀, `m_rev` and `m_sym`; −1 for the coverage fractions and where there was no line to compare |
 | `FigureOfMerit.blind_spot` | what this member cannot see, as a sentence |
 
 On a list of 20 or more usable lines the panel has seven members.
@@ -351,12 +350,13 @@ On a list of 20 or more usable lines the panel has seven members.
 | `m_sym` | the product of the forward and reversed figures over one window | the 20 lowest-angle lines |
 
 Below 20 usable lines `m20` and `f_n` are left out of every candidate's panel alike, and `DataQualityReport.fom_undefined` names each with its reason.
-Coverage is scored in both directions, and that is what the reversed members are for.
-Share-of-observed alone puts a supercell above the truth, since a supercell indexes every observed line, while the reversed direction asks how much of what the cell predicts was actually seen.
-A candidate refitted with a shift column is scored on its own corrected positions, and every coverage member matches in the window the search matched with.
+Coverage is scored in both directions, because a supercell indexes every observed line and wins on that share alone.
+The reversed members ask how much of what the cell predicts was seen.
+A candidate refitted with a shift column is scored on its own corrected positions.
+The two indexed fractions match in the search's window, shift allowance included.
+`predicted_seen_fraction` matches within one peak width, or `k_sigma` × σ where that is wider.
 
-`FigureOfMerit.blind_spot` is a field because every published figure of merit has a failure mode.
-Where the search let lines go unindexed, it also says how many lines the mean discrepancy was trimmed by.
+Where the search let lines go unindexed, `FigureOfMerit.blind_spot` also says how many lines the mean discrepancy was trimmed by.
 
 The ranking puts corroboration first: every candidate at least two engines found ranks above every candidate fewer found, and the Borda count orders each group.
 `IndexingResult.fom_panel_disagrees` is true when the members' first choices differ, which means at least one blind spot is active, and the gate reads it ([The confidence gate](#the-confidence-gate)).
@@ -391,8 +391,8 @@ A partner counts when it indexes at least as many observed lines with a mean dis
 | `AmbiguityPartner.volume` | its volume, Å³ |
 | `AmbiguityPartner.transformation` | the integer matrix from this candidate's basis to the partner's |
 | `AmbiguityPartner.index` | \|det\| of that matrix, 2 to 4 |
-| `AmbiguityPartner.discriminating_reflections` | up to six hkl, lowest angle first, whose positions would break the tie |
-| `AmbiguityPartner.discriminating_two_theta` | where each would have to appear or be absent, ° 2θ |
+| `AmbiguityPartner.discriminating_reflections` | up to six hkl of the partner, nearest the measured range first, that this cell does not predict |
+| `AmbiguityPartner.discriminating_two_theta` | where each would appear, ° 2θ |
 
 A partner that survived has no missing extra line inside the measured range, so its discriminating reflections lie outside it, up to 1.5 times the top of the range or below its bottom.
 They say where to measure again.
@@ -400,7 +400,7 @@ A partner raises [`INDEX_GEOMETRIC_AMBIGUITY`](diagnostics-indexing.md#index_geo
 The walk finds only larger cells, so a smaller rival with the same line positions is not reported.
 
 The walk runs only on the checked candidates, after validation, on whatever the clock leaves.
-A candidate the walk never reached has an empty `CellCandidate.ambiguity`, and the gate reads that as a question not asked ([The confidence gate](#the-confidence-gate)).
+A candidate the walk never reached has an empty `CellCandidate.ambiguity`, which `ambiguity_unchecked` tells from none found ([The confidence gate](#the-confidence-gate)).
 
 ### What a size cap left out
 
@@ -478,7 +478,7 @@ The middle one is the classic doubled-cell false positive, which is why validati
 | `PawleyValidation.absent_source` | `"line_screen"`, or `"fitted_background"` when no peak list was supplied |
 | `PawleyValidation.unmatched_observed` | observed peaks with no calculated reflection nearby, each {{ LAYER0_PEAK_SIGMA }} esds above the calculated curve. The fit report's own list, `FitReport.residual_peaks`, holds every residual peak near a reflection or not, and asks each to stand clear of the residual beside it. Nearby is within {{ LAYER0_MATCH_TOL_DEG }}° × λ / 1.5405 Å or half a line's width, whichever is larger, and never over {{ LAYER0_MATCH_TOL_DEG }}°. Compare the count between cells on one pattern: a correct cell reads anything from 0 to tens. A laboratory instrument whose axial divergence is not declared leaves extra peaks beside correct lines, so a difference of a few peaks says nothing |
 | `PawleyValidation.predicted_but_absent_two_theta`, `PawleyValidation.unmatched_observed_two_theta` | where each of those is, ° 2θ |
-| `PawleyValidation.status` | the fit's status; `"failed"` when the fit raised, which is evidence about the cell and not a crash |
+| `PawleyValidation.status` | the fit's status; `"failed"` when the fit raised, which measured nothing |
 | `PawleyValidation.n_stages` | the stages the fit ran, of the validation plan's four |
 | `PawleyValidation.diagnostics` | findings from the fit; [`INDEX_VALIDATION_FAILED`](diagnostics-indexing.md#index_validation_failed) when it raised |
 | `PawleyValidation.mode` | the decomposition the fit ran: `"pawley"` since 1.11, `"lebail"` before it or on request |
@@ -517,39 +517,44 @@ A nonzero count raises [`INDEX_PREDICTED_BUT_ABSENT`](diagnostics-indexing.md#in
 - `high` when every engine that ran found it and no caveat applies at all;
 - `medium` otherwise: at least two engines, and only capping caveats.
 
+`medium` means that nothing has been found against the cell so far.
+Several cells can be `medium`, and the true one may not be listed.
+
 Every reason a candidate falls short is a member of a closed vocabulary in `CellCandidate.confidence_caveats`.
-Five of the sixteen refute the candidate, each being evidence against the cell or evidence that the data cannot choose.
-The other eleven cap it.
+Four of the eighteen refute the candidate: evidence against the cell, or that the data cannot choose.
+The other fourteen cap it.
 The count of caveats decides nothing.
 
 | Caveat | Written when | Effect |
 |---|---|---|
-| `geometric_ambiguity` | the candidate has an ambiguity partner, or the ambiguity walk never reached it | refutes |
-| `fom_panel_disagrees` | the panel's members put different candidates first; written on every candidate of the run | refutes |
+| `geometric_ambiguity` | the candidate has an ambiguity partner | refutes |
 | `indexed_fraction_low` | the intensity share the cell explains (`indexed_intensity_fraction`, falling back to the `indexed_fraction` line count where there is none) is below 0.9, or missing | refutes |
-| `validation_failed` | the validation fit's status is `"failed"` or `"diverged"` | refutes |
+| `validation_failed` | the validation fit diverged | refutes |
 | `supercell_refuted` | a `SupercellCheck` on this candidate reads `"refuted"` | refutes |
 | `indexed_lines_low` | the intensity share passes 0.9 but the `indexed_fraction` line count is below 0.9, as a sub-cell missing a superstructure would be | caps |
 | `volume_too_small` | the volume is below 15 Å³, whatever `min_volume` you set | caps |
 | `volume_too_large` | the volume is above 1.5 times Smith's envelope | caps |
 | `predicted_but_absent` | the line screen found lines this lattice predicts, that no extinction could remove, inside the first twenty lines, where the pattern has nothing | caps |
 | `engines_disagree` | some engine that ran did not find this lattice | caps |
+| `fom_panel_disagrees` | the panel's members put different candidates first; written on every candidate of the run | caps |
+| `ambiguity_unchecked` | the ambiguity walk did not check this candidate | caps |
 | `not_validated` | this candidate has no validation fit behind it | caps |
+| `validation_raised` | the validation fit stopped with an error | caps |
 | `search_incomplete` | the candidate's own crystal system was not searched to completion | caps |
 | `shift_allowance_assumed` | the matching window was widened by an assumed allowance | caps |
 | `fom_panel_reduced` | the list is too short for `m20` and `f_n` | caps |
 | `position_precision_low` | a fitted list's median σ(Q)/Q is above 1e-3, the number in [`PEAK_POSITION_PRECISION`](diagnostics-indexing.md#peak_position_precision) | caps |
 | `bravais_ambiguous` | `BravaisOpinion.ambiguous` or `BravaisOpinion.methods_disagree`, or no opinion could be formed | caps |
 
-On a run whose clock ran out before the ambiguity walk, every candidate carries `geometric_ambiguity` and grades `low`.
+`INDEX_BUDGET_EXHAUSTED` counts the leading candidates that the clock left unchecked.
 
 The volume caveats raise [`INDEX_VOLUME_TOO_SMALL`](diagnostics-indexing.md#index_volume_too_small) and [`INDEX_VOLUME_TOO_LARGE`](diagnostics-indexing.md#index_volume_too_large).
 
-`not_validated` is the absence of a test, and only `validation_failed` is evidence about the cell.
+`not_validated` and `validation_raised` are the absence of a test; only `validation_failed` is evidence about the cell.
+If every fit raised, read the error, then check the pattern, `two_theta_limits` and the instrument.
 `not_validated` has two causes.
 Either no pattern was supplied, so no candidate could be validated, and `IndexingResult.validated` is false with [`INDEX_NOT_VALIDATED`](diagnostics-indexing.md#index_not_validated) on the run.
 Or a pattern was supplied and this candidate's fit did not run, because it was outside the checked set or the ceiling expired partway down it, which `INDEX_BUDGET_EXHAUSTED` counts.
-On the bundled fluorapatite pattern a default run reports `IndexingResult.validated` true while none of its twelve candidates carries a fit.
 
 `shift_allowance_assumed` is why `high` is out of reach on real data with no measured shift: a cell found inside a widened window has absorbed the shift.
 Reference positions handed to `assess_peak_list`, a shift the pair screen measured, or a declared `SearchSpecSpec.shift_allowance_deg` clears it.
@@ -557,8 +562,7 @@ Reference positions handed to `assess_peak_list`, a shift the pair screen measur
 Never take `candidates[0]` because it is ranked first.
 
 On the default corundum run above, the certified trigonal R lattice comes back first, found by two of the three engines, with a converged Pawley fit.
-It grades `low`, so `best_or_none` returns `None`.
+It grades `medium`, so `best_or_none` returns `None`.
 `PawleyValidation.predicted_but_absent` counts the c-glide's reflections.
 A space group can extinguish every one of them, so the caveat is silent, and the extinction screen ([The extinction symbol](extinction.md)) names the glide.
-`geometric_ambiguity` is there on every candidate because the ceiling stopped the run before the ambiguity walk, and `fom_panel_disagrees` because the panel's members split.
-None of the caveats says the cell is wrong; they say what has not been established.
+`ambiguity_unchecked` is there on every candidate because the ceiling stopped the run before the ambiguity walk, and `fom_panel_disagrees` because the panel's members split.

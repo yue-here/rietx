@@ -14,9 +14,8 @@ AntiBumpRestraint
 AntiBumpRestraint.atom_i
 AntiBumpRestraint.atom_j
 AntiBumpRestraint.min_distance
-AntiBumpRestraint.op_index
 AntiBumpRestraint.sigma
-AntiBumpRestraint.translation
+AntiBumpRestraint.symmetry_j
 AntiBumpRestraint.weight
 BodyOrigin.values
 BodyOrigin.x
@@ -42,9 +41,8 @@ TetherRestraint
 TetherRestraint.atom_i
 TetherRestraint.atom_j
 TetherRestraint.max_distance
-TetherRestraint.op_index
 TetherRestraint.sigma
-TetherRestraint.translation
+TetherRestraint.symmetry_j
 TetherRestraint.weight
 ZLine.angle
 ZLine.atom

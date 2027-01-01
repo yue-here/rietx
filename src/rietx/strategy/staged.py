@@ -24,6 +24,7 @@ from typing import Literal
 from .._atom_paths import SEGMENT
 from .._nearmiss import check_choice, did_you_mean
 from ..schemas.common import Mode
+from ..schemas.modulation import Q_GLOB
 from ..schemas.pattern import is_tof_model
 
 # INTERMEDIATE_FTOL, INTERMEDIATE_LORENTZ_WINDOW_TOL, LEBAIL_PASSES, CORRELATION_GUARD,
@@ -62,6 +63,12 @@ _U_ORDER = {"11": 0, "22": 1, "33": 2, "12": 3, "13": 4, "23": 5}
 #: ``adp.k`` entries, and an anisotropic one has its ``biso`` locked, so
 #: neither can free a parameter that does not reach the model.
 _DISPLACEMENT_GLOBS = ["phases.*.atoms.*.biso", "phases.*.atoms.*.adp.*"]
+#: What a preset's cell stage frees: the cell, and the free components of a
+#: modulated phase's q (WP-2420), which place the satellites as the cell places
+#: the main reflections.  ``vary=False`` holds either.  The second glob matches
+#: nothing on any other phase.  *(Yue, 2026-12-27, on PR #2528: the presets free
+#: q with the cell.)*
+_CELL_GLOBS = ("phases.*.cell.*", Q_GLOB)
 
 
 #: pydantic's *instance* surface — what a caller reaches for on any other object
@@ -572,11 +579,13 @@ class RefinementPlan:
         adds it.
     shift_over_esd_tol
         The last stage stops once every parameter's next step is below this fraction
-        of its esd. ``None`` leaves the solver's own tolerance to stop it.
+        of its esd. A stage that sets its own ``ftol`` stops on that alone. ``None``
+        leaves the solver's own tolerance to stop it.
     intermediate_lorentz_window_tol
         The share of a time-of-flight peak's Lorentzian area that may fall outside
-        its window in every stage but the last. Coarser windows are faster. ``None``
-        uses the last stage's windows throughout.
+        its window on each side, in every stage but the last, unless the stage sets
+        its own ``lorentz_window_tol``. Coarser windows are faster. ``None`` uses
+        1e-4, the last stage's default, throughout.
     """
 
     stages: list[Stage]
@@ -840,7 +849,7 @@ class RefinementPlan:
         return cls(stages=[
             Stage("scale_bkg", ["phases.*.scale", "instrument.background.*"]),
             Stage("zero", ["instrument.zero_shift"]),
-            Stage("cell", ["phases.*.cell.*"]),
+            Stage("cell", list(_CELL_GLOBS)),
             Stage("profile_w", ["instrument.profile.w"]),
             Stage("profile", ["instrument.profile.u", "instrument.profile.v",
                               "instrument.profile.x", "instrument.profile.y"]),
@@ -863,7 +872,7 @@ class RefinementPlan:
         return cls(stages=[
             Stage("scale_bkg", ["phases.*.scale", "instrument.background.*"]),
             Stage("zero", ["instrument.zero_shift"]),
-            Stage("cell", ["phases.*.cell.*"]),
+            Stage("cell", list(_CELL_GLOBS)),
             Stage("profile_w", ["instrument.profile.w"]),
             Stage("profile", ["instrument.profile.u", "instrument.profile.v",
                               "instrument.profile.x", "instrument.profile.y"]),
@@ -980,7 +989,7 @@ class RefinementPlan:
             Stage("scale_bkg", ["phases.*.scale", "instrument.background.*"]),
             Stage("zero_disp", ["instrument.zero_shift",
                                 "instrument.geometry.sample_displacement"]),
-            Stage("cell", ["phases.*.cell.*"]),
+            Stage("cell", list(_CELL_GLOBS)),
             Stage("profile_w", ["instrument.profile.w"]),
             Stage("profile", ["instrument.profile.u", "instrument.profile.v",
                               "instrument.profile.x", "instrument.profile.y"]),
@@ -1079,7 +1088,7 @@ class RefinementPlan:
         return cls(stages=[
             Stage("scale_bkg", ["phases.*.scale", "instrument.background.*"]),
             Stage("disp", ["instrument.geometry.sample_displacement"]),
-            Stage("cell", ["phases.*.cell.*"]),
+            Stage("cell", list(_CELL_GLOBS)),
             # Stephens anisotropic strain (WP-0503) is freed *in* the
             # sample-broadening stage, not after it.  A microstrain block locks
             # lor_strain — its isotropic direction is that same column — so a
@@ -1141,7 +1150,7 @@ class RefinementPlan:
         return cls(stages=[
             Stage("scale_bkg", ["phases.*.scale", "instrument.background.*"]),
             Stage("disp", ["instrument.geometry.sample_displacement"]),
-            Stage("cell", ["phases.*.cell.*"]),
+            Stage("cell", list(_CELL_GLOBS)),
             Stage("sample_profile", list(_SAMPLE_PROFILE_GLOBS),
                   strain_seed=STRAIN_SEED_PPM),
         ])
@@ -1159,7 +1168,7 @@ class RefinementPlan:
         return cls(stages=[
             Stage("bkg", ["phases.*.scale", "instrument.background.*"]),
             Stage("zero", ["instrument.zero_shift"]),
-            Stage("cell", ["phases.*.cell.*"]),
+            Stage("cell", list(_CELL_GLOBS)),
             Stage("profile_w", ["instrument.profile.w"]),
             Stage("profile", ["instrument.profile.u", "instrument.profile.v",
                               "instrument.profile.x", "instrument.profile.y"]),
@@ -1215,7 +1224,7 @@ class RefinementPlan:
         return cls(stages=[
             Stage("bkg", ["instrument.background.*"]),
             Stage("zero", ["instrument.zero_shift"]),
-            Stage("cell", ["phases.*.cell.*"]),
+            Stage("cell", list(_CELL_GLOBS)),
             Stage("profile_w", ["instrument.profile.w"]),
             Stage("profile", ["instrument.profile.u", "instrument.profile.v",
                               "instrument.profile.x", "instrument.profile.y"]),
@@ -1444,9 +1453,20 @@ class PlanInfo:
     preset nobody can be told when to use.  ``tests/test_params_surface.py``
     fails on a missing or extra key (the WP-0602 registry-meta-test pattern).
 
-    ``modes`` lists the intensity modes the plan is meaningful in — plural,
+    ``modes`` is plural
     because ``profile_only`` is both the Le Bail plan and the way to fit a
     profile in Rietveld mode without touching the structure.
+
+    Attributes
+    ----------
+    title
+        The preset's name in plain words.
+    description
+        What the preset does.
+    modes
+        The modes of a fit it suits, such as ``rietveld`` or ``lebail``.
+    when_to_use
+        When to choose it.
     """
 
     title: str
@@ -1712,6 +1732,8 @@ PARAMETER_FAMILY_ORDER: tuple[ParameterFamily, ...] = (
                      "phases.*.cell.alpha", "phases.*.cell.beta",
                      "phases.*.cell.gamma"),
                     3, _PRESETS),
+    ParameterFamily("modulation vector",
+                    ("phases.*.modulation.vectors.*.q*",), 3, _PRESETS),
     ParameterFamily("Caglioti W", ("instrument.profile.w",), 4, _PRESETS),
     ParameterFamily("peak width and shape",
                     ("instrument.profile.u", "instrument.profile.v",
@@ -1932,17 +1954,43 @@ class GuardFinding:
     ``Diagnostic.code`` rather than a second one — the finding now carries the
     code, so the mapping from guard to diagnostic is data instead of six
     hand-written loops.
+
+    Attributes
+    ----------
+    code
+        Which check fired. It is the same code as the ``Diagnostic`` made from it.
+    paths
+        The parameters it concerns, by dot-path. For a set of coefficients judged
+        together it is the path of what holds them: the atom of a displacement
+        tensor, or a phase's ``microstrain`` or ``texture``.
+    value
+        The number the check read, whose meaning follows from ``code``. It is the
+        correlation coefficient for a pair, and the worst width or tensor eigenvalue
+        for one that is not physical. A Gaussian width is given squared, in degrees
+        squared, and a Lorentzian one in degrees. An anisotropic strain is given as
+        its variance σ²(M). ``message`` says which. For a parameter at a bound it is
+        the cosine of the angle between the residual and that parameter's column.
+        ``None`` where the check has no number.
+    message
+        The finding as text, which ``str()`` also gives: the parameters it concerns,
+        most often with the numbers in brackets. For a parameter at a bound it is the
+        dot-path alone. The ``Diagnostic`` made from it has the full sentence.
+    detail
+        A clause with further evidence, for the diagnostic's own text. Empty for
+        most codes.
+    limit
+        For a parameter at a bound, which bound and its value: ``("lower", 0.0)``.
+        ``None`` on every other finding.
+    bank
+        ``True`` where the finding is in the units of a time-of-flight bank.
+        ``None`` elsewhere.
     """
 
     code: str
     paths: tuple[str, ...]
-    #: the headline number — ρ, block R², a min eigenvalue, the worst σ²(M),
-    #: the worst Γ_G².  ``None`` where the finding has no number (a parameter
-    #: at its bound).
     value: float | None
-    #: rendered form, identical to the pre-v1.0 list entry
+    #: identical to the pre-v1.0 list entry
     message: str
-    #: a clause a *diagnostic* appends to its own sentence, already rendered.
     #: Five writers, each read only where its own code builds the
     #: ``Diagnostic`` (WP-1076 wants both ends of a field named):
     #: :meth:`at_bound` and :meth:`tied_at_bound`, read by ``BOUND_HIT`` and
@@ -1956,15 +2004,13 @@ class GuardFinding:
     #: is deliberately not part of :meth:`__str__`, which is the pre-v1.0 text
     #: byte for byte and is what the other diagnostics are built from.
     detail: str = ""
-    #: the limit that carried load, as ``("lower", 0.0)`` or ``("upper", hi)``
-    #: in the solver's coordinates.  Written only by :meth:`at_bound`, from
+    #: Written by :meth:`at_bound` and :meth:`tied_at_bound`, from
     #: the limit :func:`bound_findings` found the row on, and read there to
     #: pick the code: a floor (:func:`_at_zero_floor`) is ``FLOOR_HIT``,
     #: because a scale or width that cannot go negative is no bound to widen
-    #: (WP-1938, WP-1929).  ``None`` on every other finding, which has no
-    #: limit.
+    #: (WP-1938, WP-1929).
     limit: tuple[str, float] | None = None
-    #: the finding is stated in a time-of-flight bank's unit, µs.  Written
+    #: Written
     #: only by :meth:`narrow_hump`, always ``True``: since WP-2004 a scan's
     #: hump makes no finding.  ``None`` on every other finding, which never
     #: asked (a bound or a correlation is no "bank" claim).
@@ -2645,7 +2691,8 @@ def check_peak_width_positive(table, model) -> list[GuardFinding]:
         if cp.peq is None or not cp.peq.has(*WIDTH_TARGETS):
             continue
         cell = model._phase_cell(ip, values)
-        d, tt_lines = model._cell_block(cp, cell, model.line_lambdas(values))
+        d, tt_lines = model._cell_block(cp, cell, model.line_lambdas(values),
+                                        values=values)
         tt = np.asarray(tt_lines[0], dtype=np.float64)
         on = np.isfinite(tt) & (tt >= lo) & (tt <= hi)
         if not on.any():
@@ -3424,7 +3471,8 @@ def tied_bound_findings(table, pressed: set[str], esd: dict[str, float], *,
 
 
 def check_discarded_directions(jac, free: list[str],
-                               flat: list[GuardFinding]) -> list[GuardFinding]:
+                               flat: list[GuardFinding],
+                               basis=None) -> list[GuardFinding]:
     """``COVARIANCE_DIRECTION_DISCARDED``: the parameters a direction the solve
     discards reaches, one finding for the solve (WP-1535).
 
@@ -3432,13 +3480,14 @@ def check_discarded_directions(jac, free: list[str],
     that finding says the same thing about the same two paths.  A set of three
     or more is always reported, since only this code says that none of them has
     an esd.  The statistic and the derivation of *touched* are
-    :func:`~rietx.optimize.statistics.discarded_directions`'.
+    :func:`~rietx.optimize.statistics.discarded_directions`'.  ``basis`` is
+    the solve's ``LSQOutcome.flat_basis``.
     """
     from ..optimize.statistics import discarded_directions
 
     if jac.shape[1] != len(free):  # ``soft_modes``' guard: names must match columns
         return []
-    n, touched = discarded_directions(jac)
+    n, touched = discarded_directions(jac, flat=basis)
     if n == 0:
         return []
     paths = tuple(free[i] for i in touched)
@@ -3515,7 +3564,8 @@ def outcome_discarded_directions(outcome, free: list[str],
         from ..optimize.least_squares import covariance_jacobian
 
         return check_discarded_directions(covariance_jacobian(outcome, free),
-                                          free, flat)
+                                          free, flat,
+                                          getattr(outcome, "flat_basis", None))
     n, touched = disc
     paths = tuple(free[i] for i in touched if i < len(free))
     if n == 0 or not paths:

@@ -233,7 +233,7 @@ round-robin table shows which real lines, if any, the repair removed.
     13717 passed, 318 skipped, 34 xfailed, in 8:11. In that run's junit the
     flank file costs about 4.5 s, of which 3.9 s is the index row with its
     Le Bail refit and its PNGs. Slow rows run:
-    `test_magnetites_correct_cell_is_ranked_first_and_graded_below_its_rival`
+    `test_magnetites_correct_cell_is_ranked_and_graded_above_its_rival`
     and `test_the_phantom_lines_are_what_had_blocked_it`, 2 passed. The rest
     of `tests/test_acceptance_indexing.py` was not run, because no engine
     or picker code changed: in `src/` the diff is a docstring and a

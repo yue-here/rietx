@@ -676,16 +676,18 @@ class AttachedGui:
         from .._writer import WRITER_FILE
         from ..project import EXPORTS_DIR, HISTORY_FILE, LIVE_DIR, Project
 
+        source = self.path
         if into is None:
-            folder = self._call("POST", "/api/agent/copies",
-                           {"project": str(self.path)})["folder"]
-            into = tempfile.mkdtemp(prefix="copy-", dir=folder)
+            told = self._call("POST", "/api/agent/copies", {"project": str(self.path)})
+            # the person may have renamed it; an earlier rietx does not say
+            source = Path(told.get("project", source))
+            into = tempfile.mkdtemp(prefix="copy-", dir=told["folder"])
         root = Path(into)
-        dest = root / self.path.name
-        if dest.resolve().is_relative_to(self.path.resolve()):
+        dest = root / source.name
+        if dest.resolve().is_relative_to(source.resolve()):
             raise ValueError(f"{dest} is in the person's own folder; pass another "
                              "`into`")
-        shutil.copytree(self.path, dest, ignore=shutil.ignore_patterns(
+        shutil.copytree(source, dest, ignore=shutil.ignore_patterns(
             LIVE_DIR, EXPORTS_DIR, "series", f"{WRITER_FILE}*",
             # `Project.save`'s, gone again before it could be copied
             "*.json.tmp"))
@@ -730,7 +732,9 @@ class AttachedGui:
         path = Path(getattr(project, "path", project)).resolve()
         if hasattr(project, "save") and path != self.path.resolve():
             project.save()  # an exclusion not saved yet is in no file to compare
-        out = self._call("POST", "/api/history/propose",
+        # the project is in the address, where a window of an earlier rietx
+        # lets it be
+        out = self._call("POST", f"/api/history/propose?{self._mine()}",
                     {"copy": str(path), "title": title, "why": why, "node": node,
                      "project_settings": list(project_settings)})
         return Proposal(**{**out, "unread": _replies(out["unread"])})
@@ -764,7 +768,8 @@ class AttachedGui:
         returned once.  At most :data:`WAIT_MAX`
         seconds: call it again to go on waiting.  The window shows the person
         that you are waiting.  Raises :class:`AttachError` once they have opened
-        another project.
+        another project.  What they had sent about this one waits, and this call
+        brings it when they have opened this one again.
         """
         if not 0 <= seconds <= WAIT_MAX:
             raise ValueError(f"seconds is at most {WAIT_MAX:g}, not {seconds!r}: call "
