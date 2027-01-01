@@ -227,7 +227,8 @@ TOOLS: list[dict[str, Any]] = [
             "accept, or as it lands if they set the window to Auto. A try they declined or left "
             "can be offered again when they ask for it. It carries the fitted model, what is marked "
             "or fixed, and the optional parts that are on. It never carries the plan: Run plan in "
-            "their window goes on running theirs. app_look says later what they answered.",
+            "their window goes on running theirs, and refuses while a row is marked that no stage "
+            "of it frees. app_look says later what they answered.",
         "inputSchema": {"type": "object", "additionalProperties": False,
                         "required": ["try", "title", "why"], "properties": {
             "try": {**_TRY, "description": "The number app_try gave."},
@@ -268,6 +269,8 @@ class Try:
     switched: list[str] = field(default_factory=list)
     #: the patterns its edits wrote into the plan
     new_patterns: list[str] = field(default_factory=list)
+    #: the marked rows that no stage of the person's own plan frees
+    unfreed: list[str] = field(default_factory=list)
     worker: threading.Thread | None = None
     result: "RefinementResult | None" = None
     report: "FitReport | None" = None
@@ -431,7 +434,7 @@ class Tools:
         # to leave the plan: everything else would stay where it started
         stood = copy.refinement._plan_from_free(copy.doc.mode) is not None
         switched = _switch(copy, args.get("features") or [])
-        text, stages = _document(copy), _patterns(copy)
+        text, stages, theirs = _document(copy), _patterns(copy), _own_plan(copy)
         delta, errors = textdoc.changes(
             textdoc.parse(_replace(text, args.get("edits") or [])), copy)
         if errors:
@@ -446,15 +449,22 @@ class Tools:
             textdoc.apply(copy, delta, hold=True)
         except ValueError as exc:
             raise ToolError(f"Nothing was fitted. rietx refused the edit: {_q(str(exc))}") from None
-        run = args.get("run") or (None if stood or delta.vary else "plan")
+        run = args.get("run") or (None if stood or any(delta.vary.values()) else "plan")
         plan, ran = _plan(copy, run, edited=delta.plan is not None)
+        unfreed: list[str] = []
+        with contextlib.suppress(ValueError):  # a wavelength beside a cell, which the fit says
+            unfreed = copy.refinement._unfreed_settings(
+                theirs if delta.plan is not None else _own_plan(copy), copy.doc.mode)
         before = None
         with contextlib.suppress(AttachError):  # a project with no fit has none to compare
             before = live.result()
         return Try(n=len(self.tries) + 1, title=title, live=live, copy=copy, plan=plan,
                    ran=ran, plan_edited=delta.plan is not None, before=before,
-                   switched=switched, new_patterns=[g for g in _patterns(copy)
-                                                    if g not in stages])
+                   switched=switched, unfreed=unfreed,
+                   # a preset named in place of the plan brings patterns Claude did
+                   # not write, and its empty ones are ordinary
+                   new_patterns=[g for g in _patterns(copy) if g not in stages]
+                   if delta.plan is not None and "plan" in delta.plan else [])
 
     def _answer(self, one: Try) -> list[dict]:
         one.worker.join(WAIT)
@@ -477,6 +487,7 @@ class Tools:
             lines.append("An offer of it does not carry the plan you edited. Once they accept, "
                          "Run plan in their window runs their own plan, which may free what yours "
                          "left alone. A row whose @ you take away stays fixed there too.")
+            lines += _run_plan_refuses(one)
         return [_text("\n".join(lines))]
 
     def _known(self, n: int, project: str | None = None) -> Try:
@@ -527,6 +538,7 @@ class Tools:
             lines.append("The plan in their window is still their own: a proposal carries no plan. "
                          "So do not tell them that it changed, and say so if they would want the "
                          "stage you wrote.")
+        lines += _run_plan_refuses(one)
         return [_text("\n".join(lines))]
 
 
@@ -598,13 +610,17 @@ def _explain(exc: Exception) -> str:
 def _no_fit(live: AttachedGui) -> str:
     """Why their window shows no fit: never fitted, edited since, or standing at
     a step before the fits."""
+    from .attached import PROPOSED_FROM_NOTE
+
     nodes = {n["id"]: n for n in live.nodes}
-    fitted = [n for n in live.nodes if n["rwp"] is not None]
     line, stack = set(), [live.head]
     while stack:
         if (k := stack.pop()) not in line:
             line.add(k)
             stack += nodes[k]["parents"]
+    # an offer they have not taken is no fit of theirs: app_look lists it apart
+    fitted = [n for n in live.nodes if n["rwp"] is not None
+              and (n["id"] in line or PROPOSED_FROM_NOTE not in n["notes"])]
     before = [n for n in fitted if n["id"] in line]
     fit = "Or call app_try with a title and no edits, which fits a private copy as it stands."
     if nodes[live.head]["rwp"] is not None:
@@ -813,12 +829,18 @@ def _switch(copy: "Project", features: list[dict]) -> list[str]:
     By the verbs of the window's own menus, so the names, the refusals and the
     starting values are the window's.  There a new row is left to the plan.
     Here it is marked, since a part that no one refines leaves the fit as it was.
+
+    The session is given the copy and never opens it: opening would put a
+    temporary folder in the person's recent list, claim it and draw its curve.
     """
     from .session import GuiError, GuiSession
 
     if not features:
         return []
-    desk, ref, lines = GuiSession(copy), copy.refinement, []
+    desk, ref, lines = GuiSession(), copy.refinement, []
+    desk.project = copy
+    # each component by its number in the text, since a deletion renumbers the rest
+    numbers: list[int | None] = list(range(len(ref.instrument.extra_components)))
     for n, one in enumerate(features, 1):
         body, name = {k: v for k, v in one.items() if v is not None}, one["feature"]
         verb = next(v for v, names in SWITCHES.items() if name in names)
@@ -827,17 +849,35 @@ def _switch(copy: "Project", features: list[dict]) -> list[str]:
                 raise ToolError(f"Nothing was fitted. Feature {n}, {name}, needs phase, the "
                                 "phase's number in the text.")
             body["phase"] = 0
-        had = {r.path for r in ref.parameters()}
+        on, at = body.get("on", True), None
+        if name in instrument_features.COMPONENTS and not on and "index" in body:
+            if body["index"] not in numbers:
+                raise ToolError(f"Nothing was fitted. Feature {n}: the text has no component "
+                                f"{body['index']} left to delete.")
+            at = body["index"] = numbers.index(body["index"])
         try:
             out = getattr(desk, verb)(body)
         except (GuiError, ValueError) as exc:
             raise ToolError(f"Nothing was fitted. rietx refused feature {n}, {name}: "
                             f"{_q(str(exc))}") from None
-        on = body.get("on", True)
         if not out["changed"]:
             raise ToolError(f"Nothing was fitted, because {name} is {'on' if on else 'off'} "
                             "already. Leave it out.")
-        new = [r.path for r in ref.parameters() if r.path not in had and r.refinable]
+        if at is not None:
+            del numbers[at]
+        new = []
+        if on:
+            # by where the part stands: a second axis or order brings new rows
+            # under names the table had
+            if verb == "structure_feature":
+                place = f"phases.{body['phase']}.{phase_features.FIELDS[name]}"
+            elif name in instrument_features.ROUGHNESS:
+                place = "instrument.geometry.surface_roughness"
+            else:
+                place = f"instrument.extra_components.{len(numbers)}"
+                numbers.append(None)
+            new = [r.path for r in ref.parameters() if r.refinable
+                   and (r.path == place or r.path.startswith(place + "."))]
         if new:
             ref.set_vary(new, True)
         lines.append(f"Switched {'on' if on else 'off'}: {name}"
@@ -847,12 +887,30 @@ def _switch(copy: "Project", features: list[dict]) -> list[str]:
     return lines
 
 
+def _own_plan(copy: "Project"):
+    """The plan in the text, which Run plan runs."""
+    from . import method, textdoc
+
+    ref = copy.refinement
+    return textdoc._plan_of(copy.doc, ref.instrument.geometry.kind,
+                            method.plan_mode(ref.structure, copy.doc.mode)).to_plan()
+
+
 def _patterns(copy: "Project") -> list[str]:
     """Every pattern the stages of the plan in the text name."""
-    from . import textdoc
+    return [g for stage in _own_plan(copy).stages for g in (*stage.turn_on, *stage.turn_off)]
 
-    plan = textdoc._plan_of(copy.doc, copy.refinement.instrument.geometry.kind)
-    return [g for stage in plan.stages for g in (*stage.turn_on, *stage.turn_off)]
+
+def _run_plan_refuses(one: Try) -> list[str]:
+    """What an offer of ``one`` does to the person's Run plan, where it stops it."""
+    if not one.unfreed:
+        return []
+    more = len(one.unfreed) - _FINDINGS
+    return ["Tell the person: once they accept, Run plan in their window refuses to start, because "
+            f"no stage of their plan frees {', '.join(one.unfreed[:_FINDINGS])}"
+            + (f" and {more} more" if more > 0 else "")
+            + ". Refine ticked runs, and so does Run plan once they add a stage for them in the "
+            "Plan tab or untick them."]
 
 
 def _matching_nothing(one: Try) -> list[str]:

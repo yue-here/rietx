@@ -29,6 +29,7 @@ import rietx as rx
 from rietx._about import STATE_DIR_ENV
 from rietx.gui import GuiSession, addon, attached, serve
 from rietx.gui.attached import SERVERS_DIR_NAME
+from rietx.gui.session import GuiError
 
 # one worker, one module window (tests/CLAUDE.md)
 pytestmark = pytest.mark.xdist_group("gui_addon")
@@ -431,10 +432,13 @@ def test_an_optional_part_is_switched_on_refined_and_offered(window):
     (r,) = [p for p in tools.tries[1].result.parameters if p.path == row]
     assert r.value == pytest.approx(1, abs=4 * r.stderr), "the example is not oriented"
     assert window.standing == before
-    say(tools, "app_propose", title="Oriented", why="A test.", **{"try": 1})
+    text = say(tools, "app_propose", title="Oriented", why="A test.", **{"try": 1})
+    assert f"Run plan in their window refuses to start, because no stage of their plan frees {row}" in text
     node = session.agent()["notice"]["node"]
     session.agent_answer({"node_id": node, "answer": "accept"})
     try:
+        with pytest.raises(GuiError, match="No stage frees a ticked parameter"):
+            session.run({"kind": "fit"})
         block = session.project.refinement.structure.phases[0].preferred_orientation
         assert block.axis == (0, 0, 1) or list(block.axis) == [0, 0, 1]
         assert block.r.value == pytest.approx(r.value)
@@ -483,6 +487,68 @@ def test_a_switch_that_cannot_be_made_fits_nothing(window, feature, said):
     tools, before = addon.Tools(), window.standing
     assert said in say(tools, "app_try", fails=True, title="A slip", features=[feature])
     assert not tools.tries and window.standing == before
+
+
+def test_a_deletion_counts_as_the_text_does_and_marks_nothing(window):
+    """Deleting one component renumbers the rest, whose rows then look new."""
+    def hump(at):
+        return {"feature": "hump", "two_theta": at, "height": 50}
+
+    def off(*numbers):
+        return [{"feature": "hump", "on": False, "index": i} for i in numbers]
+
+    with addon._reading_copy(attached.attach()) as copy:
+        addon._switch(copy, [hump(20), {"feature": "peak", "two_theta": 30}, hump(40), hump(50)])
+        copy.refinement.set_vary("instrument.extra_components.*", False)
+        lines = addon._switch(copy, off(0, 2))
+        assert not any("Rows it added" in line for line in lines)
+        peak, last = copy.refinement.instrument.extra_components
+        assert (peak.center.value, last.position.value) == (30, 50)
+        assert not any(r.free for r in copy.parameters() if "extra_components" in r.path)
+        with pytest.raises(addon.ToolError, match="no component 1 left"):
+            addon._switch(copy, off(1, 1))
+
+
+def test_a_part_switched_to_another_axis_or_order_is_refined(window):
+    with addon._reading_copy(attached.attach()) as copy:
+        for feature, rows in (
+                ({**MARCH, "phase": 0}, {"preferred_orientation.r"}),
+                ({**MARCH, "phase": 0, "axis": [1, 0, 0]}, {"preferred_orientation.r"}),
+                ({"feature": "spherical_harmonics_texture", "phase": 0, "order": 2},
+                 {"texture.c2_0"}),
+                ({"feature": "spherical_harmonics_texture", "phase": 0, "order": 4},
+                 {"texture.c2_0", "texture.c4_0"})):
+            addon._switch(copy, [feature])
+            assert rows == {r.path.removeprefix("phases.0.") for r in copy.parameters()
+                            if r.free and (".preferred_orientation." in r.path
+                                           or ".texture." in r.path)}
+
+
+def test_a_switch_keeps_the_copy_out_of_the_recent_list(window):
+    recent = window.state / "recent.json"
+    before = recent.read_bytes()
+    with addon._reading_copy(attached.attach()) as copy:
+        addon._switch(copy, [{"feature": "suortti"}])
+    assert recent.read_bytes() == before
+
+
+def test_a_part_half_fixed_leaves_the_plan_to_run(example, tmp_path):
+    """In a project nobody fitted, the rest of the model still has to move."""
+    shutil.copytree(example, tmp_path / example.name)
+    copy = rx.Project.open(tmp_path / example.name)
+    with pytest.raises(addon.ToolError, match="No stage of the plan frees phases.0.texture.c4_0"):
+        addon.Tools()._edited(None, copy, "Texture", {
+            "features": [{"feature": "spherical_harmonics_texture", "phase": 0, "order": 4}],
+            "edits": [{"find": "texture.c2_0 @ 0", "replace": "texture.c2_0 0"}]})
+
+
+def test_a_preset_taken_by_name_is_not_blamed_for_its_empty_patterns(window):
+    with addon._reading_copy(attached.attach()) as copy:
+        text = addon._document(copy)
+        plan = text[text.index("plan mccusker_default"):text.index("phase 0")].rstrip()
+        one = addon.Tools()._edited(attached.attach(), copy, "Structure", {
+            "run": "plan", "edits": [{"find": plan, "replace": "plan mccusker_structural"}]})
+    assert one.plan_edited and one.new_patterns == []
 
 
 def test_an_edited_plan_is_said_to_stay_behind_and_a_slip_in_it_is_named(window):
@@ -668,6 +734,11 @@ def test_a_project_nobody_fitted_and_two_windows(example, tmp_path, monkeypatch)
         said = say(tools, "app_try", fails=True, title="Oriented",
                    features=[{**MARCH, "phase": 0}])
         assert "No stage of the plan frees phases.0.preferred_orientation.r" in said
+        # an offer that waits is no fit of theirs
+        say(tools, "app_try", title="As it is")
+        say(tools, "app_propose", title="As it is", why="A test.", **{"try": 1})
+        text = say(tools, "app_look")
+        assert "has not been fitted yet" in text and "waiting for their answer" in text
         other = subprocess.Popen(
             [sys.executable, "-c",
              "import sys, time\nfrom rietx.gui import GuiSession, serve\n"

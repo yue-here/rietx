@@ -22,8 +22,8 @@ from rietx import _about
 from rietx.gui import addon, attached
 
 HERE = Path(__file__).resolve().parent
-#: The first release whose windows name their Python is the one after this.
-NEWER_THAN = "1.14"
+#: The first release with :mod:`rietx.gui.addon` is the one after this.
+NEWER_THAN = "1.15"
 
 
 def contents() -> dict[str, str]:

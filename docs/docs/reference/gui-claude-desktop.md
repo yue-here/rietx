@@ -7,7 +7,7 @@ You write no Python. Your own fit changes when you accept an offer.
 ## Requirements
 
 - Claude Desktop on macOS or Windows.
-- rietx on the same computer, newer than 1.14. {doc}`../start/install` has the commands.
+- rietx on the same computer, newer than 1.15. {doc}`../start/install` has the commands.
 - The add-on's file, `rietx-app.mcpb`. No rietx release carries it yet. Whoever looks after
   your rietx can build it from the source repository with
   `python tools/claude_desktop/build.py`, and send it to you.
@@ -50,6 +50,10 @@ In its copy, Claude can:
 An offer carries the fitted model and its settings. It does not carry an edited plan. After
 you accept, `Run plan` runs the plan you had, and that can free a parameter Claude's plan
 left alone. A parameter Claude fixed stays fixed.
+
+`Run plan` refuses to start while a parameter is ticked that no stage of your plan frees. That
+is usual after you accept one of the optional parts above. Press `Refine ticked`, or add the
+parameter to a stage in the `Plan` tab.
 
 ## Limitations
 
