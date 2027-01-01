@@ -1,6 +1,6 @@
 # WP-1990 — the correlation matrix reaches the result
 
-Milestone: unscheduled · Status: 🔄 2026-12-28 — the matrix is on the result and can be written to a file (PR #1475, merged 2026-12-28), and a history step gives its fit's esds, findings and files (PRs #2590 and #2615); a Pawley fit's matrix gives no ρ where the data determine none, zincite's width columns excepted (PR #2680). The strain-surface band and zincite's width columns are left
+Milestone: unscheduled · Status: 🔄 2026-12-30 — both of #1075's answers built, waiting for Mike (draft PR #2732): a series can skip its moment intervals, and two moments the data cannot separate have no ρ. The matrix is on the result and can be written to a file (PR #1475), and a history step gives its fit's esds, findings and files (PRs #2590 and #2615). The strain-surface band and zincite's width columns are left
 Track: Render what the fit already knows
 Depends on: 1318 soft (the strain-surface band only, issue #1624)
 Priority: P3 2026-12-28 — the matrix has landed and gives no ρ where nothing measured it, bar one lab standard's three width parameters; that and a band on one figure are left
@@ -192,9 +192,11 @@ disagree.
   column's own error. The first two move fitted numbers. PR #2397 built the first, and Yue closed it unmerged.
   `test_the_closing_stage_names_the_flat_width_triple_unresolved[zincite]` is a non-strict xfail: remove
   the mark with the fix.
-- [ ] **Two moments that both have no esd keep a ρ.** Mike's call (#1075): the report on moments finds such a
-  pair by its row in `top_correlations`. If it read the covariance instead, the pair could be `None` like
-  any other. The question is drafted, not posted (§ Handover log, 2026-12-28).
+- [x] **Two moments that both have no esd keep a ρ.** Mike's side answered on #1075 (2026-12-29): `None`, like
+  any other pair, and the report on moments finds the pair from the covariance. Built from Mike's prototype
+  (§ Handover log, 2026-12-30).
+- [x] **A series can skip its moment intervals** (`moment_intervals=False`, #1075's other answer of 2026-12-29).
+  The interval is WP-2060's, which is closed, so it is built and recorded here.
 
 ## Acceptance
 
@@ -211,6 +213,45 @@ disagree.
 - Issue #992.
 
 ## Handover log
+
+- **2026-12-30** — Someone fitting a long temperature series of a magnet can now switch off the slowest part of it, the
+  separate error interval on each moment, and get the same values and errors 7 to 13 times sooner. The result says on each
+  pattern that the interval is missing and why. A pair of moments that the powder measures only as a sum no longer
+  carries a correlation, because that number came from the solver and not from the data. The sum is still reported.
+  Draft PR #2732, a ghostshift runner. Both come from the answer of 2026-12-29 on #1075, which rests on reviews that
+  Mike asked for. Mike has not ruled on each point and can change them.
+  *Done.* `moment_intervals=True` on `SequentialRefinement.fit`, passed on by `refine_sequential`; a value that is no
+  bool raises. `quoted_correlation` has no moment exception. `analyse_moments` finds a pair with no esd from the live
+  covariance. That half is Michael Gaultois's prototype, cherry-picked with its author kept (`64ee34e5be`, `9577814a44`).
+  *Review* (`/code-review high --fix`), four findings. Three were fixed. `solve_magnetic` judges one phase, and the prototype
+  let another phase's moment support its class. One pair note called an esd missing that was there. One docstring kept the
+  old rule. The fourth was declined: under `False`, `MOMENT_UNSUPPORTED` still sends a shared position with no angle at a
+  fixed direction to an interval that is not there, without naming the argument. The contract says that finding needs
+  no change, so it is a question for Mike in the PR.
+  *Measured* (Windows x86-64, Ryzen 3900X, Python 3.12, `[dev]`, one BLAS thread, four runs side by side on a loaded
+  machine, one run each, three patterns). `main` against `False`: two sites 211 → 18 s forward and 418 → 33 s both
+  ways; two ions on one position 99 → 13 s and 204 → 25 s. The JSON of each pair is identical outside the intervals,
+  the stationary finding's text, the shared position's interval sentence and the time stamp.
+  The fast suite ran on GitHub's Linux machines and not here, because this machine's suite queue was two hours long. The PR body links the run, and its result was not in when this was written.
+  The slow magnetic rows (25 files, `-m slow`) gave 128 passed and 1 xfailed here, on `50b33a80cb`, before the review's fixes. The PR body links a slow run of the final branch.
+  The seven touched test files gave 259 passed and 1 xfailed in the fast tier after the fixes.
+  *Generality* (the `generality-review` judge, condensed; its verdicts and this session's answers).
+  - `fit:moment_intervals`, filed as tier 1: **weak**, tier **fails**. "Running it unasked is an action", and the row left
+    out the cost and a dissenter. Answer: now tier 3 with both, in `AWAITING_APPROVAL` for Mike. That list held one name and its
+    test allows two.
+  - `MOMENT_ANGLE_STATIONARY`: **holds**. Its suggestion's new opening: **holds**, and Mike has not seen that sentence.
+  - `MOMENT_PAIR_DEGENERATE`: **weak**, no check of the sum against its own esd. Answer: the row now records the pair of no use
+    that Mike's side measured. The check changes what a reader receives on the magnetic path, so it is Mike's.
+  - `TOP_CORRELATIONS_K`: **holds** for the edit. The row now says that `solve_magnetic` does not read the list.
+  - `MOMENT_ANGLE_FLAT_ROTATION.suggestion`: **weak**, the new opening came before the advice to free both angles. Answer: the
+    opening is gone there. The message still names the argument.
+  *The series page.* `reference/series.md` stood 6 characters under the manual's 50,000 cap on `main`, so the new section broke it
+  on CI. It is at 47,346 now. The two field tables gave way to short ones that link to the generated field page, which says the same.
+  *Gotchas.* A joint fit's report gets no covariance (#2710, Mike's to send), so it gives no sum for such a pair, before
+  or after. The joint result's ρ for the pair is now `None` too. When #2710 passes the covariance, the pair is found with
+  no further change.
+  Next, in order: Mike reads PR #2732 and answers its three questions; then the PR is readied, after 1.15.0 is out. After that
+  the strain-surface band (§ Inherited), then zincite's width columns.
 
 - **2026-12-28 (third session)** — The browser tests no longer fail because a slow machine answers late. The race this
   file recorded on 2026-12-24 was already mended that evening (`d49a562cf3`), in the page and in the test, and no

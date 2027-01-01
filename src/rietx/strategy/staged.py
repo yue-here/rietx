@@ -3711,24 +3711,20 @@ def quoted_correlation(corr, outcome, free: list[str]):
     names an exact pair, and ``COVARIANCE_DIRECTION_DISCARDED`` leaves such a
     pair to it.
 
-    A pair holding a moment keeps its number.
-    ``report.magnetic._pair_degenerate_moments`` finds two moments the powder
-    measures only together by their row in ``top_correlations``, on both esds
-    being absent.  It reads pairs of moments alone, and the exception covers a
-    moment's other pairs too, because what a magnetic fit prints is the magnetic
-    path's owner's to change (#1075).
+    A pair of moments is no exception (#1075): the magnetic report finds two
+    moduli the powder measures only together through the live covariance
+    (``report.magnetic._with_unmeasured_pairs``), not by their ρ here.
     """
     import numpy as np
 
     stderr = getattr(outcome, "stderr_internal", None)
     if corr is None or stderr is None or np.shape(stderr) != np.shape(corr)[:1]:
         return corr
-    moment = np.array([".moment." in p for p in free], dtype=bool)
-    gone = ~np.isfinite(np.asarray(stderr, dtype=float)) & ~moment
+    gone = ~np.isfinite(np.asarray(stderr, dtype=float))
     if not gone.any():
         return corr
     out = np.array(corr, dtype=float)
-    out[(gone[:, None] | gone) & ~(moment[:, None] | moment)] = np.nan
+    out[gone[:, None] | gone] = np.nan
     np.fill_diagonal(out, np.diag(corr))
     return out
 

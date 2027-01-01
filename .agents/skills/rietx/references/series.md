@@ -254,6 +254,8 @@ unsupported point**, onset bracketed on `MagneticOnset`.  Never build "|m| vs
 T" from the raw `…moment.dof0` rows: signed, verdict-free, and smoothed through
 the transition by the warm start.  A pattern with no modulus esd, or quarantined,
 gives no verdict (`MagneticTrajectory.measured` False), outside the bracket.
+`moment_intervals=False` skips each pattern's profile interval of such a moment
+(tens of refits) while you try out a plan.  Leave it on for a moment you quote.
 
 ## The series codes: what each one means you must not do
 

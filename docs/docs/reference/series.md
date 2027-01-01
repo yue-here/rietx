@@ -15,8 +15,8 @@ A joint fit is one refinement whose residual stacks several patterns, and the pa
 | Modes | any | Rietveld or Pawley |
 
 The question is whether the specimen changed.
-Eight mixtures with different compositions are eight specimens, so their cells are eight measurements and a series is the right shape.
-One powder measured at two wavelengths is one specimen, so its cell is one number and a joint fit is the right shape.
+Eight mixtures of different compositions are eight specimens, so fit a series.
+One powder measured at two wavelengths is one specimen, so fit it jointly.
 
 Fitting a(T) to a functional form of T across every pattern at once is parametric refinement {cite}`stinton2007`.
 It puts every pattern in one residual, so it is a joint fit ([Parametric refinement](parametric.md)).
@@ -69,8 +69,7 @@ Given a directory, each pattern's first attempt is written to `<dir>/<label>.jso
 A label that cannot name a file on every system is refused before any fit: one that holds `/ \ : * ? " < > |`, a Windows device name such as `NUL`, or one of two labels that differ only in case.
 A later attempt on the same pattern writes `<label>.warm_staged.jsonl` or `<label>.cold.jsonl`, and the backward chain of `direction="both"` adds `.backward` before that suffix.
 So the tree a refitted pattern's `SeriesEntry.node_id` points into is in the suffixed file.
-There is one tree per fit and none for the series.
-A tree is pinned to its pattern by a data fingerprint, and that pin stops a node being replayed against the wrong data.
+There is one tree per fit and none for the series, and each is pinned to its pattern by a data fingerprint.
 The chain is recorded instead as annotation notes on each tree's root node ([Tags and annotations](history.md#tags-and-annotations)).
 The default is `False`, because a long series makes many trees.
 
@@ -114,6 +113,7 @@ The temperature also appears in its `label`, since the scans of a reel are other
 | `reseed`, `reseed_factor` | `True`, `None` | whether a rejected or raised warm start climbs the ladder, and your own Rwp fence as a multiple of the accepted median, none by default ([Restart ladder](#restart-ladder)) |
 | `first_rung_factor` | `None` | your own bound on the first attempt, a multiple of the dearest one this chain has converged; none by default |
 | `verify_steps` | 0 | how many pattern pairs with the largest steps to re-measure, each by refitting its two patterns cold and independently ([Steps between patterns](#steps-between-patterns)) |
+| `moment_intervals` | `True` | whether each pattern gets the profile interval of a moment whose esd assumes a direction, at tens of refits each; `False` skips them ([The error of a moment beside a fixed direction](#the-error-of-a-moment-beside-a-fixed-direction)) |
 | `prepare` | `None` | `(index, data, structure, instrument) -> None`, called on the warmed models before each pattern's fit |
 | `declare` | `None` | a `rietx.Declaration` of each parameter's kind; a series honours `per_pattern` and `held` ([Each parameter's kind](#each-parameters-kind)) |
 | `constrain` | `None` | `(index, ref) -> None`, called on each pattern's `Refinement` before its fit, where a tie, a named variable or a hold is declared |
@@ -123,7 +123,6 @@ The temperature also appears in its `label`, since the scans of a reel are other
 
 `staged` sets the first attempt on each warm-started pattern, and the ladder may use the full plan later ([Restart ladder](#restart-ladder)).
 The staged order keeps early stages well conditioned from a poor starting model, and a converged neighbour is not a poor starting model, so the default collapses the plan.
-When the neighbour is not a good start either and the warm fit diverges, the ladder refits it.
 A collapse every pattern shares converges, so nothing refits it, and no Rwp fence would either, because the median rises with it.
 With a plan that frees U, V and W, read `RESOLUTION_UNCONSTRAINED` in the code counts ([Per-pattern codes counted](#per-pattern-codes-counted)): on the round-robin mixtures it named six or seven of eight patterns under the default and none under `staged=True`.
 
@@ -193,7 +192,6 @@ A raise inside it ends the series, as a raise in `prepare` does.
 A held path drops out of that pattern's `SeriesEntry.parameters` and out of the trajectory, because a held value is your input and not a measurement.
 
 `vars.B_site` is an ordinary dot-path, so `carry` governs it like any other parameter, and the variable warm-starts from the last accepted pattern.
-`carry=["phases.*.cell.*", "vars.*"]` carries exactly what that glob says.
 
 A coordinate's degree of freedom tied to a variable is where the two carries meet.
 The carried coordinate already holds the variable's fitted displacement.
@@ -205,28 +203,19 @@ Leave `vars.*` out of `carry` and the coordinate restarts with its variable.
 `SeriesResult` is the serialisable answer, a few kB of refined values, esds, agreement indices and diagnostics.
 It stores no curves, which for nine patterns come to about 2 MB of JSON already on disk as the input files.
 The curves stay on `SequentialRefinement.results_`.
-[Series result fields](result-fields-series.md) says what each field holds and what it means when it is empty.
+[Series result fields](result-fields-series.md#seriesresult) says what each field holds and what it means when it is empty.
 
-| Member | Holds |
+| To read | Use |
 |---|---|
-| `SeriesResult.entries` | one `SeriesEntry` per pattern, in series order |
-| `SeriesResult.mode` | the mode the series was fitted in |
-| `SeriesResult.direction` | `"forward"`, `"backward"` or `"both"` |
-| `SeriesResult.backward` | under `"both"`, the reverse chain's own `SeriesResult`; else `None` |
-| `SeriesResult.x_label` | the axis name |
-| `SeriesResult.diagnostics` | the series diagnostics ([Series diagnostics](#series-diagnostics)) |
-| `SeriesResult.code_counts` | one `SeriesCodeCount` per per-pattern code and parameter, largest count first ([Per-pattern codes counted](#per-pattern-codes-counted)); `None` in a document written before the field existed |
-| `SeriesResult.direction_gaps` | under `direction="both"`, one `DirectionGap` per path and pattern, largest in esds first ([Forward and backward chains](#forward-and-backward-chains)); `None` when the comparison did not run |
-| `SeriesResult.steps` | one `SeriesStep` per step of every refined path between consecutive patterns, largest in esds first ([Steps between patterns](#steps-between-patterns)); `None` in a document written before the field existed |
-| `SeriesResult.relative_paths`, `SeriesResult.angle_paths` | the paths whose value is a step from where each fit began, and the angle paths ([Paths to plot](#paths-to-plot)) |
-| `SeriesResult.phase_names`, `SeriesResult.atom_labels` | the series numbering ([below](#phases-and-atoms-added-or-removed)) |
-| `SeriesResult.failures`, `SeriesResult.n_failed` | the patterns on which every attempt raised, and how many ([Restart ladder](#restart-ladder)) |
-| `SeriesResult.provenance` | package version, timestamp and settings, as for a single fit |
-| `SeriesResult.x` | the axis: the coordinate given, or the pattern index |
-| `SeriesResult.labels` | one label per entry |
-| `SeriesResult.rwp` | one Rwp per entry |
-| `SeriesResult.n_iterations` | residual evaluations summed over the entries: the reported chain, not the whole run |
-| `SeriesResult.summary` | the printed view, which `str(result)` returns ([Printing a result](result.md#printing-a-result)) |
+| the patterns | `SeriesResult.entries`, one `SeriesEntry` each; `SeriesResult.failures`, `SeriesResult.n_failed` for those on which every attempt raised ([Restart ladder](#restart-ladder)) |
+| what the series found | `SeriesResult.diagnostics` ([Series diagnostics](#series-diagnostics)) and `SeriesResult.code_counts` ([Per-pattern codes counted](#per-pattern-codes-counted)) |
+| what changed, and whether the chain made it | `SeriesResult.steps` ([Steps between patterns](#steps-between-patterns)) and `SeriesResult.direction_gaps` ([Forward and backward chains](#forward-and-backward-chains)) |
+| how it ran | `SeriesResult.mode`, `SeriesResult.direction`, `SeriesResult.backward`, `SeriesResult.provenance` |
+| the axis | `SeriesResult.x`, the coordinate given or the pattern index, and `SeriesResult.x_label` |
+| one value per entry | `SeriesResult.labels`, `SeriesResult.rwp` |
+| the cost | `SeriesResult.n_iterations`, residual evaluations summed over the entries: the reported chain, not the whole run |
+| what the paths mean | `SeriesResult.relative_paths`, `SeriesResult.angle_paths` ([Paths to plot](#paths-to-plot)); `SeriesResult.phase_names`, `SeriesResult.atom_labels` ([Phases and atoms added or removed](#phases-and-atoms-added-or-removed)) |
+| the printed view | `SeriesResult.summary`, which `str(result)` returns ([Printing a result](result.md#printing-a-result)) |
 
 It iterates, indexes and has a length, so `for entry in result` walks the patterns in order.
 `SeriesResult.diagnostics` is the place to start reading a series.
@@ -235,35 +224,19 @@ A series is where one unread warning multiplies: in the in-situ run this diagnos
 ### Series entry
 
 `SeriesEntry` is one pattern's place in the series and how its fit went.
+[Series result fields](result-fields-series.md#seriesentry) says what each field holds and when it is `None`.
 
-| Field | Holds |
+| To read | Use |
 |---|---|
-| `SeriesEntry.index` | position in the series |
-| `SeriesEntry.label` | its name |
-| `SeriesEntry.x` | its coordinate, or `None` when none was given |
-| `SeriesEntry.status` | `"converged"`, `"max_iter"` or `"diverged"` |
-| `SeriesEntry.statistics` | that pattern's own `Statistics` |
-| `SeriesEntry.parameters` | the `RefinedParameter` rows the fit determined |
-| `SeriesEntry.qpa` | the phase quantities, when the fit produced them |
-| `SeriesEntry.phase_agreement` | per-phase `PhaseAgreement` (R<sub>Bragg</sub>, R<sub>F</sub>), empty outside Rietveld mode |
-| `SeriesEntry.magnetic` | one `MomentEvidence` per magnetic site ([Magnetic moment across a transition](#magnetic-moment-across-a-transition)) |
-| `SeriesEntry.restraints`, `SeriesEntry.absorption`, `SeriesEntry.microstructure`, `SeriesEntry.air_scatter_chi2_share`, `SeriesEntry.roughness_intensity_decrease`, `SeriesEntry.hump_width_ratios`, `SeriesEntry.low_angle_residual`, `SeriesEntry.overlap_groups` | that pattern's copy of the [result's](result.md) field of the same name, empty or `None` where the result's is |
-| `SeriesEntry.diagnostics` | that pattern's own diagnostics |
-| `SeriesEntry.n_iterations` | residual evaluations over every attempt on this pattern that returned a fit |
-| `SeriesEntry.reseeded` | the warm start was rejected and the pattern was refitted cold |
-| `SeriesEntry.rwp_warm` | the Rwp the first, warm attempt reached, set whenever the ladder escalated |
-| `SeriesEntry.rung` | which attempt produced these values: `"warm"`, `"warm_staged"` or `"cold"` |
-| `SeriesEntry.rungs_tried` | every attempt made, in ladder order |
-| `SeriesEntry.rungs_raised` | the attempts among those whose fit raised, each with `repr` of the exception |
-| `SeriesEntry.rwp_over_median` | the kept attempt's Rwp over the median Rwp of the patterns accepted before it in the walk, with no threshold; `None` where no median existed, on the first pattern walked or after every earlier pattern was quarantined |
-| `SeriesEntry.warm_gof_over_seed` | the first warm attempt's GoF over the GoF of the pattern its warm start came from, a record and no trigger: a high value is a reason to rerun that pattern with `staged=True` ([Restart ladder](series-ladder.md#restart-ladder)); `None` without a warm start or when that attempt raised |
-| `SeriesEntry.seeded_from` | the index of the pattern whose fitted state seeded this pattern's warm rungs: the last one accepted before it in the walk, which skips a quarantined pattern; `None` where there was no warm start |
-| `SeriesEntry.carried` | whether the chain carried this pattern on, as a start for the next and in the median; `False` where the fit was rejected, or fits no better than the background alone ([Quarantine](series-ladder.md#quarantine)); `None` in a series stored before the field |
-| `SeriesEntry.floored` | the moment modulus paths that reached the kept attempt at their floor, because the pattern it warm-started from did not support them; empty when the kept attempt started cold |
-| `SeriesEntry.held_values` | each path `declare` or the `constrain` hook held on this pattern, with its value, site coordinate DOFs left out; `None` where nothing was held |
-| `SeriesEntry.held_shift_over_esd` | per held path, how many esds this pattern's data would move it if freed alone, signed, with no threshold; `None` where nothing was held, or for a path no fit could free or the data cannot see |
-| `SeriesEntry.pattern_paths` | this pattern's own path, where it differs |
-| `SeriesEntry.node_id`, `SeriesEntry.tree_id` | where this pattern's history lives |
+| which pattern | `SeriesEntry.index`, `SeriesEntry.label`, `SeriesEntry.x` |
+| how its fit ended | `SeriesEntry.status`, `SeriesEntry.statistics`, `SeriesEntry.diagnostics` |
+| what it determined | `SeriesEntry.parameters`, `SeriesEntry.qpa`, `SeriesEntry.phase_agreement`, `SeriesEntry.magnetic` |
+| that pattern's copy of the [result's](result.md) field of the same name | `SeriesEntry.restraints`, `SeriesEntry.absorption`, `SeriesEntry.microstructure`, `SeriesEntry.air_scatter_chi2_share`, `SeriesEntry.roughness_intensity_decrease`, `SeriesEntry.hump_width_ratios`, `SeriesEntry.low_angle_residual`, `SeriesEntry.overlap_groups` |
+| which attempt was kept ([Restart ladder](series-ladder.md#restart-ladder)) | `SeriesEntry.rung`, `SeriesEntry.rungs_tried`, `SeriesEntry.rungs_raised`, `SeriesEntry.reseeded`, `SeriesEntry.rwp_warm`, `SeriesEntry.n_iterations` |
+| how it compares with its neighbours, with no threshold | `SeriesEntry.rwp_over_median`, `SeriesEntry.warm_gof_over_seed` |
+| its place in the chain ([Quarantine](series-ladder.md#quarantine)) | `SeriesEntry.seeded_from`, `SeriesEntry.carried`, `SeriesEntry.floored` |
+| what you held on it | `SeriesEntry.held_values`, `SeriesEntry.held_shift_over_esd` |
+| where its history and its own paths are | `SeriesEntry.node_id`, `SeriesEntry.tree_id`, `SeriesEntry.pattern_paths` |
 
 `SeriesEntry.value` and `SeriesEntry.stderr` look a path up in the entry's parameters, `None` when it is absent.
 
@@ -272,12 +245,8 @@ A series is where one unread warning multiplies: in the in-situ run this diagnos
 `reseeded` says whether the chain was broken here.
 `"warm_staged"` does not set it, because it is still a warm start.
 
-`SeriesEntry.phase_agreement` does not test whether a minor phase is real.
-Both indices are biased towards the model being tested, and a trace phase's index is not comparable with the major phase's ([Structure agreement indices](result.md#structure-agreement-indices)).
-In a series the field serves the trajectory: one pattern's R<sub>Bragg</sub> is a value, and sixty of them are a shape.
-Whether the data can see a phase at all is measured by [`PHASE_UNCONSTRAINED`](diagnostics-refinement.md#phase_unconstrained), from each phase scale's value over its counting-noise esd.
-It reaches an entry through `SeriesEntry.diagnostics`, and `SeriesResult.code_counts` counts it over the chain.
-Read R<sub>Bragg</sub> beside that, and beside the weight fraction with its esd.
+`SeriesEntry.phase_agreement` does not test whether a minor phase is real ([Structure agreement indices](result.md#structure-agreement-indices)).
+[`PHASE_UNCONSTRAINED`](diagnostics-refinement.md#phase_unconstrained) does, from the phase scale over its counting-noise esd.
 
 ### A phase that appears part-way
 
@@ -317,7 +286,6 @@ A phase that returns with its lines moved further than they are wide can be miss
 | `Trajectory.arrays` | `(x, value, stderr)` as float arrays, a missing esd as NaN |
 
 A pattern where the path is absent has no point.
-The gap is a real thing, such as a phase not yet in the model or a stage that did not run.
 `len(trajectory)` is therefore the number of points with a value, and not the number of patterns.
 Where no pattern has a row for the parameter, `SeriesResult.trajectory` returns an empty one with a `UserWarning` that says why.
 A path that names no parameter raises `KeyError` with the nearest one.
@@ -414,21 +382,18 @@ It returns a `MagneticTrajectory`, which is a `Trajectory` with more columns, so
 
 | Member | Holds |
 |---|---|
-| `MagneticTrajectory.x`, `MagneticTrajectory.x_label` | the axis and its name |
 | `MagneticTrajectory.value` | \|m\| in μ<sub>B</sub> at each point, from that pattern's own fit |
 | `MagneticTrajectory.stderr` | its esd, `None` on every unsupported point |
 | `MagneticTrajectory.supported` | per point, whether \|m\| cleared three of its own esds |
 | `MagneticTrajectory.held` | the complement of `supported` |
 | `MagneticTrajectory.measured` | per point, whether the pattern gave a verdict at all; `False` where the modulus has no esd (it was stated and held, or the pattern could not see the phase) or the chain [stepped over](#quarantine) the pattern |
 | `MagneticTrajectory.status` | that pattern's fit status, because `supported` is a ratio against a covariance |
-| `MagneticTrajectory.labels`, `MagneticTrajectory.positions` | the pattern label at each point, and its index in the series |
 | `MagneticTrajectory.atom`, `MagneticTrajectory.ion` | the site and its form-factor key |
-| `MagneticTrajectory.path` | the modulus dot-path |
+| `MagneticTrajectory.path`, `MagneticTrajectory.x`, `MagneticTrajectory.x_label`, `MagneticTrajectory.labels`, `MagneticTrajectory.positions` | as on a [`Trajectory`](#trajectories) |
 | `MagneticTrajectory.onset` | where the moment stops being supported, as a `MagneticOnset` |
 
 A held point keeps its value and loses its esd.
 The value is the modulus the fit reached, and the numerator of the ratio that called the point unsupported.
-Deleting it would delete the evidence, and zero would claim a measurement no fit made.
 The esd is withheld because an error bar on an unsupported number reads as a small measured moment.
 `Trajectory.arrays` hands a plotter NaN there, so no error bar is drawn.
 `result.plot("magnetic.Mn")` draws held points hollow and a pattern with no verdict as a cross, and shades the onset bracket.
@@ -488,6 +453,27 @@ Otherwise `SEQUENTIAL_MOMENT_ONSET_UNRESOLVED` says why.
 `MagneticOnset.bracket_verdicts_final` catches a supported verdict from a fit that stopped at its iteration cap.
 On a synthetic ramp starved to `max_iter=1`, the moment above the transition came back supported and the onset moved to a confident, wrong bracket, with Rwp fine and no other fence firing.
 ```
+
+### The error of a moment beside a fixed direction
+
+A moment's angle can end at a direction the pattern is even about ([An angle at a symmetry direction](magnetic.md#an-angle-at-a-symmetry-direction)).
+The esd of the moment's size then assumes that the angle sits on that direction, and for a weak moment it is too small.
+So each pattern the series keeps gets the size's 95 % profile interval as well, on `RefinedParameter.interval`, as a single fit does.
+Quote those intervals, and not the esds, beside a plot of moment against temperature.
+
+The intervals take most of such a series' time, so skip them while you are trying out a plan:
+
+<!-- api-doc: no-exec — needs a magnetic ramp -->
+```python
+result = rx.refine_sequential(patterns, structure, instrument, x=temperatures,
+                              plan="magnetic_structural", moment_intervals=False)
+```
+
+On two simulated series of three patterns each, a run without them was 7 to 13 times faster.
+No value, esd, support verdict or onset changes.
+[`MOMENT_ANGLE_STATIONARY`](diagnostics-structures.md#moment_angle_stationary) says on each pattern it names that no interval was computed and why.
+The profile also checks that the fit reached its minimum, so that check does not run either.
+Run the series with the intervals before you quote a moment, or fit the pattern you quote alone.
 
 ## Series diagnostics
 
@@ -552,10 +538,9 @@ The refits are separate `Refinement` runs writing their own `<label>.verify` his
 It is off by default.
 A cold fit runs the full staged plan from the starting models, and k pairs run up to 2k of them, since two pairs sharing a pattern share its refit.
 On a 68-pattern thermal ramp with four steps over four patterns, the chain took 11.6-12.0 s and the chain with the check 12.1-12.2 s, 5 % more.
-The time scales with the patterns refitted, not with the series length.
 
 A step into or out of a pattern the chain stepped over (`SeriesEntry.carried` is `False`) is left out of the list, because its values are not a measurement.
-The steps are dropped, never bridged, because a bridge over several such patterns spans that many steps.
+No step is drawn across the gap.
 A pattern whose Rwp is high over the median keeps its steps.
 In a 24-pattern ramp with one blank frame, the blank's cell is fitted to noise and steps 33 times the median, and a cold refit confirms that step at 1.00, because two cold fits reproduce the same noise.
 So read a large step beside its patterns' GoF and R<sub>exp</sub> ([Quarantine](#quarantine)).
@@ -608,12 +593,10 @@ Under `direction="both"`, `SeriesResult.n_iterations` counts the forward chain a
 `events=` and `cancel=` act per pattern.
 Every event a pattern's fit emits is forwarded with its place in the series stamped into the event's `data`: `series_index`, `series_label`, `series_n` and `series_pass`, plus `series_rung` and `series_cold` on a restart.
 `series_pass` is `"forward"`, `"backward"` or `"verify"`, the last for the refits `verify_steps` runs.
-These are added fields on existing kinds, so no event kind is new and the event schema version does not move ([Events](refinement.md#events)).
-Read `data` with `.get`, and "pattern k of N" off `fit_start`.
+Read `data` with `.get` ([Events](refinement.md#events)), and "pattern k of N" off `fit_start`.
 `progress=` stamps each line with the pattern's place ([Progress lines](result.md#progress-lines)), and `label=` names the whole series' run directory ([Recording and run names](refinement.md#recording-and-run-names)).
 
 Cancelling a series returns what completed rather than raising ([Cancellation](refinement.md#cancellation)).
 The pattern in flight is abandoned by `Refinement.fit` itself, with no node, no commit and its models restored.
-The patterns already walked are finished fits with committed nodes, and raising would throw them away.
 [`SEQUENTIAL_CANCELLED`](diagnostics-series.md#sequential_cancelled) says how many of how many patterns were reached, and names the first and the last that have no fit.
 A truncated series and a finished one are the same shape, so check for it before reading the last entry as the end of a ramp, or a slope over the entries as a slope over the experiment.

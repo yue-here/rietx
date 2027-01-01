@@ -65,6 +65,7 @@ def analyse_moments(model, values, structure=None, *,
                     nulls: dict | None = None,
                     conditional: dict | None = None,
                     held_reach: dict[str, list[str]] | None = None,
+                    pair_phase: int | None = None,
                     ) -> list[MomentEvidence]:
     """One row per magnetic site of the compiled model, or an empty list.
 
@@ -92,12 +93,15 @@ def analyse_moments(model, values, structure=None, *,
     powder-degenerate pair (S2(a,b)-shaped: ``isotropy.determinable_amplitudes``
     would have called this the same rank deficiency, pre-fit, on the
     candidate's own amplitude Jacobian) — see :func:`_pair_degenerate_moments`.
-    Two rows listed there that both lack an esd pair at any ρ, when
-    ``covariance`` determines their quadrature sum.
-    ``None`` (the default) leaves every row exactly as before Q5: a fit whose
-    top-|ρ| list was not passed in, or that never measured one, reports each
-    modulus on its own, which is the honest state when nothing said otherwise
-    — never "these are not paired".
+    A row with no esd has no ρ there (WP-1990).  Its pairs are read from
+    ``covariance`` instead (:func:`_with_unmeasured_pairs`), and two rows that
+    both lack an esd pair at any ρ, when ``covariance`` determines their
+    quadrature sum.  ``pair_phase`` keeps that reading to one phase's rows:
+    ``solve_magnetic`` judges one phase, and a carried phase's moment is no
+    evidence for its class.  ``None`` reads every phase.
+    With neither argument (the default) each modulus is reported on its own,
+    which is the honest state when nothing said otherwise — never "these are
+    not paired".
 
     ``flat_axes`` and ``turned`` are the last stage's
     ``StageResult.moment_flat_axes`` and ``.moment_turned`` (issue #599): the
@@ -153,9 +157,13 @@ def analyse_moments(model, values, structure=None, *,
                               nulls=nulls)
     if cosited:
         out = _fold_cosited(out, cosited, conditional or {}, structure)
-    if correlations:
+    pairs = _with_unmeasured_pairs(
+        correlations or [],
+        [r for r in out if pair_phase is None
+         or r.path.startswith(f"phases.{pair_phase}.")], covariance)
+    if pairs:
         out = _pair_degenerate_moments(
-            out, correlations, {r.path: float(values[r.path]) for r in out},
+            out, pairs, {r.path: float(values[r.path]) for r in out},
             skip={p for c in cosited for p in c.paths}, covariance=covariance)
     return out
 
@@ -586,6 +594,52 @@ def _if_equal(m: float, esd_m: float) -> str:
             f"equal.")
 
 
+def _with_unmeasured_pairs(correlations: list, rows: list[MomentEvidence],
+                           covariance: tuple | None) -> list:
+    """``correlations`` and every pair of free moduli of which one has no esd,
+    read from the live covariance.
+
+    The result quotes no ρ for a parameter with no esd (WP-1990), so
+    ``correlations`` cannot name these pairs, and ``covariance`` is what says
+    whether their quadrature sum is measured (:func:`_estimable_pair_esd`).
+    The ρ given here is the pseudo-inverse's.  It ranks the candidates and is
+    never quoted, since it says nothing about the data.  A pair ``correlations``
+    already lists is not repeated, which is the solver's case
+    (``strategy.magnetic._moment_correlations`` reads every pair this way).
+    Without ``covariance``, or where it holds no discarded direction, nothing
+    is added.
+    """
+    from ..schemas.results import CorrelationPair
+
+    discarded = (covariance[5] if covariance is not None and len(covariance) > 5
+                 else None)
+    if discarded is None:
+        return list(correlations)
+    _result, table, theta, stderr_internal, correlation = covariance[:5]
+    if stderr_internal is None or correlation is None:
+        return list(correlations)
+    free = set(table.free_paths)
+    moduli = [r for r in rows if r.path in free]
+    if not any(r.magnitude_esd is None for r in moduli) or len(moduli) < 2:
+        return list(correlations)
+    listed = {frozenset((c.path_a, c.path_b)) for c in correlations}
+    cov = table.physical_covariance(theta, stderr_internal, correlation,
+                                    [r.path for r in moduli],
+                                    discarded=discarded)
+    out = list(correlations)
+    for i, a in enumerate(moduli):
+        for j, b in enumerate(moduli[i + 1:], i + 1):
+            if a.magnitude_esd is not None and b.magnitude_esd is not None:
+                continue
+            if frozenset((a.path, b.path)) in listed:
+                continue
+            if cov[i, i] > 0.0 and cov[j, j] > 0.0:
+                out.append(CorrelationPair(
+                    path_a=a.path, path_b=b.path,
+                    rho=float(cov[i, j] / math.sqrt(cov[i, i] * cov[j, j]))))
+    return out
+
+
 def _pair_degenerate_moments(rows: list[MomentEvidence], correlations: list,
                              signed: dict[str, float], *,
                              skip: set[str] = frozenset(),
@@ -676,10 +730,13 @@ def _pair_degenerate_moments(rows: list[MomentEvidence], correlations: list,
                      + g_b ** 2 * b.magnitude_esd ** 2
                      + 2.0 * g_a * g_b * cov_ab)
             esd_m = math.sqrt(max(var_m, 0.0))
-        why = (f"are correlated at rho={c.rho:.3f}"
-               if abs(c.rho) >= MOMENT_PAIR_RHO_MIN else
+        # no ρ is quoted for a modulus with no esd (WP-1990)
+        bare = [r.path for r in (a, b) if r.magnitude_esd is None]
+        why = (f"are correlated at rho={c.rho:.3f}" if not bare else
                "have no esd of their own (a direction the solve discarded "
-               "runs through both)")
+               "runs through both)" if len(bare) == 2 else
+               f"are not measured apart ({bare[0]} has no esd of its own: it "
+               f"lies on a direction the solve discarded)")
         tail = (f"the powder measures their quadrature sum, sqrt(m_a^2 + "
                 f"m_b^2) = {m:.3f} +/- {esd_m:.3f}, and not each on its own "
                 f"(MOMENT_PAIR_DEGENERATE). {_if_equal(m, esd_m)}")
@@ -1003,7 +1060,8 @@ def conditional_angles(passed) -> list[str]:
     return (_fired_paths(passed, fired) or list(passed.paths)) if fired else []
 
 
-def _flat_rotation_head(stage, passed, fired, structure=None) -> str:
+def _flat_rotation_head(stage, passed, fired, structure=None, *,
+                        declined: bool = False) -> str:
     """``MOMENT_ANGLE_FLAT_ROTATION``'s opening (#1576 Q6, ruled by Mike
     2026-11-18): the passing round's angles on the firing sites did not
     reach a direction the pattern is even about, because a rotation the
@@ -1049,7 +1107,7 @@ def _flat_rotation_head(stage, passed, fired, structure=None) -> str:
         f"{100 * _stationary_level():g} %. "
         f"{'Its column' if k == 1 else 'Their columns'} left the covariance, "
         f"so {'it carries' if k == 1 else 'they carry'} no esd. The values "
-        f"are kept. Each profile interval quoted here"
+        f"are kept. {'Any profile interval' if declined else 'Each profile interval quoted here'}"
         f"{' for ' + ', '.join(blamed) if rest else ''} is conditional on the "
         f"rotation being left where the caller left it: below, the direction "
         f"is that point.")
@@ -1063,7 +1121,8 @@ def _stationary_level() -> float:
 def moment_angle_stationary_diagnostics(stage, parameters=None, *,
                                         withheld=None,
                                         positions=None,
-                                        structure=None) -> list[Diagnostic]:
+                                        structure=None,
+                                        declined=False) -> list[Diagnostic]:
     """``MOMENT_ANGLE_STATIONARY`` (info): the moment angles a stage's
     covariance left out at a direction the pattern is even about (WP-1929):
     one the site symmetry fixes, or one the powder average cannot tell from
@@ -1108,6 +1167,13 @@ def moment_angle_stationary_diagnostics(stage, parameters=None, *,
     cell through a parent (``Phase.parent_cell``) has each direction named as
     the parent's lattice direction first and this cell's beside it
     (:func:`_axis_phrase`, :func:`_stationary_direction`).
+
+    ``declined`` is a series fitted with ``moment_intervals=False`` (#1075).
+    The finding then says that this argument is why the intervals a fit computes
+    unasked are missing, that the check for a fit short of its minimum
+    (:func:`modulus_profile_withheld`) did not run with them, and that a fit of
+    the pattern alone computes them.  A shared position's moment is quoted as
+    before, said to have no interval, and never sent to a profile of one modulus.
     """
     from ..optimize.least_squares import STATIONARY_ANGLE_LEVEL
 
@@ -1121,7 +1187,8 @@ def moment_angle_stationary_diagnostics(stage, parameters=None, *,
             if p not in passed.paths]
     fired = [c for c in (passed.flat_rotation or []) if c.fired]
     if fired:
-        message = _flat_rotation_head(stage, passed, fired, structure)
+        message = _flat_rotation_head(stage, passed, fired, structure,
+                                      declined=declined)
     else:
         message = (
             f"{', '.join(passed.paths)} {'sits' if k == 1 else 'sit'} at a "
@@ -1145,6 +1212,10 @@ def moment_angle_stationary_diagnostics(stage, parameters=None, *,
         positions[m].supported is False if m in positions
         else moment_supported(abs(rows[m].value), rows[m].stderr) is False)}
     without = []
+    # what ``moment_intervals=False`` skipped: the profiles a fit runs unasked
+    skipped = []
+    unasked = ({p for p in conditional_angles(passed) if p in passed.half_widths}
+               if declined else set())
     for path in passed.paths:
         row, at = rows.get(path), passed.stationary_at.get(path)
         if row is None or at is None:
@@ -1156,7 +1227,7 @@ def moment_angle_stationary_diagnostics(stage, parameters=None, *,
                 f"at {_rad(at)}.")
         interval = row.interval
         if interval is None:
-            without.append(path)
+            (skipped if path in unasked else without).append(path)
         elif interval.lower is None or interval.upper is None:
             line += (f" Its {100 * interval.level:g} % profile interval has "
                      f"{' and '.join(_missing_ends(interval))}.")
@@ -1198,6 +1269,13 @@ def moment_angle_stationary_diagnostics(stage, parameters=None, *,
             message += (f" {' and '.join(c.paths)} share one position, whose "
                         f"moment |sum occ*m| is {number} μ_B; neither modulus "
                         f"is separately determined.{_position_note(c)}")
+            if declined:
+                if c.esd is not None:
+                    message += " Its esd assumes the angles sit on the direction."
+                message += " This moment has no profile interval."
+                # a position the zero-moment refit could not pin has none either way
+                if c.null is not None and c.null.delta is not None:
+                    skipped.append(f"the moment that {' and '.join(c.paths)} share")
             continue
         line = _modulus_line(m, rows.get(m), withheld.get(m))
         if line is None:
@@ -1207,7 +1285,7 @@ def moment_angle_stationary_diagnostics(stage, parameters=None, *,
                 # refuses it, so the pointer below would send a reader to a
                 # call that raises
                 if rows[m].vary:
-                    without.append(m)
+                    (skipped if declined else without).append(m)
             continue
         quoted = quoted or m not in withheld
         message += line
@@ -1221,6 +1299,15 @@ def moment_angle_stationary_diagnostics(stage, parameters=None, *,
         message += (f" No profile interval was computed for "
                     f"{', '.join(without)}. On a single fit, "
                     f"Refinement.profile_interval(data, path) computes one.")
+    lead = ""
+    if skipped:
+        message += (f" moment_intervals=False skipped the profile interval of "
+                    f"{', '.join(skipped)}. That profile also checks that the fit "
+                    f"reached its minimum, so the check did not run. A fit of this "
+                    f"pattern alone computes both.")
+        lead = ("This series ran with moment_intervals=False. Before you quote a "
+                "moment, fit its pattern alone, or run the series with "
+                "moment_intervals=True. ")
     if kept:
         message += (f" Tested and kept with an esd, as determined: "
                     f"{', '.join(kept)}.")
@@ -1241,7 +1328,7 @@ def moment_angle_stationary_diagnostics(stage, parameters=None, *,
     return [Diagnostic(
         level="info", code="MOMENT_ANGLE_STATIONARY", where=list(passed.paths),
         value=passed.statistic, message=message,
-        suggestion=("Quote each of these sites' moduli by its profile interval "
+        suggestion=(lead + "Quote each of these sites' moduli by its profile interval "
                     "(RefinedParameter.interval), not by its esd. Where the "
                     "message withholds a modulus's interval, refit from the "
                     "value it gives before quoting the modulus. To quote one of "

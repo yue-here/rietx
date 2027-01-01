@@ -200,7 +200,7 @@ print(row.magnitude, row.magnitude_esd, row.supported, row.unmeasured_directions
 | `MomentEvidence.approximation` | the form factor used, named, and its row's footing | ⟨j<sub>0</sub>⟩ alone, or ⟨j<sub>0</sub>⟩ + (2/g − 1)⟨j<sub>2</sub>⟩ with g; then Brown's row, naming its computed tail only when the fit's reflections reach past his fitted range, or a computed table; each computed curve with its code and "computed for rietx, not peer-reviewed" |
 | `MomentEvidence.free_directions` | every direction the site symmetry leaves free | `"polar"`, `"azimuth"` |
 | `MomentEvidence.unmeasured_directions` | those the powder average did not determine | held, so they carry no esd |
-| `MomentEvidence.paired_with` | the paths of other sites this modulus is powder-degenerate with | empty for an ordinary site; [`MOMENT_PAIR_DEGENERATE`](diagnostics-structures.md#moment_pair_degenerate) names the pair |
+| `MomentEvidence.paired_with` | the paths of other sites this modulus is powder-degenerate with, read from the fit's covariance where a modulus has no esd | empty for an ordinary site; [`MOMENT_PAIR_DEGENERATE`](diagnostics-structures.md#moment_pair_degenerate) names the pair |
 | `MomentEvidence.paired_magnitude`, `MomentEvidence.paired_magnitude_esd` | the pair's quadrature sum √(Σm²) and its esd from the fit's covariance | the number the powder measures for a degenerate pair; `None` otherwise |
 | `MomentEvidence.cosited_with` | the other atoms on its position (mixed occupancy) | empty for a lone atom |
 | `MomentEvidence.cosited_magnitude`, `MomentEvidence.cosited_magnitude_esd`, `MomentEvidence.cosited_esd_excludes` | the moment per position \|Σ occ·m\|, μ<sub>B</sub>, its esd, and the stationary angles the esd omits | form factors at Q → 0; esd `None` without the covariance |
@@ -272,7 +272,7 @@ The row then keeps no interval, and the message gives the lowest point and says 
 A site whose modulus the data do not support (`MOMENT_UNSUPPORTED`) is profiled too, but the message does not read its angles as a direction.
 
 The refits run on a copy, so the history gains no node, and only a fit whose test passed pays for them: 22-36 refits a modulus, 2.5-11.8 s each on the two-site test fits of 0.2-1.2 s.
-A sequential series pays it once a pattern, on the attempt it keeps.
+A sequential series pays it once a pattern, on the attempt it keeps, and `moment_intervals=False` skips it ([The error of a moment beside a fixed direction](series.md#the-error-of-a-moment-beside-a-fixed-direction)).
 A joint fit computes no interval, and its rows read `None`.
 
 ## Magnetic peak width

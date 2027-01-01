@@ -49,9 +49,8 @@ A parameter with no esd has no ρ with any other one. There are three such kinds
 
 The diagonal is 1.
 
-Three cases keep a number that is not a measurement.
+Two cases keep a number that is not a measurement.
 Two parameters of one unresolved direction that the covariance kept have the solver's ρ, which is near ±1.
-A pair with a magnetic moment in it keeps the solver's ρ even where one has no esd.
 A direction can read as resolved when it is not, because one of its columns is less accurate than the cut assumes. The Gaussian size, the Gaussian strain and W of the zincite standard do.
 
 A Pawley fit's matrix covers the parameters, and is read against the whole solve, so a parameter the intensities can imitate counts as unresolved.

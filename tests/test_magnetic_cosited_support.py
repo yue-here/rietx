@@ -915,3 +915,87 @@ def test_the_profile_holds_the_directions_the_fit_held(weak_fe_cr, axis_fe_cr):
     g, vary, _ = refinable(axis_fe_cr)
     for name in (_T, _P, f"{_U}0", f"{_U}1", f"{_U}2"):
         assert vary[f"vars.{name}"] is True, name
+
+
+# ================== a series that declines its intervals (#1075)
+
+def _series_kw():
+    """Three patterns on one Fe³⁺/Cr³⁺ position, the last with no moment."""
+    def pattern(m1, m2, seed):
+        ref = rx.Refinement(rx.Structure(phases=[_ortho_mixed(m1, m2)]), neutron())
+        y = np.asarray(ref.predict(GRID)) + 40.0
+        y = y + np.random.default_rng(seed).normal(scale=np.sqrt(np.maximum(y, 1.0)))
+        return rx.PatternData(two_theta=GRID.tolist(), intensity=y.tolist())
+
+    return dict(
+        patterns=[pattern(1.2, 0.8, SEED), pattern(0.8, 0.5, SEED + 1),
+                  pattern(0.2, -0.2, 35091)],
+        structure=rx.Structure(phases=[_ortho_mixed(2.0, 1.0)]), instrument=neutron(),
+        plan=rx.RefinementPlan(stages=[
+            rx.Stage("scale", ["phases.*.scale", "instrument.background.c*"]),
+            rx.Stage("moment", ["phases.*.atoms.*.moment.*"])]))
+
+
+def assert_only_intervals_differ(on, off):
+    """Two runs of one series, equal but for each interval and the text about it."""
+    def stripped(node, key=""):
+        if isinstance(node, dict):
+            own = {k: stripped(v, k) for k, v in node.items() if k != "created_utc"}
+            if "interval" in own:
+                own["interval"] = None
+            if own.get("code") in ("MOMENT_ANGLE_STATIONARY", "MOMENT_ANGLE_FLAT_ROTATION"):
+                own["message"] = own["suggestion"] = None
+            if "cosited_delta_chi2_zero" in own:
+                own["note"] = None
+            return own
+        return [stripped(v) for v in node] if isinstance(node, list) else node
+
+    assert stripped(on.model_dump(mode="json")) == stripped(off.model_dump(mode="json"))
+    chains = [c for c in (off, off.backward) if c is not None]
+    assert len(chains) == (2 if on.backward is not None else 1)
+    entries = [e for c in chains for e in c.entries]
+    assert all(p.interval is None for e in entries for p in e.parameters)
+    for e in entries:
+        (d,) = [d for d in e.diagnostics if d.code == "MOMENT_ANGLE_STATIONARY"]
+        assert "moment_intervals=False skipped the profile interval" in d.message
+        assert "assumes the angles sit on the direction" in d.message
+    # and the other run did compute them, on every pattern
+    assert all(any(p.interval is not None for p in e.parameters)
+               for c in (on, on.backward) if c is not None for e in c.entries)
+
+
+def test_a_declined_series_quotes_the_positions_moment_and_runs_no_profile(monkeypatch):
+    """``moment_intervals=False`` on a shared position (#1075, points 2, 3 and
+    5).  No profile runs, the zero-moment refits and their verdicts stay, and
+    each finding still quotes the position's moment, says that it has no
+    interval and names no modulus to profile."""
+    from rietx.strategy import cosited_support, parameter_interval
+
+    def refused(*args, **kw):
+        raise AssertionError("a profile ran")
+
+    monkeypatch.setattr(cosited_support, "_position_profile", refused)
+    monkeypatch.setattr(parameter_interval, "profile_interval", refused)
+    series = rx.refine_sequential(**_series_kw(), moment_intervals=False)
+    assert [e.moment(PAIR[0]).supported for e in series.entries] == [True, True, False]
+    for e in series.entries:
+        assert all(p.interval is None for p in e.parameters)
+        assert e.moment(PAIR[0]).cosited_delta_chi2_zero is not None
+        (d,) = [d for d in e.diagnostics if d.code == "MOMENT_ANGLE_STATIONARY"]
+        assert f"{PAIR[0]} and {PAIR[1]} share one position, whose moment" in d.message
+        assert "neither modulus is separately determined" in d.message
+        assert "This moment has no profile interval." in d.message
+        assert (f"skipped the profile interval of the moment that {PAIR[0]} and "
+                f"{PAIR[1]} share." in d.message)
+        # the pointer to the verb names the angles alone
+        pointed = d.message.split("No profile interval was computed for ")[1].split(". On")[0]
+        assert not set(PAIR) & set(pointed.split(", "))
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("direction", ["forward", "both"])
+def test_a_shared_position_series_without_its_intervals_moves_no_number(direction):
+    """The second simulated series of #1075, against the run with the intervals."""
+    on, off = (rx.refine_sequential(**_series_kw(), direction=direction,
+                                    moment_intervals=flag) for flag in (True, False))
+    assert_only_intervals_differ(on, off)
