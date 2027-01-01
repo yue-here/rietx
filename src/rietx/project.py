@@ -56,6 +56,7 @@ from .schemas.common import Diagnostic, Mode, check_mode, complaint
 from .schemas.history import NodeAction
 from .schemas.instrument import Instrument
 from .schemas.migrate import AtomNumbering, migrate_document_text, newer_writer, schema_key
+from .schemas.modulation import has_modulation
 from .schemas.pattern import WINDOW_KEYWORDS, PatternData, require_two_theta
 from .schemas.plan import PlanSpec
 from .schemas.project import PROJECT_FORMAT_VERSION, DataRef, ProjectDoc, check_interval
@@ -89,6 +90,26 @@ def _sha256(path: Path) -> str:
 class Project:
     """A refinement session stored on disk, which you can open and save.
 
+    Parameters
+    ----------
+    path
+        The project's directory. :meth:`create` and :meth:`open` build the object from
+        one, and are the way to make it.
+    doc
+        The project's settings, as ``project.json`` holds them.
+    data
+        The pattern the project fits.
+    refinement
+        The working state, whose history is the project's.
+    data_diagnostics
+        What the reader repaired or assumed in the pattern file, kept under the same
+        name. ``None`` keeps an empty list.
+    history_diagnostics
+        What was repaired when the history was read, kept under the same name. ``None``
+        keeps an empty list.
+
+    Notes
+    -----
     ``project.refinement`` is the working state (positioned at the history head)
     and ``project.data`` the pattern it is fitted against; :meth:`fit` and
     :meth:`run_stage` are thin wrappers that supply both plus the project's own
@@ -156,12 +177,53 @@ class Project:
                backend: str = "numpy", solver: str = DEFAULT_SOLVER) -> "Project":
         """Create a project directory around a pattern file and a model.
 
+        Parameters
+        ----------
+        path
+            The directory to make. One that already holds a project raises
+            ``FileExistsError``.
+        pattern
+            The path of the pattern file, which is copied into the directory unchanged.
+            A :class:`PatternData` is not taken. A time-of-flight pattern is refused.
+        structure
+            The phases. ``None`` makes a project with none, for picking peaks and
+            indexing; a refinement needs a phase added first.
+        instrument
+            The instrument and its source.
+        mode
+            The mode :meth:`fit` runs in unless told otherwise: ``"rietveld"``,
+            ``"lebail"`` or ``"pawley"``.
+        plan
+            The plan the project keeps: a preset from the [plan presets](plans.md), a
+            ``RefinementPlan`` or its ``PlanSpec``. A preset is stored as the stages it
+            runs in this mode and geometry. :meth:`fit` runs it only when asked, with
+            ``plan=project.doc.plan``. ``None`` keeps none.
+        two_theta_limits
+            The ``(low, high)`` range in degrees 2θ that the project's fits use.
+            ``None`` is the whole pattern.
+        excluded_regions
+            ``(low, high)`` ranges in degrees 2θ to leave out of every fit, added to any
+            that the pattern file marks itself.
+        reader_options
+            Options for reading the file, as a dict: ``{"scan": 1}`` ([reader
+            options](settings.md#reader-options)). The ones this format takes are
+            stored, so :meth:`open` reads the file the same way. ``None`` passes none.
+        ui
+            The GUI's own settings, stored as given. No fit reads them.
+        backend
+            As for :class:`Refinement`. The project does not store it, so pass it to
+            :meth:`open` too.
+        solver
+            As for :class:`Refinement`, and not stored either.
+
+        Notes
+        -----
         ``pattern`` is a **path**, not a :class:`PatternData`: a project's
         pattern is the file as measured, and copying the bytes is what keeps the
         reader's esd-column semantics intact.  A caller holding data in memory
         writes it out first, and thereby chooses the format its esds live in.
 
-        ``structure=None`` — the default — creates a **pattern-only** project:
+        ``structure=None``, the default, creates a **pattern-only** project:
         zero phases, which is a project whose phase is not yet known rather than
         an unfinished one (WP-1207).  Peak picking, indexing and the instrument
         and background parameters all work over it, and the routes out of it —
@@ -275,6 +337,13 @@ class Project:
 
         Parameters
         ----------
+        path
+            The project's directory, or the ``project.json`` in it.
+        backend
+            As for :class:`Refinement`. A project does not store the one it was made
+            with.
+        solver
+            As for :class:`Refinement`, and not stored either.
         read_only
             ``True`` opens the project to look at: nothing done to it reaches
             its directory. Its history moves in memory alone, and :meth:`save`,
@@ -606,7 +675,8 @@ class Project:
         if plan is None:
             return "the default"
         geometry = self.refinement.instrument.geometry.kind
-        names = (plan.preset_name(mode, geometry)
+        modulated = has_modulation(self.refinement.structure)
+        names = (plan.preset_name(mode, geometry, modulated)
                  for mode in (self.doc.mode, "rietveld", "pawley", "lebail"))
         return next(filter(None, names), None) or (
             "the stages " + ", ".join(s.name for s in plan.stages))

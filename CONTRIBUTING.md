@@ -20,8 +20,8 @@ the wrong tree.
 
 ```sh
 .venv/bin/python -m ruff check src tests examples                    # must be clean
-.venv/bin/python -m pytest -n auto --dist loadgroup -m "not slow"    # fast suite, ~1-3 min
-.venv/bin/python -m pytest -n auto --dist loadgroup                  # full suite, ~15-30 min
+.venv/bin/python -m pytest -n auto --dist loadgroup -m "not slow"    # fast suite, ~20 min on a 12-core desktop
+.venv/bin/python -m pytest -n auto --dist loadgroup                  # full suite, ~4 h in CI
 ```
 
 - `--dist loadgroup` is not optional: it honours the `xdist_group` marks
@@ -103,14 +103,9 @@ rest of the docstring stays where `help()` and an IDE show it.
   code. Keep literal blocks (`::`) and lists out of an entry.
 - **The gate**, `tests/test_reference_pages.py`: every name an entry gives is
   an argument of its call, and every argument of a call on the API pages has
-  an entry or a line in the shrink-only baseline `UNDOCUMENTED_PARAMETERS`
-  (`docs/undocumented_parameters.py`). Write the entry, delete the line and
-  lower `UNDOCUMENTED_CAP` in the same commit; a baseline line whose argument
-  is documented or gone fails, and so does a baseline whose size is not its cap.
-  An argument described twice fails too. The test reads one tree, so it cannot
-  see a line added beside a raised cap, or in place of a deleted one: review
-  refuses those. It does not check the register, or a type on the name line,
-  which is dropped when the entry renders.
+  an entry. There are no exceptions, so a new argument lands with its entry.
+  An argument described twice fails too. The test does not check the register,
+  or a type on the name line, which is dropped when the entry renders.
 
 One worked entry, from `Refinement.fit`:
 
@@ -133,6 +128,30 @@ def fit(self, data, *, ..., telemetry=None, ...):
     off by accident (WP-1322 measured three of three doing exactly that).
     """
 ```
+
+## An Attributes section under each model
+
+A pydantic model or a dataclass on the same pages says what its fields mean in a
+numpy-style **Attributes** section of its class docstring, as scipy's
+`OptimizeResult` does. `help(obj)` prints it, and the manual draws it as a list
+under the fields. The rules for a Parameters section hold for it, with these
+differences.
+
+- An entry says how to read the value: its unit, and what `None` or an empty
+  value means. Check both against the code that writes the field.
+- A field that `src/rietx/help.py` describes takes no entry. The page draws its
+  title, its unit and a link. `FIELD_PATHS` and `FIELD_ARMS` in
+  `docs/reference_pages.py` say which model sits at which parameter path, or
+  belongs to which arm of help.py.
+- The text goes in neither `Field(description=…)` nor a string under the field.
+  `help()` shows neither, and the first changes the JSON schema.
+- An inherited field takes its base's entry, and the page draws it on the
+  subclass too. Write one in the subclass only where the field means something
+  else there.
+- **The gate** is the same test file's. Every name an entry gives is a field,
+  no entry restates help.py, and every field is described or has a line in
+  `docs/undescribed_fields.py`. That set only shrinks: write the entry, delete
+  the line and lower the cap in one commit.
 
 ## A heuristic needs its tier
 

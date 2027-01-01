@@ -264,14 +264,17 @@ def _remove(s):
 
 
 def _replace(s):
+    """Another atom under the label the tie and the restraint name."""
     s.phases[0].atoms[1] = rx.Atom(
-        label="F1", species="F", x=Parameter(value=0.1), y=Parameter(value=0.2),
-        z=Parameter(value=0.3))
+        label=s.phases[0].atoms[1].label, species="F", x=Parameter(value=0.1),
+        y=Parameter(value=0.2), z=Parameter(value=0.3))
 
 
 def _phase(s):
     s.phases[0].name = "renamed"
     s.phases.append(s.phases[0].model_copy(deep=True, update={"name": "second"}))
+    # a like copy could be the phase renamed as well, which refuses the edit (WP-2429)
+    s.phases[1].scale.value *= 2.0
 
 
 def _group(s):

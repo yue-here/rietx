@@ -61,7 +61,11 @@ from ..crystallography.symmetry import (
     rotation_matrices,
     site_orbit,
 )
-from ..crystallography.twins import coordinate_snapshot, keeps_landed_tensor
+from ..crystallography.twins import (
+    body_sites_kept,
+    coordinate_snapshot,
+    keeps_landed_tensor,
+)
 from ..crystallography.wyckoff import (
     adp_basis,
     adp_projection,
@@ -83,6 +87,7 @@ from ..schemas.instrument import (
     Instrument,
     ProfileTOF,
 )
+from ..schemas.modulation import component_parameters
 from ..schemas.structure import (
     BANK_SIZE_UNITS,
     MOMENT_COMPONENTS,
@@ -139,17 +144,6 @@ DISTORTION_DRIFT_TOL = 1e-9
 #: the vectors are averages of permutation-times-rotation matrices, so a true
 #: zero sits at 1e-15 and a vector the site forbids is O(1) off.
 DISTORTION_SITE_TOL = 1e-8
-
-
-def _matrix_rank(a: np.ndarray) -> int:
-    """``np.linalg.matrix_rank`` at its default tolerance, through
-    :func:`~rietx.optimize.lapack.svd`, so the decomposition takes the
-    second driver where the first does not converge (that module's rule for
-    every decomposition on the fit path)."""
-    if not a.size:
-        return 0
-    s = lapack.svd(a, compute_uv=False)
-    return int(np.count_nonzero(s > s.max() * max(a.shape) * np.finfo(np.float64).eps))
 
 
 def _is_wavelength(path: str) -> bool:
@@ -1282,7 +1276,8 @@ def fixed_sites_asking_to_vary(structure: Structure, site_positions=None,
     other atom and every body origin against its stabiliser.  Returns
     ``(base path, site)`` pairs in walk order, the site being the structure's
     own ``Atom`` or ``BodyOrigin``.  ``site_positions`` is
-    :class:`ParameterTable`'s.
+    :class:`ParameterTable`'s.  A body's origin a fit carried there keeps its
+    flag (``twins.keep_body_sites``) and is not named.
     """
     found: list[tuple[str, object]] = []
     for ip, phase in enumerate(structure.phases):
@@ -1292,7 +1287,8 @@ def fixed_sites_asking_to_vary(structure: Structure, site_positions=None,
         sites = [(_atom_paths.base(ip, phase.atoms, j), atom) for j, atom in enumerate(phase.atoms)
                  if atom.label not in placed and j not in moved]
         sites += [(f"phases.{ip}.rigid_bodies.{b}.origin", body.origin)
-                  for b, body in enumerate(phase.rigid_bodies)]
+                  for b, body in enumerate(phase.rigid_bodies)
+                  if body.origin._began_at is None]
         for base, site in sites:
             if not any(getattr(site, c).vary for c in ("x", "y", "z")):
                 continue
@@ -1312,7 +1308,7 @@ def clear_fixed_site_flags(structure: Structure, to: bool | None
     hold (WP-2341), for a caller who asked; a fit that landed there passes ``None``.
     """
     cleared: list[tuple[str, str, Parameter]] = []
-    for base, site in fixed_sites_asking_to_vary(structure):
+    for base, site in fixed_sites_asking_to_vary(structure, body_sites_kept(structure)):
         for axis in ("x", "y", "z"):
             param = getattr(site, axis)
             if param.vary:
@@ -1458,7 +1454,11 @@ class ParameterTable:
         #: at its start, so an atom it carried onto a special position keeps
         #: the freedoms it began with.  A history step drawn again hands in
         #: where that fit started (``refine._fitted_sites``, WP-1990).
-        self._site_positions = dict(site_positions or {})
+        #: A rigid body's origin is in it too, where a fit left the body on a
+        #: special position (``twins.keep_body_sites``, WP-2418).
+        self._site_positions = {**body_sites_kept(structure), **(site_positions or {})}
+        #: body origin base path → the position its site symmetry was read at
+        self.body_sites: dict[str, tuple[float, float, float]] = {}
         #: ``True`` for the models of a history step.  A step holds no mark of
         #: :func:`~rietx.crystallography.twins.keep_landed_tensors`, and a
         #: tensor there that its position forbids is one a fit ended with.
@@ -1659,8 +1659,9 @@ class ParameterTable:
                                           tuple[bool, ...], tuple[str, ...]]] = {}
         # every fixed site at once, before the walk, which would stop at the
         # first (WP-1913, #728 item 4)
-        _refuse_fixed_but_free([base for base, _ in fixed_sites_asking_to_vary(
-            structure, self._site_positions)])
+        if not recorded:        # a fit may have ended there with the flag set
+            _refuse_fixed_but_free([base for base, _ in fixed_sites_asking_to_vary(
+                structure, self._site_positions)])
         self._collect(structure, instrument)
         self._hold_fixed_settings()
         self._rebuild()
@@ -1898,6 +1899,7 @@ class ParameterTable:
                 # than leaving c free (WP-1036, symmetry.CellConstraints).
                 self._collect_cell(f"{base}.cell", sg, phase.cell)
             self._add(f"{base}.scale", phase.scale)
+            self._collect_modulation(base, phase)
             # **A declared extinction is refinable on both arms.**  It was
             # force-fixed on the time-of-flight arm until T-3, because
             # ``compile_tof_model`` refused a declared one; Sabine's variable x carries λ only as
@@ -2021,6 +2023,25 @@ class ParameterTable:
                 self._add(f"{prefix}.{name}", p, force_fixed=True)
             else:
                 self._add(f"{prefix}.{name}", p)
+
+    def _collect_modulation(self, base: str, phase) -> None:
+        """qx, qy and qz of a modulated phase, as its line gives them (WP-2420).
+
+        The shape of :meth:`_collect_cell`: a free component is an entry, a tied
+        one an affine tie to its sources (``qy`` = ``qx`` on ``(α,α,0)``, ``qy``
+        = 1/3 - ``qx`` on ``(α,1/3-α,0)``), and an exact one is locked at the
+        line's own fraction, never at the stored float.
+        """
+        for path, p, rule in component_parameters(base, phase):
+            if rule is None:
+                self._add(path, p)
+            elif rule.terms:
+                self._add(path, p, tie=AffineTie(
+                    terms=tuple((src, float(a)) for src, a in rule.terms),
+                    const=float(rule.const)))
+            else:
+                self._add(path, p.model_copy(update={"value": float(rule.const)}),
+                          force_fixed=True)
 
     def _collect_parent_cell(self, base: str, sg, phase) -> None:
         """The cell of a phase that states it through its parent (WP-1419).
@@ -2248,9 +2269,6 @@ class ParameterTable:
         """
         xyz = _symmetry_position(base, atom, self._site_positions)
         basis = coordinate_basis(stabilizer_rotations(sg, xyz))
-        want_vary = any(getattr(atom, c).vary is True for c in ("x", "y", "z"))
-        if len(basis) == 0 and want_vary:
-            _refuse_fixed_but_free([base])
         dof_paths = [f"{base}.dof.{k}" for k in range(len(basis))]
         for c_idx, c in enumerate(("x", "y", "z")):
             p: Parameter = getattr(atom, c)
@@ -2577,12 +2595,19 @@ class ParameterTable:
 
         bbase = f"{base}.rigid_bodies.{b}"
         xyz = np.array(body.origin.values(), dtype=np.float64)
-        origin = site_orbit(sg, xyz)
+        # the site symmetry is read where the fit that left the body here began
+        # (``twins.keep_body_sites``), which is its own origin for every other body
+        began = _symmetry_position(f"{bbase}.origin", body.origin, self._site_positions)
+        self.body_sites[f"{bbase}.origin"] = tuple(float(v) for v in began)
+        origin = site_orbit(sg, began)
         index = {a.label: j for j, a in enumerate(phase.atoms)}
-        sites = self._refuse_body_off_its_sites(sg, phase, body, index, origin)
+        # each member's rotations on its own element
+        sites = self._refuse_body_off_its_sites(
+            sg, phase, body, index, origin,
+            left_by_a_fit=self._recorded or f"{bbase}.origin" in self._site_positions)
         # the members on a special position, which a free Z-matrix internal
         # may not move (``refuse_free_internals``, WP-1814)
-        on_site = frozenset(lab for lab, o in sites.items() if len(o.stabilizer_ops) > 1)
+        on_site = frozenset(lab for lab, rots in sites.items() if len(rots) > 1)
         self._refuse_body_image_overlap(sg, phase, body, index)
         # W, the axial directions the origin's site fixes, carried into the
         # Cartesian frame at the stored cell: cell-independent in every
@@ -2594,12 +2619,12 @@ class ParameterTable:
             w = (m @ axial.T.astype(np.float64)).reshape(3, len(axial))
             site_axes = w / np.linalg.norm(w, axis=0) if len(axial) else w
         if len(origin.stabilizer_ops) > 1:
-            snap = origin.position - xyz
+            snap = site_orbit(sg, xyz).position - xyz
             centre = xyz + snap - np.round(snap)
             at = np.array([[getattr(phase.atoms[index[lab]], c).value for c in "xyz"]
                            for lab in body.atoms], dtype=np.float64)
             site_points = whole_body_points(m, at - centre, origin.stabilizer,
-                                            [sites[lab].stabilizer for lab in body.atoms])
+                                            [sites[lab] for lab in body.atoms])
         member = {label: i for i, label in enumerate(body.atoms)}
         zmap = None
         if body.zmatrix:
@@ -2673,10 +2698,13 @@ class ParameterTable:
         if zpaths:
             self._zmatrix_bodies[bbase] = (body, on_site)
             from ..crystallography.bodies import zmatrix_image_standins
-            self._zmatrix_standins[bbase] = zmatrix_image_standins(phase, body)
+            self._zmatrix_standins[bbase] = (
+                zmatrix_image_standins(phase, body)
+                if len(origin.stabilizer_ops) > 1 else [])
         self._bodies.append((bbase, body.name, block))
 
-    def _refuse_body_off_its_sites(self, sg, phase, body, index, origin) -> dict:
+    def _refuse_body_off_its_sites(self, sg, phase, body, index, origin, *,
+                                   left_by_a_fit: bool = False) -> dict:
         """``RIGID_BODY_NOT_INVARIANT``: the invariance rule (WP-1807, D4a, D7, D8).
 
         Every member atom's site symmetry G_i must lie inside its origin's
@@ -2693,7 +2721,13 @@ class ParameterTable:
         turn with α, so a body held to them inside a stage would leave its
         own site as the cell refines.
 
-        Returns each member atom's ``SiteOrbit``, by label.
+        **A body a fit left here is not refused** (``left_by_a_fit``, WP-2418).
+        The fit's count of each site is kept for the calls after it, so the
+        next stage counts what the fit did.  An atom on an element of its own
+        is then general to the body, as it was when the fit began.
+
+        Returns the rotations that hold each member atom to its place in the
+        body, by label: the identity alone for a general atom.
         """
         from ..crystallography.symmetry import SITE_TOL, _group_arrays, group_key
 
@@ -2705,8 +2739,15 @@ class ParameterTable:
             atom = phase.atoms[index[label]]
             at = np.array([atom.x.value, atom.y.value, atom.z.value], dtype=np.float64)
             orbit = site_orbit(sg, at)
-            sites[label] = orbit
+            sites[label] = orbit.stabilizer
             extra = [int(i) for i in orbit.stabilizer_ops if int(i) not in g_o]
+            if left_by_a_fit:
+                d = at - np.array(where, dtype=np.float64)
+                sites[label] = [
+                    r for g, r in zip(orbit.stabilizer_ops, orbit.stabilizer, strict=True)
+                    if int(g) in g_o and float(np.abs(rots[int(g)] @ d - d).max())
+                    <= _BODY_SITE_MISS_FACTOR * SITE_TOL]
+                continue
             if not extra:
                 # membership mod the lattice is not enough: a turn about the
                 # origin keeps the atom on its element only if R(p − o) = p − o
@@ -2744,7 +2785,7 @@ class ParameterTable:
                     "state the structure in a subgroup where its site is general")
         for torsion in body.torsions:
             for label in torsion.moves:
-                order = len(sites[label].stabilizer_ops)
+                order = len(sites[label])
                 if order > 1:
                     raise ValueError(
                         f"RIGID_BODY_NOT_INVARIANT: rigid body {body.name!r} has "
@@ -4688,6 +4729,39 @@ class ParameterTable:
                     out.setdefault(ip, []).append(f)
         return out
 
+    def undeclared_slides(self, paths: Iterable[str]
+                          ) -> list[tuple[int, str, tuple[int, int, int]]]:
+        """``(phase, space group, direction)`` for each floating origin the
+        **free** columns walk and nobody declared, among ``paths``' phases.
+
+        :meth:`origin_slides`' question of the other phases, those whose
+        ``floating_origin`` is ``None``: asked where a finding names a set the
+        data do not fix, so its advice can say when that set is the origin of
+        a polar group.  A phase is listed only where one of ``paths`` is a DOF
+        moving it along the direction and the free columns can shift the whole
+        phase, alone or with the phases tied to it (:meth:`_origin_floats`).
+        """
+        asked = [p for p in paths if p in self._anchored_dofs]
+        rows = None
+        out: list[tuple[int, str, tuple[int, int, int]]] = []
+        for ip in sorted({int(p.split(".")[1]) for p in asked}):
+            if ip in self._origin:
+                continue
+            directions, coords = self._phase_floats(ip)
+            for f in directions:
+                if not any(coeff != 0.0 and f["xyz".index(c[-1])]
+                           for p in asked if p.startswith(f"phases.{ip}.")
+                           for c, coeff in self._anchored_dofs[p]):
+                    continue
+                if rows is None:
+                    rows = self._origin_rows()
+                rec = _OriginPhase(space_group=self._phase_groups[ip][0],
+                                   directions=directions, candidates={},
+                                   labels={}, coords=coords)
+                if self._origin_floats(rec, f, rows, free_only=True, phase=ip):
+                    out.append((ip, rec.space_group, f))
+        return out
+
     def refresh_ties(self) -> None:
         """Recompute every tied entry's value from its sources.
 
@@ -4954,6 +5028,59 @@ class ParameterTable:
                     e.value = self._implied(e.tie, p)
         moved += self._displace_body_rotations(orientations or {}, named)
         moved += self._displace_body_torsions(torsions or {}, named)
+        if moved:
+            self._rebuild()
+        return moved
+
+    def turn_bodies_onto(self, coordinates: Mapping[str, float],
+                         named: Callable[[str], bool]) -> list[str]:
+        """Turn each body, and its torsions, so its atoms reach ``coordinates``.
+
+        For a reader that has a fit's answer as rows and no structure.  A
+        body's rotation and twist rows read zero after every commit, so they
+        say nothing of where it points, and its atoms' rows do
+        (:meth:`RigidBodyBlock.pose_at <rietx.params.bodies.RigidBodyBlock.pose_at>`).
+        The pose is read under ``coordinates``' own cell, origin and Z-matrix,
+        each input it lacks taken from this table, then set as
+        :meth:`displace_anchored_dofs` sets a series' (its docstring).  A body
+        is left alone where ``named`` admits none of its rotation or twist
+        rows, and where ``coordinates`` holds none of its atoms.
+
+        Raises where the body cannot stand where the rows put it, to
+        :data:`~rietx.schemas.structure.RIGID_BODY_DRIFT_TOL` (Å): it is not
+        the body those rows were fitted with.  Returns the DOF paths set.
+        """
+        from ..schemas.structure import RIGID_BODY_DRIFT_TOL
+
+        orientations: dict[str, np.ndarray] = {}
+        torsions: dict[str, np.ndarray] = {}
+
+        def read(paths) -> np.ndarray:
+            return np.array([coordinates.get(p, self.entries[self._paths[p]].value)
+                             for p in paths], dtype=np.float64)
+
+        for bbase, name, block in self._bodies:
+            own = (*block.rotation_paths(bbase), *self._anchored_torsions[bbase])
+            if not any(map(named, own)) or not any(q in coordinates for q in block.outputs):
+                continue
+            q, angles, worst = block.pose_at(read(block.inputs),
+                                             read(block.outputs).reshape(-1, 3))
+            if worst > RIGID_BODY_DRIFT_TOL:
+                # a row held in the last fit is in no result, whatever an
+                # earlier one made of it, and is read from this table
+                absent = [p for p in block.inputs if p not in coordinates and p not in own
+                          and not (e := self.entries[self._paths[p]]).locked
+                          and (e.tie is None or e.tie.terms)]
+                raise ValueError(
+                    f"rigid body {name!r} cannot stand where these rows put its atoms: "
+                    f"the nearest pose leaves one {worst:.3g} Å away, so they were "
+                    "fitted with another template or other torsions" + (
+                        "" if not absent else
+                        f", or with other values of {', '.join(absent)}, which these rows "
+                        "do not hold (set those to the fit's own first)"))
+            orientations[bbase], torsions[bbase] = q, angles
+        moved = self._displace_body_rotations(orientations, named)
+        moved += self._displace_body_torsions(torsions, named)
         if moved:
             self._rebuild()
         return moved
@@ -6276,7 +6403,7 @@ class ParameterTable:
             a = self._C[[self._paths[q] for q in block.rotation_paths(bbase)]].toarray()
             cols = np.flatnonzero(np.abs(a).sum(axis=0) > 0.0)
             a = a[:, cols]
-            if len(cols) == len(a) and _matrix_rank(a) == len(cols):
+            if len(cols) == len(a) and lapack.matrix_rank(a) == len(cols):
                 out[np.ix_(cols, cols)] = np.linalg.solve(a, chart @ a)
         return out
 
@@ -6297,7 +6424,7 @@ class ParameterTable:
         for bbase, name, block in self._bodies:
             rows = [self._paths[q] for q in block.rotation_paths(bbase)]
             a = self._C[rows][:, keep].toarray() if rows and keep else np.zeros((0, 0))
-            out[bbase] = (name, _matrix_rank(a), len(rows))
+            out[bbase] = (name, lapack.matrix_rank(a), len(rows))
         return out
 
     def refuse_partial_turns(self, *, joint: bool = False) -> None:
@@ -6408,7 +6535,7 @@ class ParameterTable:
             if len(group) < 2:
                 continue
             mats = [rows[b][2] for b in group]
-            if all(_matrix_rank(a) == 1 for a in mats):
+            if all(lapack.matrix_rank(a) == 1 for a in mats):
                 continue
             if all(rows[b][1].n_rot == 3 and rows[b][1].site_axes is None
                    and np.array_equal(a, mats[0]) for b, a in zip(group, mats)):
@@ -7011,8 +7138,11 @@ class ParameterTable:
         ``correlation``, a function whose only such sources are columns a
         discarded direction touched (none gradient-free) keeps its esd when
         :func:`~rietx.optimize.statistics.estimable` says the data
-        determine it.  A function that moves one column alone is that
-        column, and stays unmeasured as the solve marked it.
+        determine it.  A function that moves one unmeasured column alone is
+        that column, and stays unmeasured as the solve marked it.  One that
+        moves a measured column alone is measured: a bond angle's partials
+        over a cubic cell sum to exactly 0 or to a rounding, and it had an esd
+        only in the second case (WP-2018).
         """
         g = grad.tocsr() if sparse.issparse(grad) else sparse.csr_matrix(grad)
         bad = self.unmeasured_free(theta, stderr_internal)
@@ -7031,7 +7161,9 @@ class ParameterTable:
         c = (g[np.flatnonzero(cand)]
              @ self.local_jacobian(theta)[np.asarray(rows), :]).toarray()
         cov = self._cov_free(theta, discarded.stderr, correlation)
-        ok = estimable(c, cov, discarded.lost) & ((c != 0.0).sum(axis=1) > 1)
+        moved = c != 0.0
+        alone = (moved.sum(axis=1) == 1) & (moved & bad).any(axis=1)
+        ok = estimable(c, cov, discarded.lost) & moved.any(axis=1) & ~alone
         blind[np.flatnonzero(cand)[ok]] = False
         return blind
 
@@ -7207,6 +7339,8 @@ class ParameterTable:
                 for j, p in enumerate(phase.parent_cell.strain):
                     put(p, f"{base}.parent_cell.strain.{j}")
             put(phase.scale, f"{base}.scale")
+            for path, p, _rule in component_parameters(base, phase):
+                put(p, path)
             if phase.extinction is not None:
                 put(phase.extinction, f"{base}.extinction")
             if phase.preferred_orientation is not None:

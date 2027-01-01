@@ -36,6 +36,7 @@ import time
 from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
 from numbers import Integral
+from typing import NamedTuple
 
 import numpy as np
 
@@ -839,8 +840,8 @@ class Deadline(Budget):
       candidates keep ``pawley = None`` and read as ``not_validated``;
     * :func:`~rietx.indexing.workflow.validate_by_pawley` re-raises
       ``RefinementCancelled`` whoever triggered it — classification is its
-      caller's job, and swallowing it into ``status="failed"`` would refute a
-      cell the run merely ran out of time on.
+      caller's job, and swallowing it into ``status="failed"`` would report
+      an error for a cell the run merely ran out of time on.
 
     Sites that need no distinction, deliberately: ``Budget.expired()`` (an
     expired per-system budget and an expired ceiling both just stop the
@@ -940,8 +941,8 @@ def provisional_payload(cands: Sequence[EngineCandidate]) -> list[dict]:
     cross-engine merge, dedup, the Bravais screen and the gate, and a freshly
     found engine candidate has been through none of those.  A consumer may
     show these; it must not order a shortlist by them.  A **completed**
-    system's candidates stream graded instead — the per-system consensus
-    snapshot in :func:`~rietx.indexing.workflow.index_pattern`, which uses
+    system's candidates stream ranked, with their caveats and no grade — the
+    per-system consensus snapshot in :func:`~rietx.indexing.workflow.index_pattern`, which uses
     the WP-1043 evidence shape.
     """
     top = sorted(cands, key=lambda c: (-c.n_indexed, c.volume))
@@ -2206,6 +2207,61 @@ def dedup_candidates(cands: Sequence[EngineCandidate], *, cancel=None,
     return [group[0] for group in dedup_groups(cands, cancel=cancel, keep=keep)]
 
 
+class UnitSearch(NamedTuple):
+    """What one (engine × system) search loop hands back to its engine."""
+
+    found: list[EngineCandidate]
+    stats: dict[str, float]
+    #: the domain was exhausted; ``False`` for a clock cut and for a size cap
+    complete: bool
+    #: the budget (or the token it carries) stopped the loop with work left.
+    #: Recorded where it happened: a unit a size cap ended may pass its budget
+    #: afterwards, and more time changes nothing for it (Mike, #1059)
+    cut: bool = False
+    #: ``found`` is exactly the last :func:`dedup_harvest` output, so
+    #: :func:`rank_candidates` need not walk it again (``deduped``)
+    deduped: bool = False
+
+
+class _BudgetStop:
+    """A ``cancel=`` that reads ``budget`` and remembers having answered yes."""
+
+    __slots__ = ("budget", "stopped")
+
+    def __init__(self, budget: Budget) -> None:
+        self.budget = budget
+        self.stopped = False
+
+    def __bool__(self) -> bool:
+        self.stopped = self.stopped or self.budget.expired()
+        return self.stopped
+
+
+def dedup_harvest(found: Sequence[EngineCandidate], spec: SearchSpec,
+                  budget: Budget) -> tuple[list[EngineCandidate], bool]:
+    """:func:`dedup_candidates` inside a unit's loop, stopped by its budget:
+    ``(survivors, cut)``.
+
+    One pass over a large harvest read no clock and took 24.6 CPU seconds on
+    12 161 raw candidates (bethanechol set F, monoclinic, manual mode; WP-2383).
+    Once ``budget`` has expired the walk ends where :func:`dedup_groups` says a
+    stop may, with ``keep`` the shortlist :func:`rank_candidates` takes of a
+    unit's pool, so the list a cut unit returns ranks as the full pass's would.
+
+    ``cut`` says whether the walk was stopped.  Reading the budget afterwards
+    cannot: a pass that finished late lost nothing, and a unit whose last work
+    it was has searched its whole domain (Mike, #1059, 2026-12-22).  A cut list
+    is short of lattices, so there the unit returns and reports itself
+    incomplete.
+    """
+    pool = spec.engine_pool()
+    # rank_candidates' own default, read off it so the two cannot drift apart
+    shortlist = rank_candidates.__kwdefaults__["shortlist"]
+    # :func:`dedup_groups` ends its walk on the first yes and asks nothing after
+    stop = _BudgetStop(budget)
+    return dedup_candidates(found, cancel=stop, keep=shortlist * pool), stop.stopped
+
+
 def _reduced_volume(red: np.ndarray) -> float:
     from .qspace import gstar_from_af
     det = float(np.linalg.det(gstar_from_af(red)))
@@ -2612,7 +2668,9 @@ def budget_exhausted_diagnostic(total_seconds: float,
                                 systems_not_reached: Sequence[str],
                                 candidates_not_validated: int,
                                 unit_share: float | None = None,
-                                n_engines: int = 0) -> Diagnostic:
+                                n_engines: int = 0, *,
+                                candidates_ambiguity_cut: int = 0
+                                ) -> Diagnostic:
     """``INDEX_BUDGET_EXHAUSTED`` — the declared whole-run ceiling bound.
 
     Written only when the *clock* stopped the run
@@ -2621,7 +2679,9 @@ def budget_exhausted_diagnostic(total_seconds: float,
     ``systems_searched`` — a system searched to completion said something, a
     truncated one said less, and one never reached said nothing at all — plus
     the candidates whose validation never ran (they read ``not_validated``,
-    which is the honest cap, never ``validation_failed``).  Until WP-2011 a
+    which is the honest cap, never ``validation_failed``) and those whose
+    ambiguity sweep the ceiling cut (``candidates_ambiguity_cut``; they read
+    ``ambiguity_unchecked``).  Until WP-2011 a
     validation fit could also run out of its equal slice with the run's clock
     unspent, and a second message said so; the fits now run on the run's
     clock, so a cancelled fit means the ceiling bound.
@@ -2640,6 +2700,11 @@ def budget_exhausted_diagnostic(total_seconds: float,
         where.append("not reached: " + ", ".join(systems_not_reached))
     if candidates_not_validated:
         where.append(f"{candidates_not_validated} candidate(s) not validated")
+    if candidates_ambiguity_cut:
+        # the leading ones alone were due the check: a cell below them carries
+        # the same caveat and is not in this count
+        where.append(f"{candidates_ambiguity_cut} leading candidate(s) not "
+                     "checked for another cell that fits as well")
     suggestion = ("Read systems_searched and search_complete before you "
                   "treat an absence as evidence. Raise total_budget_seconds, "
                   "or narrow systems= to where the answer can live.")
@@ -2768,7 +2833,7 @@ SEARCH_PRESET_INFO: dict[str, SearchPresetInfo] = {
             "ordering."),
         when_to_use=(
             "the default: a first look at anything, and every interactive "
-            "call — the graded shortlist for completed systems streams "
+            "call — the ranked shortlist for completed systems streams "
             "seconds in, and the ceiling keeps a short or pathological list "
             "from hanging the run"),
         typical_seconds=(1.0, 126.0),
@@ -2943,7 +3008,7 @@ __all__ = ["ASKABLE_CENTRINGS", "CEILING_GRANULARITY_SECONDS", "CENTRINGS",
            "EngineResult", "Progress", "SearchSpec", "assign_lines",
            "DEFAULT_UNKNOWN_SHIFT_DEG", "DEFAULT_VOLUME_CEILING",
            "budget_exhausted_diagnostic", "conventional_fit",
-           "dedup_candidates", "dedup_groups",
+           "dedup_candidates", "dedup_groups", "dedup_harvest",
            "WIDTH_ALLOWANCE_FWHM",
            "effective_shift_allowance", "engine_descriptions", "engine_names",
            "estimate_ceiling", "indexes_the_search_lines", "match_window",

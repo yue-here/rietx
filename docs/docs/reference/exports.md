@@ -1,6 +1,6 @@
 # Exports and derived tables
 
-This page gives the three export writers, the calculated pattern and tick positions a result carries, the reflection list behind them, the items a refinement CIF holds, and the value(esd) notation every writer uses.
+This page gives the four export writers, the calculated pattern and tick positions a result carries, the reflection list behind them, the items a refinement CIF holds, and the value(esd) notation every writer uses.
 
 [How to export the refined structure as a CIF and the reflection list as a table](../guides/export.md) gives the procedure and reads both files back.
 [Files written for other programs](foreign-writers.md) gives the TOPAS, FullProf, GSAS and GSAS-II files.
@@ -13,14 +13,60 @@ This page gives the three export writers, the calculated pattern and tick positi
 | `write_refinement_cif` | the refined structure, the fit and the pattern, as a CIF |
 | `write_reflection_table` | one row per emission line and reflection: hkl, d, 2θ or a bank's flight time, \|F\|² and intensity |
 | `write_qpa_table` | the quantitative phase analysis |
+| `rietx.io.exporters.write_correlation_table` | the parameter correlation matrix, one row and one column per free parameter |
 
-`Refinement.write_cif`, `Refinement.write_reflection_table` and `Refinement.write_qpa_table` write the same files from the last fit.
+`Refinement.write_cif`, `Refinement.write_reflection_table`, `Refinement.write_qpa_table` and `Refinement.write_correlation_table` write the same files from the last fit.
 `Refinement.write_cif` also writes the reflection loop, which only a fit's compiled model can build.
 `write_refinement_cif` takes the result, the structure and the instrument, so take `structure` from `Refinement.fitted_structure`, which holds the refined values and their esds.
 A table's suffix `.tsv` or `.tab` makes it tab-separated.
 
 `rietx.viz.html.write_html` writes the interactive page, and `RefinementResult.plot` writes the static figure.
 Both work on a base install.
+
+## The correlation matrix
+
+`Identifiability.correlation` holds the correlation ρ of every pair of free parameters at the answer, as a `CorrelationMatrix`.
+`Identifiability.top_correlations` is cut from it ([Identifiability](result.md#identifiability)).
+The [`HIGH_CORRELATION`](diagnostics-refinement.md#high_correlation) check reads it too, and keeps the worst ρ of any stage that flagged the same parameters, so its value can be above the matrix's.
+A finding over three or more parameters gives only its range of |ρ|, and the matrix holds each pair's.
+It is `None` where no correlation was formed: fewer than two free parameters, a covariance that could not be computed, a history step whose esds could not be computed again, a result from `rietx.replay`, or a result stored before the matrix was kept.
+
+| Name | Is |
+|---|---|
+| `CorrelationMatrix.paths` | the free parameters' dot-paths, in table order |
+| `CorrelationMatrix.lower` | the lower triangle with the diagonal, packed row by row, starting ρ(0,0), ρ(1,0), ρ(1,1) |
+| `CorrelationMatrix.matrix` | returns the P × P array |
+| `CorrelationMatrix.rho` | returns one pair's ρ from its two dot-paths, and raises `KeyError` for a path the matrix does not hold |
+| `CorrelationMatrix.from_square` | packs a P × P array over a list of dot-paths |
+
+A pair the data does not determine is `None` in `lower` and from `rho`, NaN in the array and an empty cell in the table, never a zero.
+One of its parameters lies on a direction the data does not resolve, or moves no channel, and the other does not.
+A parameter with no esd has no ρ with any other one. There are three such kinds:
+
+- a parameter on a direction the covariance [discarded](../concepts/correlations.md#why-a-direction-the-data-do-not-move-has-no-esd). `FLAT_DIRECTION` or `COVARIANCE_DIRECTION_DISCARDED` names it, the first with the solver's ρ;
+- a cell parameter that the last stage put back after its final solve (`StageResult.cell_reset`). One put back and held for a second solve has no row;
+- a Stephens strain coefficient whose esd is missing because an internal floor sets it (`STEPHENS_ESD_UNAVAILABLE`).
+
+The diagonal is 1.
+
+Three cases keep a number that is not a measurement.
+Two parameters of one unresolved direction that the covariance kept have the solver's ρ, which is near ±1.
+A pair with a magnetic moment in it keeps the solver's ρ even where one has no esd.
+A direction can read as resolved when it is not, because one of its columns is less accurate than the cut assumes. The Gaussian size, the Gaussian strain and W of the zincite standard do.
+
+A Pawley fit's matrix covers the parameters, and is read against the whole solve, so a parameter the intensities can imitate counts as unresolved.
+
+The matrix is on the result only: a history node does not carry it, because 300 parameters make 45 150 numbers.
+Its size grows with the square of the parameter count: over 1000 parameters it takes a few tenths of a second to build and adds about 10 MB to the result's JSON (random numbers, macOS arm64), which a joint fit of some hundred patterns reaches.
+
+A joint fit carries the matrix of the joint solve, with each pattern's own rows spelled `pattern.<h>.`, as in `pattern.1.instrument.zero_shift`, and the shared rows as a single fit spells them.
+`RefinementResult.for_pattern` gives its view the block over that pattern's own rows and the shared ones, spelled as the view's `parameters` are.
+A pair with another pattern's own row is on the joint result's matrix, and so is any pair a diagnostic's `where` spells with `pattern.<h>.`.
+
+`rietx.io.exporters.write_correlation_table` takes a result or its matrix, and refuses a result that carries none.
+It writes a labelled square: the first row is `path` followed by each dot-path, and each later row is a dot-path followed by its ρ against every one.
+Both halves and the diagonal are written, so a spreadsheet reads it as it stands.
+`rietx.io.exporters.correlation_table_csv` returns the same text.
 
 ## The calculated pattern
 
@@ -325,7 +371,7 @@ The resolved Hermann-Mauguin symbol goes under `_space_group_name_H-M_alt`, besi
 The full `_space_group_symop_` loop follows, which is the loop the geometry codes index.
 An H-M symbol cannot fix the origin, and the Hall symbol and the operations can, so a bare `F d -3 m` never reaches the file.
 The deprecated `_symmetry_space_group_name_H-M` is not written.
-The GSAS-II phase CIF is the one exception, since GSAS-II reads that tag first ([Files written for other programs](foreign-writers.md#gsas-ii-phase-cif)).
+The GSAS-II phase CIF writes the bare symbol, the only one GSAS-II parses in every release, beside the same Hall symbol and operations ([Files written for other programs](foreign-writers.md#gsas-ii-phase-cif)).
 
 Displacements are U (`_atom_site_U_iso_or_equiv`, with `_atom_site_adp_type` `Uiso` or `Uani`), with each site's multiplicity beside it.
 The block also states the formula in Hill order, Z, M<sub>r</sub>, the calculated density and the cell volume, an `_atom_type` loop, and the dictionaries it conforms to: `cif_core.dic` 3.3.0, plus `cif_pd.dic` 2.5.0 in a refinement CIF and `cif_mag.dic` 0.9.9 for a magnetic phase.
@@ -335,6 +381,18 @@ A value with an esd is written in value(esd) form.
 A value without one is written as the shortest text that reads back as the same number, so a β of 90.00004 survives a round trip.
 Two phases whose names collapse to one block name, such as `ph 1` and `ph-1`, get distinct blocks.
 A label with whitespace and a non-finite number are refused by name before the file is written.
+
+A fit can leave a split atom on a special position, reported as `SITE_MULTIPLICITY_KEPT`.
+The coordinates then give the site fewer images than the fit counted.
+A refinement CIF states such a site as one atom on the position, at the occupancy that keeps the refined atoms per cell.
+A pair refined at 8 positions and occupancy 0.5 is written with 4 positions and occupancy 1.
+`_pd_proc_ls_special_details` gives the refined numbers.
+A coordinate the position fixes has no esd, and a distance or an angle to the atom has none either.
+An anisotropic tensor the position forbids to one atom is written as its average over the position's symmetry.
+An occupancy above 1 is written, and the note says that more than one atom is there.
+`Structure.to_cif` and the writers for other programs take a structure alone, which holds no count, so they count the site from its coordinates.
+Restate the site before you use them.
+The GUI's exports restate it for you and say so.
 
 Run through IUCr checkCIF, a structure-only file reports the same volume, symmetry, formula, M<sub>r</sub>, density and Z that checkCIF computes.
 Its remaining alerts ask for single-crystal and instrument items a powder structure does not have.

@@ -293,6 +293,130 @@ def test_an_interior_bond_error_is_rejected_and_ranked():
     assert "C0–C6" in [d[0] for d in row.deviations[:3]]
 
 
+def _held_torsion(structure):
+    """``structure``'s arm body with a held torsion about C0–C6 turning Br, at
+    the template's own angle, so the truth is reachable with it held."""
+    doc = structure.model_dump()
+    doc["phases"][0]["rigid_bodies"][0]["torsions"] = [
+        {"name": "c0c6", "axis": ("C0", "C6"), "moves": ["Br"], "angle": 0.0, "vary": False}]
+    return trb.Structure.model_validate(doc)
+
+
+@pytest.mark.parametrize("stretch", [0.0, 0.3])
+def test_a_plain_body_with_a_held_torsion_is_judged_on_its_template(stretch):
+    """R8 (rigid-body audit, F4): a plain body's held torsion.  The body arm
+    frees only the torsions the caller's fit refined (ruled by Yue 2026-12-15,
+    the same rule for a Z body), so this one stays fixed.  The torsion held at the truth, the
+    right body stays silent and a C0–C6 bond 0.3 Å long, which no turn about
+    that bond can mend, fires and is named; either way the check leaves the
+    caller's torsion as it found it, held and at its angle."""
+    pattern = trb.synthesize(_held_torsion(_chain_structure(0.0)))
+    ref = Refinement(_held_torsion(_chain_structure(stretch)), trb.INS, history=False)
+    ref.fit(pattern, plan=RefinementPlan(stages=[
+        Stage("body", trb.BODY_GLOBS, max_iter=200)]))
+    (row,) = ref.check_rigid_bodies(
+        pattern, on_arm=_png([], f"body_misfit_held_torsion_{stretch}")).rows
+    if stretch:
+        assert rejected(row)
+        assert "C0–C6" in [d[0] for d in row.deviations[:3]]
+    else:
+        assert not rejected(row)
+    (tor,) = ref.fitted_structure.phases[0].rigid_bodies[0].torsions
+    assert tor.vary is False and tor.angle == 0.0
+
+
+TWIST = "phases.0.rigid_bodies.0.torsions.0.twist"
+
+
+class _BodyArm(Exception):
+    """Carries the body arm's result out of the check, before the released arm."""
+
+
+def _body_arm(ref, pattern):
+    """The rows the body arm of ``ref``'s check refined, from its own result."""
+    def stop(_body, arm, result):
+        raise _BodyArm(arm, result)
+
+    with pytest.raises(_BodyArm) as caught:
+        ref.check_rigid_bodies(pattern, on_arm=stop)
+    arm, result = caught.value.args
+    assert arm == "body"
+    return {p.path for p in result.parameters if p.vary}
+
+
+@pytest.mark.parametrize("fit_frees", [False, True])
+@pytest.mark.parametrize("declared", [False, None])
+def test_the_body_arm_of_a_plain_body_frees_only_the_torsions_the_fit_refined(
+        fit_frees, declared):
+    """R8 (Yue 2026-12-15): a torsion the caller's fit refined is free in the
+    body arm, and one the fit left where it stood is not, whatever it is set to
+    by the time the check runs.  A fit refuses a plan that never frees a row set
+    to refine (WP-2341), so the two can differ only by a setting written after
+    the fit, which is how this test writes them apart."""
+    pattern = trb.synthesize(_held_torsion(_chain_structure(0.0)))
+    ref = Refinement(_held_torsion(_chain_structure(0.0)), trb.INS, history=False)
+    ref.set_vary(TWIST, None if fit_frees else declared)
+    ref.fit(pattern, plan=RefinementPlan(stages=[
+        Stage("body", [*trb.BODY_GLOBS, *([TWIST] if fit_frees else [])], max_iter=5)]))
+    if not fit_frees:
+        ref.set_vary(TWIST, True)
+    assert (TWIST in _body_arm(ref, pattern)) is fit_frees
+
+
+def test_a_torsion_an_earlier_run_stage_freed_is_free_in_the_body_arm():
+    """A ``run_stage`` result holds its own stage alone, so the ladder's earlier
+    stages are read off the rows the last one left free."""
+    pattern = trb.synthesize(_held_torsion(_chain_structure(0.0)))
+    ref = Refinement(_held_torsion(_chain_structure(0.0)), trb.INS, history=False)
+    ref.set_vary(TWIST, None)
+    for name, globs in (("body", trb.BODY_GLOBS), ("twist", [TWIST]), ("last", [])):
+        ref.run_stage(pattern, Stage(name, list(globs), max_iter=5))
+    assert not any(TWIST in st.freed for st in ref.result_.stages)
+    assert TWIST in _body_arm(ref, pattern)
+
+
+@pytest.mark.parametrize("after", [None, True])
+def test_a_torsion_fixed_at_a_wrong_value_is_no_all_clear(after):
+    """What R8 protects: the caller fixed the arm 10° from the truth, the data
+    disagree, and the check says so.  A body arm that freed the torsion would
+    turn it to the truth (χ² 25 827 → 3 418, the released arm's own 3 404) and
+    report a body the data accept."""
+    from rietx.crystallography.bodies import place_body_atoms
+
+    pattern = trb.synthesize(_held_torsion(_chain_structure(0.0)))
+    wrong = _held_torsion(_chain_structure(0.0))
+    wrong.phases[0].rigid_bodies[0].torsions[0].angle = 10.0
+    wrong.phases[0] = place_body_atoms(wrong.phases[0])
+    ref = Refinement(wrong, trb.INS, history=False)
+    ref.fit(pattern, plan=RefinementPlan(stages=[
+        Stage("body", trb.BODY_GLOBS, max_iter=200)]))
+    if after:
+        ref.set_vary(TWIST, True)
+    arms: list = []
+    (row,) = ref.check_rigid_bodies(
+        pattern, on_arm=_png(arms, f"body_misfit_wrong_torsion_{after}")).rows
+    assert rejected(row)
+
+
+def test_a_row_the_caller_set_to_refine_does_not_refuse_the_check():
+    """A cell set to refine is free in every fit, and neither arm names it: each
+    holds it where the fit left it, as it holds a cell a plan freed (WP-2341)."""
+    counts = []
+    for setting in (None, True):
+        pattern = trb.synthesize(_chain_structure(0.0))
+        ref = Refinement(_chain_structure(0.0), trb.INS, history=False)
+        ref.set_vary("phases.0.cell.a", setting)
+        ref.fit(pattern, plan=RefinementPlan(stages=[
+            Stage("body", [*trb.BODY_GLOBS, "phases.0.cell.a"], max_iter=20)]))
+        arms: list = []
+        (row,) = ref.check_rigid_bodies(
+            pattern, on_arm=_png(arms, f"body_misfit_cell_{setting}")).rows
+        assert not any("phases.0.cell.a" in {p.path for p in r.parameters} for _, r in arms)
+        counts.append((row.n_free_body, row.n_added, rejected(row)))
+        assert ref.structure.phases[0].cell.a.vary is setting
+    assert counts[0] == counts[1]
+
+
 # ------------------------------------------- riding hydrogens (WP-1989, #1008)
 ACRIDINE_HEAVY = ["N1"] + [f"C{i}" for i in range(1, 14)]
 ACRIDINE_H = [f"H{i}" for i in range(1, 10)]
@@ -579,12 +703,26 @@ def test_the_released_arm_restrains_the_bonds_joining_a_site_body_to_its_image()
     arm = released_arm(structure, "C16H26")
     bonds = [r for r in arm.restraints if isinstance(r, BondRestraint)]
     joining = sorted((r.atom_i, r.atom_j, round(r.target, 3))
-                     for r in bonds if r.op_index != 0 or r.translation != (0, 0, 0))
+                     for r in bonds if r.symmetry_j != ".")
     assert joining == [("C1", "C1", 1.511), ("C3", "C8", 1.505)]
     assert len(bonds) == 23
     rows = _restrained(arm)
     assert len(rows) == len(arm.restraints)
     assert max(abs(r.deviation) for r in rows) < 1e-9
+
+
+def test_a_site_body_stored_cells_away_is_refused_with_the_way_out():
+    """Its image is six cells from it, and a code holds four.  At the origin the message asks for, the arm is built and
+    holds the same lengths."""
+    from rietx.report.body_misfit import released_arm
+
+    structure = _perhydropyrene_body()
+    origin = structure.phases[0].rigid_bodies[0].origin
+    origin.x.value += 3
+    with pytest.raises(ValueError, match=r"rigid body 'C16H26'.*\(6, 0, 0\) cells away.*within the unit cell"):
+        released_arm(structure, "C16H26")
+    origin.x.value -= 3
+    assert max(abs(r.deviation) for r in _restrained(released_arm(structure, "C16H26"))) < 1e-9
 
 
 def test_a_disordered_site_body_restrains_nothing_to_its_other_orientation():
@@ -593,13 +731,13 @@ def test_a_disordered_site_body_restrains_nothing_to_its_other_orientation():
     the released arm restrains only the bonds among the stored atoms."""
     import tests.test_one_sided_restraints as tos
     from rietx.report.body_misfit import released_arm
-    from rietx.schemas.structure import Structure
+    from rietx.schemas.structure import Structure, restraint_images
 
     arm = released_arm(Structure(phases=[tos._disordered()]), "nco")
-    assert [(type(r).__name__, r.op_index if hasattr(r, "op_index") else r.op_index_k)
-            for r in arm.restraints] == [
-        ("BondRestraint", 0), ("BondRestraint", 0), ("AngleRestraint", 0)]
-    assert all(getattr(r, "translation", (0, 0, 0)) == (0, 0, 0) for r in arm.restraints)
+    assert [type(r).__name__ for r in arm.restraints] == [
+        "BondRestraint", "BondRestraint", "AngleRestraint"]
+    # restraint_images leaves a None out, so count the images too: one a bond, two the angle
+    assert [code for r in arm.restraints for *_, code in restraint_images(r)] == ["."] * 4
 
 
 def test_the_check_names_a_site_body_image_with_a_prime():

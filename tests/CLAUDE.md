@@ -12,9 +12,9 @@ tested (WP-1070's difference was one whole-suite run launched mid-edit and
 therefore repeated; `docs/milestones/process.md`):
 
 1. **The files you just touched** — seconds, continuously, while writing.
-2. **The fast suite** (`-m "not slow"`, 3-5 min) — before a substantial commit,
+2. **The fast suite** (`-m "not slow"`, ~20 min) — before a substantial commit,
    and once before the handover. This is the gate.
-3. **The full suite** (~15-30 min) — **once, on the final tree**, and only when
+3. **The full suite** (~4 h in CI) — **once, on the final tree**, and only when
    the change can move a measured number. A docs-only, test-only or GUI-only
    WP does not run it at all. Never launch it while still editing: the tree it
    collected is the tree it reports on.
@@ -260,8 +260,8 @@ only the planning set runs the tests that read it instead** (the `docs` job,
 WP-1506), so a new test reading that set (`PLANNING` in `ci.yml`) joins its
 list, or a docs-only PR skips it until the nightly. Branch protection requires
 `lint` and `ci-ok`, the job that says whether the suite `changes` chose passed.
-**A draft PR runs ruff alone**, the matrix waiting for `gh pr ready` (`ci.yml`'s
-header). Nightly (`nightly.yml`): the full suite `[dev,jax]` on Linux, the fast
+**A draft PR runs ruff alone and gets no `ci-ok`**; a ready PR without one needs
+a re-run. Nightly (`nightly.yml`): the full suite `[dev,jax]` on Linux, the fast
 suite on 3.12, 3.13 and Windows (all four gate a release, `docs/RELEASING.md`
 step 4), macOS fast plus the goldens, `[torch]`, and the browser files (alone with
 `-f scope=browser`). The full suite also follows merges (`slow-due.yml`). **Read spend from

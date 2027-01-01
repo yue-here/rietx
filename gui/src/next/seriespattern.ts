@@ -4,7 +4,8 @@
  *
  * One selected pattern links the step's tables and the Pattern graph. A row
  * click, ‹ › in the graph's title and ↑ ↓ all move it, and during a run it
- * follows the pattern being fitted until a row click.
+ * follows the pattern being fitted until a row click. The graph then keeps
+ * the last finished fit until the next one lands (`followed`, WP-2430).
  *
  * A selection names the list it was made on, because after an edit the
  * staged list is not the list the last run fitted: Patterns shows the staged
@@ -100,18 +101,35 @@ export function drawnPlace(sel: Selection | null, hasRun: boolean, same: boolean
   return also.length ? { of, index, also } : { of, index };
 }
 
+/**
+ * The place the graph draws while it follows a run: the last finished fit,
+ * with its own data and name, until the next one lands (the maintainer,
+ * 2026-12-28: "The fit pattern should persist on screen during series
+ * fitting"). The tables mark `drawn`, the pattern being fitted. Before the
+ * first landing that is the First fit the run started from (`first`, its
+ * place in the staged list), else the first pattern's data alone.
+ */
+export function followed(drawn: Selection | null, following: boolean,
+                         landed: { index: number } | null, first: number | null = null): Selection | null {
+  if (!following || drawn?.of !== "run") return drawn;
+  return landed ? { of: "run", index: landed.index }
+    : first !== null ? { of: "staged", index: first } : drawn;
+}
+
 /** One step through a list of `n`, held at its ends. */
 export const stepped = (index: number, delta: number, n: number) =>
   Math.min(Math.max(index + delta, 0), Math.max(n - 1, 0));
 
 /** The graph title's second half: the coordinate, the place, then the fit's
  *  Rwp, "fitting…", "failed" where every attempt on it raised, or "not
- *  fitted" where none was made. */
+ *  fitted" where none was made. While the record is being read none of these
+ *  is known (`unread`), so the place stands alone. */
 export function subText(x: number | null | undefined, index: number, n: number,
                         rwp: number | null | undefined, fitting: boolean, axis = "",
-                        failed = false): string {
+                        failed = false, unread = false): string {
   const at = `${x == null ? "" : `at ${coordText(x, axis)}, `}${index + 1} of ${n}`;
   if (rwp != null) return `${at}, Rwp ${(rwp * 100).toFixed(2)} %`;
+  if (unread && !fitting) return at;
   return `${at}, ${fitting ? "fitting…" : failed ? "failed" : "not fitted"}`;
 }
 

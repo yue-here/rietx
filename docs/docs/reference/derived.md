@@ -29,11 +29,20 @@ Past the slack a pair is still listed, as a contact, out to `GeometryTable.conta
 The guidelines ask for both kinds: "interatomic distances (both bonding and nonbonding) should be reasonable" {cite}`mccusker1999`.
 The slack and the search radius are conventions rather than physical constants, and the table records the values it used.
 
-Four limits write a note at fit close.
+Five limits write a note at fit close.
 Each atom keeps its 24 nearest contacts, and a note counts the contacts the cap dropped.
 Each atom keeps 36 torsions about the bonds it starts, and a note counts the torsions that cap dropped.
 A chain with a straight bond angle has no torsion, and a note counts those chains.
 At fit close a phase with more than 200 asymmetric-unit atoms is not searched, and a note names it; `rietx.geometry_table` lifts that cap.
+A phase has room for 4 800 bonds, 55 200 angles and 2 764 800 chains to search for torsions, which is what 24 bonds on each of 200 atoms make.
+A listing that needs more is left out, and a note that says "too many to list" counts it.
+Where the bonds need more, each atom keeps its 24 nearest.
+Where the neighbours alone outnumber the chains, the phase is not searched and lists nothing.
+An exported CIF repeats these notes in `_geom_special_details`.
+
+Read such a note as a question about the cell.
+No structure rietx is tested on comes near those numbers.
+A cell typed in nanometres does, because it packs 1000 times the atoms into each cubic ångström.
 
 A row's value is `GeometryDistance.distance` in ångströms, or `GeometryAngle.angle` in degrees.
 Each row names its atoms twice.
@@ -297,14 +306,14 @@ Each reads the four sample-broadening coefficients as the two quantities behind 
 | Field | Is | Reads as |
 |---|---|---|
 | `PhaseMicrostructure.phase_index`, `PhaseMicrostructure.phase_name` | which phase the block is about | the index into `Structure.phases` and that phase's `Phase.name`, so a block reads on its own in a multi-phase fit |
-| `PhaseMicrostructure.terms` | one `MicrostructureTerm` per sample coefficient | four rows (`lor_size`, `gauss_size`, `lor_strain`, `gauss_strain`), whether or not any of them refined; `PhaseMicrostructure.term` fetches one by coefficient name, such as `term("lor_size")` |
+| `PhaseMicrostructure.terms` | one `MicrostructureTerm` per sample coefficient | four rows (`lor_size`, `gauss_size`, `lor_strain`, `gauss_strain`), whether or not any of them refined, and three without `lor_strain` where the phase has a `microstrain`; `PhaseMicrostructure.term` fetches one by coefficient name, such as `term("lor_size")` |
 | `MicrostructureTerm.kind` | `"size"` or `"strain"` | which conversion produced `MicrostructureTerm.value`: a coherent domain size in ångströms, or a dimensionless Δd/d |
-| `MicrostructureTerm.coefficient` | the refined coefficient | in its stored units, deg 2θ for the Lorentzian pair and deg² for the Gaussian variances, so a row can be checked against `RefinementResult.parameters` without converting anything |
+| `MicrostructureTerm.coefficient` | the refined coefficient | in its stored units, deg 2θ for the Lorentzian pair and deg² for the Gaussian variances, with the two sizes in Å⁻¹ and Å⁻² on a time-of-flight bank, so a row can be checked against `RefinementResult.parameters` without converting anything |
 | `MicrostructureTerm.value`, `MicrostructureTerm.esd` | the reading and its esd | `None` for a cause that `MicrostructureTerm.unavailable` names |
 | `MicrostructureTerm.lower`, `MicrostructureTerm.upper` | a one-sided 95 % bound, a size's `lower` or a strain's `upper` | set where the data cannot tell the width from zero, and printed in place of the value and esd; `None` where the width is measured or has no esd. [A width the data cannot tell from zero](#a-width-the-data-cannot-tell-from-zero) says when |
 | `MicrostructureTerm.path` | the parameter it came from | such as `phases.0.lor_size`, so the row joins `RefinementResult.parameters` and any diagnostic's `where` |
 | `PhaseMicrostructure.wavelength`, `PhaseMicrostructure.scherrer_k` | the two constants the size reading used | the wavelength of the source's heaviest line (Kα1 of a doublet), and the Scherrer K, so a size can be rescaled to another convention |
-| `PhaseMicrostructure.size_agreement`, `PhaseMicrostructure.strain_agreement` | the Gaussian reading divided by the Lorentzian one | 1 means the two independent columns describe one specimen; `None` when either reading is absent or reads as a bound |
+| `PhaseMicrostructure.size_agreement`, `PhaseMicrostructure.strain_agreement` | the Gaussian reading divided by the Lorentzian one | how the broadening divides between the two shapes, with 1 for equal FWHMs; it does not check either reading; `None` when either reading is absent, reads as a bound, or was refined and has no esd |
 
 `FitReport.microstructure` is the same list on the report, so a reader working from `Refinement.report()` need not go back to the result.
 
@@ -316,6 +325,12 @@ K moves 10-20 % with crystallite shape, so `SCHERRER_K` = 0.9 is one convention 
 GSAS-II reads its size off the same FWHM with K = 1.
 FullProf reads it off the integral breadth, which for a pure Lorentzian is π/2 = 1.571 times the FWHM rietx uses.
 Quote the size as an order of magnitude, with the K the row carries.
+
+Each reading takes its own term as the whole broadening.
+Where the Gaussian and the Lorentzian size terms are both non-zero, the profile is their convolution, which is broader than either.
+The size is then smaller than both readings, and the strain larger than both, whatever the ratio.
+Two equal size readings leave a size of 0.61 of either one, from the FWHM of the Voigt profile {cite}`olivero1977`.
+Neither reading is the phase's size there.
 
 ### Separating size from strain
 
@@ -349,7 +364,7 @@ Each reading is a function of exactly one refined coefficient, so its esd is tha
 For the Lorentzian pair the reading's relative esd equals its coefficient's.
 The Gaussian pair store a variance, whose square root is the width, so the reading's relative esd is half its coefficient's.
 A combined Gaussian-plus-Lorentzian size would be a function of two correlated columns, and is not reported.
-The two are read separately and compared through `PhaseMicrostructure.size_agreement` instead.
+The two are read separately, and `PhaseMicrostructure.size_agreement` gives their ratio.
 
 `MicrostructureTerm.unavailable` names why a number is missing:
 

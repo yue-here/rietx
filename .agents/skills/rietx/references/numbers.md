@@ -29,7 +29,11 @@ evidence, `parameter_paths` what it frees, and `execution` how it is carried out
   `increase_background_flexibility`, only ever in another action's `alternatives`.
 
 `report.texture` ranks the axes of a preferred orientation, and no action follows from
-it. Declare `Phase.preferred_orientation` on the axis you choose. A phase
+it. Declare `Phase.preferred_orientation` on the axis you choose. In a cubic
+phase `r` stays at the default 1 (⟨cos²α⟩ is 1/3 for every axis) and
+`FLAT_DIRECTION` names it. Fit from a start on each side of 1, the first from the
+candidate's `march_coefficient` unless `None`. Where the two fits are about as good,
+`r`'s side is not fixed by the data. A phase
 with no single fibre axis takes `Phase.texture` instead, at order 4 (6 on good data).
 Judge that by `result.texture` and the composition.
 
@@ -39,7 +43,8 @@ never to reach one.
 **A polar group's origin along its axis is not measured.** In P 6₃ m c, P 4 m m,
 Pna2₁ and the other polar groups the whole structure can slide along the polar
 axis without changing any intensity, so every z a plan frees along it is quoted
-with a small esd for a number the data does not fix (`FLAT_DIRECTION`, ρ = −1).
+with a small esd for a number the data does not fix (`FLAT_DIRECTION`, ρ = −1),
+or, with three or more sites, with none (`COVARIANCE_DIRECTION_DISCARDED`).
 Set `phase.floating_origin = "hold"`, or call `ref.hold_floating_origin()` for
 every phase, before the fit. The parameter table then holds, per such axis,
 one atom DOF a shift along it moves, and the fit reports `ORIGIN_FIXED_ON_POLAR_AXIS`

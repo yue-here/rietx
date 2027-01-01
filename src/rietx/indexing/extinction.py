@@ -1208,6 +1208,43 @@ def determine_extinction_symbol(data: PatternData, candidate: CellCandidate,
                                 cancel=None) -> ExtinctionScreen:
     """Rank the extinction classes of a lattice.
 
+    Parameters
+    ----------
+    data
+        The pattern, on a 2θ axis. A time-of-flight pattern is refused.
+    candidate
+        The cell to screen, such as an entry of ``IndexingResult.candidates``. Its
+        crystal system and centring are taken as given.
+    instrument
+        The instrument the pattern was measured with. Its peak widths are refined once,
+        then held while the classes are compared.
+    peaks
+        The peak list the cell was indexed from. The starting peak width is taken from
+        it where the instrument's is far off. ``None`` starts from the instrument's.
+    two_theta_limits
+        The ``(low, high)`` range in degrees 2θ to fit. ``None`` is the whole pattern.
+    k_sigma
+        How much intensity rules a class out: the sum above the calculated pattern at a
+        line the class forbids, in units of its esd.
+    max_classes
+        The most classes to fit, those that forbid the fewest lines first. The rest come
+        back with ``screened=False``, and ``best_or_none`` then answers ``None``.
+        ``None`` fits every class.
+    refine_cell
+        ``True`` refines the cell first and screens at the refined one. ``False`` holds
+        the candidate's cell, and an error of a few parts in 10⁴ in it can then rule
+        out the true class.
+    restrict
+        What you know of the specimen, as an ``ExtinctionPrior`` or its dict, such as
+        ``{"centrosymmetric": False}``. It takes space groups off each class's list and
+        does not change the ranking. ``None`` states nothing.
+    cancel
+        A ``CancelToken`` another thread can set. The screen stops and returns with
+        ``status="cancelled"``, and the classes it did not reach have
+        ``screened=False``. ``None``: no token.
+
+    Notes
+    -----
     2θ only: every step below is a whole-pattern fit, which is the forward
     model.  Every fit, the cell-free prefit included, is a Pawley
     (:data:`SCREEN_MODE`, WP-2076, WP-2062).
@@ -1244,19 +1281,35 @@ def determine_extinction_symbol(data: PatternData, candidate: CellCandidate,
     refined cell with its fitted instrument as the shared fit's start
     (``ExtinctionScreen.cell`` is that cell, ``prefit_rwp`` its Rwp); the
     classes still differ only in their reflection sets.  ``refine_cell=False``
-    holds the cell at ``candidate.cell``, so the screen takes it as certified
-    quality: a cell off by more than a few parts in 10⁴ leaves a tan θ position
-    error the shared fit's one shift cannot absorb, and the true class can be
-    refuted at an absent-line position (round-robin corundum: ``R - c -`` at the
-    SRM 676a certified cell, ``R - - -`` once the cell is scaled by 1.0012, #726).
+    holds the cell at ``candidate.cell``.  A cell error then leaves a tan θ
+    position error the shared fit's one shift cannot absorb, and the true class
+    can be refuted at an absent-line position.
+
+    **How wrong the cell may be depends on the pattern** (WP-1910, measured
+    2026-12-28 on three, every axis scaled together).  The true class ranked
+    first, unrefuted, over these errors in ppm, with the shift each edge gives a
+    line at the top of the fitted range:
+
+    - synthetic P 2₁/c, FWHM 0.065° at 70°: held −550 to +1700 (0.04° and
+      0.14°), refined first −2800 to +2600;
+    - GSAS-II fluorapatite, FWHM 0.11° at 90°: held −6250 to +3000 (0.72° and
+      0.34°), refined first −5750 to +7000;
+    - round-robin corundum, FWHM 0.22° at 90°: held −5100 to +8500 (0.59° and
+      0.96°), refined first −5000 to +14250, counted from the SRM 676a
+      certified cell, which this specimen is not.
+
+    Past an edge the screen abstains or returns a wrong class: the synthetic
+    held 600 ppm short returns ``P 1 21 1``.  The ranges are no guarantee for
+    another pattern, and nothing here checks the error of the cell it is given.
 
     **The reference fit is gated** (:data:`REFERENCE_NET_RWP_MAX`): when the
     absence-free class's own fit leaves more than half of the net signal's
     weighted power unexplained, every absence test would read that misfit, so
     the screen still ranks the classes but sets ``status="unreliable"``, says
     ``EXTINCTION_SCREEN_UNRELIABLE`` and :meth:`ExtinctionScreen.best_or_none`
-    abstains.  A cell the prefit could not bring into its basin (0.4 % off at
-    synchrotron resolution) lands here rather than on a confident wrong class.
+    abstains.  A cell the prefit could not bring into its basin usually lands
+    here rather than on a confident wrong class, but not always: corundum 0.7 %
+    short passes at 0.705 and returns ``R - - -``.
     ``perfect_fit_rwp_net`` beside it is what a fit leaving only the noise
     would read, and the diagnostic says from the pair whether the data are too
     weak for the bound or the reference misfits them.  The denominator is the

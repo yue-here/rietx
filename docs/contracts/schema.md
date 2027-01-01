@@ -1187,6 +1187,12 @@ consumer that switched exhaustively on the background's ``kind`` now has a
 case it has never seen. Nothing existing changes meaning, and an older build
 refuses a document carrying the new kind.
 
+Also in 0.64 (WP-1990): ``Identifiability.correlation``, the full parameter
+correlation matrix at the answer as a ``CorrelationMatrix`` (paths in table
+order, packed lower triangle).  Additive and defaulted to ``None``, "not
+measured", the 0.25 → 0.26 rule; an older build refuses a result carrying
+the key.
+
 Also in 0.64 (WP-1418 K1b, the maintainer's ruling of 2026-12-10 on decision 3 of #795):
 ``rietx.indexing.ksearch.KSearchResult`` and its ``KCrowding`` row are schemas
 (``Base`` subclasses, frozen), where K1b first built them as frozen dataclasses.
@@ -1535,7 +1541,8 @@ refined parameters alone.  No field changes.
 Also in 0.64 (WP-2062): ``PlanSpec.lebail_passes`` defaults to 10, where it was 1, so a Le
 Bail fit repeats its plan until Rwp stops falling.  No field changes.  A stored plan carries
 the key and runs as it was saved.  A plan stored before the key existed (0.41) is read at 10, and
-so is an ``.rxt`` plan with no ``passes`` line, which meant one pass.
+so is an ``rxt 2`` plan with no ``passes`` line.  An ``rxt 1`` one, which 1.14.0 or earlier
+wrote, is read at the one pass it meant.
 
 Also in 0.64 (#2649): ``ExtinctionCandidate.filled_residual_sigma`` is new, the largest
 residual in σ over the forbidden windows a class's own fit fills with a neighbour's tail.  It
@@ -1546,3 +1553,47 @@ Also in 0.64 (WP-2003): ``SeriesCodeCount.labels`` is new, the labels of the pat
 fired on, in series order.  It is ``None`` in a document stored before the field.
 ``SeriesResult.to_table`` has a ``carried`` column after ``gof``, and a printed series says
 ``carried=yes`` or ``carried=no`` on each pattern's line.  An older build refuses a series holding the key.
+
+0.64 → 0.65 (WP-2420, #2528), the first change after 1.15.0 shipped 0.64:
+``Phase.modulation``, a ``Modulation`` holding ``vectors``, a list of
+``ModulationVector`` (``line``, the declared line in the conventional reciprocal
+basis, and ``qx``, ``qy`` and ``qz``, one ``Parameter`` each for the components of
+q in units of a*, b* and c*), and ``satellite_orders``, the orders |m| whose
+satellites are reflections (no default). All three components are stored. A
+document may leave out one that ``line`` ties or holds exact, which is then filled
+in, and one that disagrees with ``line`` is refused. A list of more than one vector
+is refused by name for now, so a second one will need no format change. Additive
+and defaulted to ``None``; an older build refuses a document carrying the key. The
+type is provisional by declaration. Nothing about what is modulated is stored.
+Apart from the restraint fields at the end of this entry, no other field or default of
+the pydantic models differs from 1.15.0's.
+
+Also in 0.65, three changes of value or of what is accepted, with no field added.  A
+``Parameter`` in a nested dict that leaves out ``min``, ``max`` or ``unit``
+takes its field's declared one again on pydantic 2.12 and later, so a value
+outside that range is refused there (#2701).  ``SeriesEntry.floored`` also
+names a pattern whose moment modulus was under its floor and raised to it
+(#2736).  W, ``gauss_size`` and ``gauss_strain`` have no esd where all three are
+refined, and ``PhaseMicrostructure.size_agreement`` and ``strain_agreement`` are ``None``
+where a refined width has none (#2733).
+
+Also in 0.65 (#1059, Mike's ruling of 2026-12-23): two members of
+``IndexCaveat``, ``ambiguity_unchecked`` and ``validation_raised``.
+``IndexingResult.validated`` is ``False`` too where every validation fit that
+ran stopped with an error, and ``CandidateEvidence.validated`` is ``False`` on
+a candidate whose own fit did.  A stored record keeps the caveats and the grade
+its writer gave it, and an older build refuses one carrying a new caveat name.
+The event schema moves 5 → 6: the candidates a ``consensus:<system>`` unit streams
+no longer carry ``confidence``.
+
+Also in 0.65 (WP-2435, Yue's ruling on #2719), and not additive: a restraint names a symmetry
+image by its CIF code, ``"2_655"``, counted in the space group's own list of operations.
+``BondRestraint``, ``TetherRestraint`` and ``AntiBumpRestraint`` take ``symmetry_j`` where they
+took ``op_index`` and ``translation``, ``AngleRestraint`` takes ``symmetry_i`` and
+``symmetry_k``, and ``PlanarityRestraint`` and ``TorsionRestraint`` take ``symmetries``.  A
+restraint written with an old field is refused, and the message names the code.  A stored
+document is read onto codes, each number through the structure beside it.  That goes by the old
+fields' names and not by the version, so a document an earlier 0.65 build wrote is read the same
+way.  A history keeps a number that fits two images as both codes joined by ``|``, and
+``HISTORY_RESTRAINT_IMAGE_UNSTATED`` names it; a ``Structure`` dump alone opens on the image
+release 1.15 fitted, with a Python warning.  An older build refuses a restraint holding the new fields.

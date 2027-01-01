@@ -1347,6 +1347,17 @@ def read_gsas2_gpx(path: str | Path, *,
                    diagnostics: list[Diagnostic] | None = None) -> Gsas2Model:
     """Read a GSAS-II ``.gpx`` project file.
 
+    Parameters
+    ----------
+    path
+        The ``.gpx`` project. The whole file is refused when it names a Python object
+        outside the list rietx allows.
+    diagnostics
+        A list that gains a :class:`Diagnostic` for each thing in the project that rietx
+        has no place for. ``None`` collects none.
+
+    Notes
+    -----
     Returns what the file states — phases with their refine flags, histograms
     with their instrument coefficients and ranges, the sample broadening each
     phase fitted in each histogram, the constraints, and the variable list the
@@ -2891,36 +2902,32 @@ def from_structure(structure, *,
     GSAS-II has no text project format, so a model travels to it as the pair it
     imports: this CIF for the phases, and an ``.instprm``
     (:func:`~rietx.io.instrument_profile.write_gsas2_instprm`) for the machine.
-    The cell, the sites, their occupancies and their displacement parameters are
-    written by the parts of the structure block (:mod:`rietx.io.cif.blocks`)
-    GSAS-II's importer was measured on: ``_atom_site_b_iso_or_equiv`` divided
-    by 8π² into its own Uiso, ``adp_type`` of ``Uani`` to mark an anisotropic
-    site, and the separate ``_atom_site_aniso_*`` loop keyed by label.  The rest
-    of the structure block (U, the ``_atom_type`` loop, the cell contents, the
-    Hall symbol) is not written here until this file's profile is declared
-    (WP-1933, C-g).
+    The cell, the symmetry items, the sites and their displacement parameters
+    are the structure block's own parts (:mod:`rietx.io.cif.blocks`), and every
+    tag is a ``gsas2`` row of :data:`rietx.io.cif.registry.TAGS`.  The file
+    differs from that block in two ways, each measured on GSAS-II's importer
+    (WP-1933, C-g; run offline at its commit ``6cce0570``):
 
-    **The setting is written three times, because two readers disagree about
-    one string** (WP-1118).  ``F d -3 m`` is two groups, and GSAS-II resolves a
-    bare two-origin symbol to origin choice **2** — its own message calls choice
-    1 "a space group setting not compatible with GSAS-II" — while gemmi, and so
-    this package, resolves the same string to choice **1**.  Neither is wrong
-    and no single symbol satisfies both, so each tag carries the spelling its
-    reader takes:
+    * ``_space_group_name_H-M_alt`` holds the symbol with **no setting
+      suffix**.  GSAS-II takes it where the deprecated
+      ``_symmetry_space_group_name_H-M`` is absent, and ``F d -3 m`` is the
+      grammar its ``SpcGroup`` reads (WP-1118: 5.6.3 set a colon-suffixed
+      symbol to ``P 1``).
+    * The cell contents, the ``_atom_type`` loop and the site multiplicities
+      are left out.  GSAS-II names a phase after ``_chemical_formula_sum``
+      where the file states one, so the phase would lose its own name.  It
+      checks a multiplicity before it moves an origin-1 phase to
+      origin 2, and then warns of a disagreement that is not there.
 
-    * ``_symmetry_space_group_name_H-M`` — the symbol with **no suffix**, which
-      is the tag GSAS-II reads first and the only grammar its ``SpcGroup``
-      accepts.  A colon-suffixed symbol there is an error GSAS-II answers by
-      setting the phase to ``P 1``.
-    * ``_space_group_name_H-M_alt`` — the fully resolved ``xhm()``, the current
-      dictionary's tag, and the one gemmi prefers when both are present
-      (measured).  This is what makes the round trip through
-      :func:`~rietx.crystallography.cif.structure_from_cif` exact.
-    * ``_space_group_symop_operation_xyz`` — the operations themselves, which is
-      the channel that needs no convention at all.  GSAS-II reads them to check
-      its own resolution of the symbol, and
-      :func:`~rietx.crystallography.symmetry.setting_from_operators` reads them
-      the same way one rank over, on a ``.gpx``.
+    **The operations state the setting, because two readers disagree about one
+    string** (WP-1118).  ``F d -3 m`` is two groups: GSAS-II resolves a bare
+    two-origin symbol to origin choice **2** and calls choice 1 "a space group
+    setting not compatible with GSAS-II", while gemmi resolves the same string
+    to choice **1**.  ``_space_group_symop_operation_xyz`` needs no convention.
+    GSAS-II checks its reading of the symbol against that loop, and
+    :func:`~rietx.crystallography.cif.structure_from_cif` takes the group from
+    it, so the round trip is exact.  ``_space_group_name_Hall`` names the same
+    setting for a reader that takes it.
 
     **What no phase CIF states**, for any model: the refine flags, the phase
     scale and the sample broadening, so a GSAS-II project built from this file
@@ -2952,14 +2959,21 @@ def from_structure(structure, *,
         rhombohedral_restated_diagnostic,
         setting_alternatives,
     )
-    from ..cif.blocks import block_name, cell_pairs, site_rows, write_sites
+    from ..cif.blocks import (
+        block_name,
+        cell_pairs,
+        site_rows,
+        symmetry_items,
+        write_operations,
+        write_sites,
+    )
     from ..cif.numbers import text
     from .export_loss import refuse_without_atoms
 
     refuse_without_atoms(structure, "write_gsas2_phase_cif()")
     doc = gemmi.cif.Document()
     rhombohedral: list[str] = []
-    ambiguous: list[str] = []
+    ambiguous: list[tuple[str, str]] = []
     deuterium: list[tuple[str, str]] = []
     taken_names: set[str] = set()
     for index, phase in enumerate(structure.phases):
@@ -3012,18 +3026,15 @@ def from_structure(structure, *,
         # every value formatted before the block exists, so a refusal leaves
         # no half-written block behind
         cell = cell_pairs(phase)
-        sites = site_rows(phase, adp="B")
+        sites = site_rows(phase)
+        symmetry, triplets = symmetry_items(phase)
         block = doc.add_new_block(block_name(phase.name, index, taken_names))
-        block.set_pair("_space_group_name_H-M_alt",
-                       text("_space_group_name_H-M_alt", resolved))
-        for tag, value in cell:
+        for tag, value in [*cell, *symmetry]:
             block.set_pair(tag, value)
-        block.set_pair("_symmetry_space_group_name_H-M",
-                       text("_symmetry_space_group_name_H-M", bare))
+        block.set_pair("_space_group_name_H-M_alt",
+                       text("_space_group_name_H-M_alt", bare))
+        write_operations(block, triplets)
         write_sites(block, *sites)
-        loop = block.init_loop("_space_group_symop_", ["operation_xyz"])
-        for op in sg.operations():
-            loop.add_row([text("_space_group_symop_operation_xyz", op.triplet())])
         # Asked of the **bare** symbol, which is what is being written: the
         # stored one may already name its setting, and that is exactly the
         # phase whose setting the bare tag cannot carry.
@@ -3034,8 +3045,15 @@ def from_structure(structure, *,
         # restated above, so only an origin choice is read two ways (#716).
         others = tuple(s for s in others if s.rpartition(":")[2] not in {"H", "R"})
         if others:
-            ambiguous.append(f"{phase.name} is {resolved} and {bare} alone "
-                             f"reads as {taken} here")
+            note = f"{phase.name} is {resolved} and {bare} alone reads as {taken} here"
+            if resolved == "P n -3:1":
+                # its table of origin shifts spells this one key 'p n -3', so
+                # the lookup misses (GSASIIspc.spg2origins, 5.6.3 to 2026-12-25)
+                note += (", and GSAS-II imports it with wrong site multiplicities, "
+                         "so restate it in origin 2 before writing")
+            elif resolved.endswith(":1"):
+                note += ", and GSAS-II moves its atoms to origin 2"
+            ambiguous.append((f"phases.{index}.space_group", note))
 
     if diagnostics is not None:
         _report_cif(structure, ambiguous, diagnostics, deuterium)
@@ -3168,7 +3186,7 @@ def _carried_extras(phase) -> set[str]:
     return {name for name, present in here.items() if present}
 
 
-def _report_cif(structure, ambiguous: list[str],
+def _report_cif(structure, ambiguous: list[tuple[str, str]],
                 diagnostics: list[Diagnostic],
                 deuterium: list[tuple[str, str]] = ()) -> None:
     """What this CIF states in an unusual place, and what it cannot state."""
@@ -3187,12 +3205,9 @@ def _report_cif(structure, ambiguous: list[str],
         diagnostics.append(Diagnostic(
             level="info", code="GSAS2_CIF_SETTING_IN_OPERATORS",
             message=(
-                f"{'; '.join(ambiguous)}. The setting is stated in "
-                f"_symmetry_space_group_name_H-M (bare), "
-                f"_space_group_name_H-M_alt (full) and the symmetry "
-                f"operations."),
-            where=[f"phases.{i}.space_group"
-                   for i in range(len(structure.phases))]))
+                f"{'; '.join(note for _, note in ambiguous)}. The file's "
+                f"symmetry operations state the setting."),
+            where=[path for path, _ in ambiguous]))
     # No phase CIF states the refine flags, the phase scale or the sample
     # broadening, for any model, so those are written down once in
     # write_gsas2_phase_cif's docstring and the help entry; the code names only
@@ -3250,6 +3265,19 @@ def write_gsas2_phase_cif(structure, path: str | Path, *,
                           diagnostics: list[Diagnostic] | None = None) -> None:
     """Write the phase CIF GSAS-II imports.
 
+    Parameters
+    ----------
+    structure
+        The phases to write, one CIF data block each. A phase with a cell and no atoms
+        is refused, and so is a magnetic one.
+    path
+        The file to write. An existing one is overwritten.
+    diagnostics
+        A list that gains a :class:`Diagnostic` naming what the file leaves out.
+        ``None`` collects none.
+
+    Notes
+    -----
     One data block per phase, which is what GSAS-II's importer offers a choice
     between.  See :func:`from_structure` for what crosses, and
     :func:`~rietx.write_gsas2_instprm` for the other half of the pair.

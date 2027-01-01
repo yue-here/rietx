@@ -393,6 +393,112 @@ def _label_species(label: str) -> tuple[str, str | None]:
     return element, "the element its atom site label starts with"
 
 
+def _names_no_scatterer(species: str) -> bool:
+    """True where neither scattering table reads ``species``, so that no fit of
+    either radiation can use the atom."""
+    from .neutron import b_coh
+    from .scattering import normalize_species
+
+    for lookup in (normalize_species, b_coh):
+        try:
+            lookup(species)
+        except KeyError:
+            continue
+        return False
+    return True
+
+
+def _formula_elements(formula: str) -> frozenset[str] | None:
+    """The elements of a ``_chemical_formula_sum``, or None where it is not
+    wholly element symbols with counts.
+
+    ``D`` and ``T`` count as H.  Two capitals together in a word without lower
+    case give every reading that is made of elements: ``AL2`` is Al, and
+    ``CO2`` is C, O and Co.  Three together (``CUSO4``) have no one reading and
+    give None.
+    """
+    def known(symbol: str) -> bool:
+        return symbol in ("D", "T") or gemmi.Element(symbol).atomic_number > 0
+
+    found: set[str] = set()
+    for word in formula.split():
+        if word.islower():          # a formula in lower case: "cu o2"
+            word = word.capitalize()
+        if (re.search(r"[A-Z]{3}", word)
+                or not re.fullmatch(r"(?:[A-Z][a-z]?(?:\d+(?:\.\d*)?|\.\d+)?)+", word)):
+            return None
+        for token in re.findall(r"[A-Z][a-z]|[A-Z]{2}(?![a-z])|[A-Z]", word):
+            readings = [list(token) if token.isupper() else [token]]
+            if len(token) == 2 and word.isupper():
+                readings.append([token.capitalize()])
+            real = [s for symbols in readings if all(map(known, symbols)) for s in symbols]
+            if not real:
+                return None
+            found.update(real)
+    return frozenset("H" if s in ("D", "T") else s for s in found) or None
+
+
+def _doubtful_species(path: str, block, atoms: list[Atom], from_label: set[str]
+                      ) -> list[Diagnostic]:
+    """What the reader could not settle about the atoms' elements, each fact in
+    one warning (issue #752).
+
+    ``CIF_SPECIES_UNREAD`` lists the atoms no element was read for.
+    ``CIF_SPECIES_NOT_IN_FORMULA`` lists those of ``from_label``, whose element
+    came from the atom label, where the file's own formula has no such element.
+    """
+    from .dispersion import normalize_element
+
+    def fixes(found) -> str:
+        """Four assignments in full, then the index alone: a mineral file can
+        name sixty such atoms."""
+        spelt = [f'structure.phases[0].atoms[{k}].species = "<element>"'
+                 for k in list(found)[:4]]
+        rest = ", ".join(f"atoms[{k}]" for k in list(found)[4:])
+        return "; ".join([*spelt, *([f"and the same for {rest}"] if rest else [])])
+
+    def where(found) -> list[str]:
+        return [f"{_atom_paths.base(0, atoms, k)}.species" for k in found]
+
+    out: list[Diagnostic] = []
+    unread = [k for k, a in enumerate(atoms) if _names_no_scatterer(a.species)]
+    if unread:
+        named = ", ".join(
+            repr(atoms[k].label) + ("" if atoms[k].species == atoms[k].label
+                                    else f" (species {atoms[k].species!r})")
+            for k in unread)
+        out.append(Diagnostic(
+            level="warning", code="CIF_SPECIES_UNREAD", where=where(unread),
+            message=f"{path}: no element could be read for {named}.",
+            suggestion=f"Name each element before a fit: {fixes(unread)}"))
+    formula = " ".join(gemmi.cif.as_string(
+        block.find_value("_chemical_formula_sum")
+        or block.find_value("_chemical_formula.sum") or "?").split())
+    elements = _formula_elements(formula)
+    if elements is None:
+        return out
+    foreign: dict[int, str] = {}
+    for k, atom in enumerate(atoms):
+        if atom.label not in from_label:
+            continue
+        try:
+            element = normalize_element(atom.species)
+        except KeyError:            # unread, or a form only the neutron table reads
+            continue
+        if element not in elements:
+            foreign[k] = element
+    if foreign:
+        named = ", ".join(f"{atoms[k].label!r} was read as {element}"
+                          for k, element in foreign.items())
+        out.append(Diagnostic(
+            level="warning", code="CIF_SPECIES_NOT_IN_FORMULA", where=where(foreign),
+            message=(f"{path}: the file's formula {formula!r} does not have every "
+                     f"element read from its atom labels: {named}."),
+            suggestion=("If an atom is another element, name it before a fit: "
+                        + fixes(foreign))))
+    return out
+
+
 def species_spelling_hint(species: str) -> str:
     """A refusal-message suffix naming the spelling that would resolve, or ``""``.
 
@@ -2010,6 +2116,34 @@ def _structure_block(doc, path: str, diagnostics: list[Diagnostic] | None):
         f"supported: write the structure to a file of its own.")
 
 
+#: The items a phase's name is read from, best first: the powder dictionary's
+#: name for the phase, then the core dictionary's names for the compound, each
+#: in its DDL1 and its DDLm spelling.
+_PHASE_NAME_TAGS = ("_pd_phase_name", "_pd_phase.name",
+                    "_chemical_name_mineral", "_chemical_name.mineral",
+                    "_chemical_name_common", "_chemical_name.common",
+                    "_chemical_name_systematic", "_chemical_name.systematic")
+
+
+def _phase_name(block) -> str:
+    """What the file calls its phase: the first of :data:`_PHASE_NAME_TAGS` it
+    fills, else its data block's name, else ``"phase_1"``.
+
+    One program writes the same block name into every file it saves: the two
+    CIFs of ``tests/data/seqrefine_cucr2o4`` are both ``data_2p10h``, and their
+    ``_pd_phase_name`` items say ``CuO`` and ``CuCr2O4`` (WP-2432).  An item
+    that is null, blank, or stated for several phases names nothing.
+    """
+    for tag in _PHASE_NAME_TAGS:
+        values = list(block.find_values(tag))
+        if len(values) != 1 or gemmi.cif.is_null(values[0]):
+            continue
+        name = " ".join(gemmi.cif.as_string(values[0]).split())
+        if name.strip("?.-"):
+            return name
+    return block.name.strip() or "phase_1"
+
+
 #: The core dictionary's item for an origin choice, in both spellings.  Its
 #: values are ``1``/``2`` (tetragonal or cubic) and ``1abc``, ``2cab``, ...
 #: (orthorhombic): the leading digit is the origin choice.
@@ -2433,6 +2567,10 @@ def structure_from_cif(path: str | os.PathLike[str], *, phase_name: str | None =
                        diagnostics: list[Diagnostic] | None = None) -> Structure:
     """Read the structure block of a CIF into a single-phase :class:`Structure`.
 
+    ``phase_name`` names the phase.  Without it the phase takes the name the
+    file gives it: ``_pd_phase_name``, else ``_chemical_name_mineral``,
+    ``_common`` or ``_systematic``, else the data block's name.
+
     The block is the file's only one, or the one holding atom sites where
     every other block states nothing (no tags, or only ``_audit_`` ones), which
     ``CIF_EMPTY_BLOCK_SKIPPED`` reports; any other file of several blocks is
@@ -2470,7 +2608,11 @@ def structure_from_cif(path: str | os.PathLike[str], *, phase_name: str | None =
     failing at the first stage compile.  Pass ``diagnostics=`` a list to
     record what changed: each species the rewritten forms came to appends one
     ``CIF_SPECIES_NORMALISED`` diagnostic naming the forms, with
-    ``where`` carrying every affected atom path.
+    ``where`` carrying every affected atom path.  An atom whose element could
+    not be read keeps its label as its species, and one ``CIF_SPECIES_UNREAD``
+    (warning) lists them all.  An element read off a label that the file's
+    ``_chemical_formula_sum`` does not have is kept, with
+    ``CIF_SPECIES_NOT_IN_FORMULA`` (warning).
 
     A **modulated structure** is read as its average, and ``diagnostics`` says so
     with ``IMPORT_CORRECTION_NOT_CARRIED`` (warning).  A site that exists over a
@@ -2745,6 +2887,7 @@ def structure_from_cif(path: str | os.PathLike[str], *, phase_name: str | None =
     cell = small.cell
     atoms: list[Atom] = []
     rewrites: dict[str, tuple[str, str, list[str]]] = {}
+    from_label: set[str] = set()
     # CIF tags are case-insensitive, so the gate that spares an ordered file its
     # second parse is too
     disorder = (_disorder_columns(source)
@@ -2783,6 +2926,7 @@ def structure_from_cif(path: str | os.PathLike[str], *, phase_name: str | None =
         else:
             raw = written.get(site.label, site.label)
             species, note = _label_species(raw)
+            from_label.add(site.label)
         if note is not None:
             rewrites.setdefault(raw, (species, note, []))[2].append(site.label)
         # an occupancy the file leaves out, or writes as a null ('?' or
@@ -2982,7 +3126,7 @@ def structure_from_cif(path: str | os.PathLike[str], *, phase_name: str | None =
             # its new label; ``where`` holds the sites that are still there
             from .twins import labels_renamed
             renamed = labels_renamed(
-                path, phase_name or (small.name.strip() or "phase_1"), renames, None)
+                path, phase_name or _phase_name(source), renames, None)
             diagnostics.append(renamed.model_copy(update={"where": [
                 f"{_atom_paths.base(0, atoms, index[new])}.label"
                 for _, _, new in renames if new in index]}))
@@ -3006,6 +3150,7 @@ def structure_from_cif(path: str | os.PathLike[str], *, phase_name: str | None =
                          f"{canonical!r} ({note})."),
                 where=[f"{_atom_paths.base(0, atoms, index[label])}.species"
                        for label in labels if label in index]))
+        diagnostics.extend(_doubtful_species(path, source, atoms, from_label))
         diagnostics.extend(snap_diagnostics(
             sg, [(a.label, (a.x.value, a.y.value, a.z.value)) for a in atoms],
             source=path, prefix="phases.0"))
@@ -3018,11 +3163,19 @@ def structure_from_cif(path: str | os.PathLike[str], *, phase_name: str | None =
         collapsed_labels = set(collapsed)
         kept = [k for k, a in enumerate(atoms) if a.label in collapsed_labels]
         if kept:
+            # a stated zero is read as stated, so such a site is not at its U_eq
+            zeros = [atoms[k].label for k in kept if atoms[k].biso.value == 0.0]
+            message = (f"{path}: {_sites(len(kept), letter)} in the file and "
+                       f"{'was' if len(kept) == 1 else 'were'} read as U_eq; "
+                       f"pass aniso=True to keep {'it' if len(kept) == 1 else 'them'}.")
+            if zeros:
+                message = message.replace(
+                    "read as U_eq", "read as the isotropic value the file states")
+                message += (f" That value is 0 for {', '.join(zeros)}, so "
+                            f"{'its' if len(zeros) == 1 else 'their'} B was read as 0.")
             diagnostics.append(Diagnostic(
                 level="info", code="CIF_ANISO_COLLAPSED",
-                message=(f"{path}: {_sites(len(kept), letter)} in the file and "
-                         f"{'was' if len(kept) == 1 else 'were'} read as U_eq; "
-                         f"pass aniso=True to keep {'it' if len(kept) == 1 else 'them'}."),
+                message=message,
                 where=[f"{_atom_paths.base(0, atoms, k)}.biso" for k in kept]))
 
         _name_left_out(source, path, atoms, diagnostics)
@@ -3039,7 +3192,7 @@ def structure_from_cif(path: str | os.PathLike[str], *, phase_name: str | None =
 
     phase = Phase(
         # gemmi names a bare `data_` block " ", which is no name
-        name=phase_name or (small.name.strip() or "phase_1"),
+        name=phase_name or _phase_name(source),
         space_group=sg.xhm(),
         symmetry_operations=listed,
         cell=Cell(
@@ -3068,6 +3221,19 @@ def _sites(n: int, letter: str = "U") -> str:
 def format_su(value: float, esd: float | None, *, decimals: int = 6) -> str:
     """A number with its standard uncertainty in ``value(su)`` notation.
 
+    Parameters
+    ----------
+    value
+        The number to write.
+    esd
+        Its standard uncertainty, in the same unit. ``None``, zero, a negative or a
+        non-finite one writes the number alone.
+    decimals
+        How many decimals the number has when it is written alone. With an esd, the esd
+        sets them.
+
+    Notes
+    -----
     The su carries **two significant figures** and the value is quoted to
     exactly that precision — ``4.59370(25)``, not ``4.593700(250)`` — the
     crystallographic convention (IUCr; Schwarzenbach et al., 1989, Acta Cryst.

@@ -139,7 +139,7 @@ learns of a note when it next calls a tool, and every tool brings it (WP-2404). 
 runs no code Claude writes (ruled 2026-12-23: "build a, and let me try it"). The choice was between
 that and Python through the app's own interpreter, as Blender's connector does inside Blender.
 
-**The explorer** has no part yet. It is a list of projects, each with the agent's copies and
+**The explorer** is [WP-2438](../wp/2438-the-project-bar.md), built 2026-12-31. It is a list of projects, each with the agent's copies and
 its live runs under it, and its files one click down.
 
 ### What a prototype changed

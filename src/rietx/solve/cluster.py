@@ -225,7 +225,7 @@ def _pair_d2(eq: Equivalence, xa: np.ndarray, xb: np.ndarray):
     The 27 cells around the minimum image hold the nearest one in most cells.
     In an oblique or flat one they can miss it, so they only bound the
     distance, and every cell that bound reaches is searched next
-    (``model.restraints._resolve_image``'s two passes).  The result is kept
+    (``model.restraints._nearest_image``'s two passes).  The result is kept
     where the wider search finds nothing nearer."""
     imgs = np.einsum("mij,bj->bmi", eq.rot, xb) + eq.tran            # (n_b, m, 3)
     d = imgs[None] - xa[:, None, None, :]                            # image − a

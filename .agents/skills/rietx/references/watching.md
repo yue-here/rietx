@@ -31,7 +31,7 @@ event console, both updating as you fit. A region they have zoomed into stays
 zoomed while the stages go past.
 
 `rietx gui --watch PATH` draws more: a `.rex` project's parameters, history
-and report, or a folder's series.
+and report, or a folder's runs in a list, each with its own graphs.
 
 Give them the command and the port, and say which run is yours if the directory
 holds several. Name the run as you start it, with `label=` on the fit verb
@@ -60,12 +60,13 @@ points, so a 4200-point pattern kept 4143 and a 22 003-point one is a picture of
 itself.)*
 
 **9d.4 Read a finished run back with the reader, and never by opening the
-project.** `runs.discover(root)` lists what is under a directory,
-`runs.read_run(path)` reads one, `runs.tail_events(path / "events.jsonl",
-offset)` returns events from a byte offset with the next offset, and
-`runs.liveness_of(run)` says whether it is still being written. `summary.txt`
-in the run is the termination view as `print(result)` gives it, which is the
-cheapest way to see how a fit ended without recomputing anything.
+project.** `runs.discover(root)` lists what is under a directory (the 500 last
+written to, or `max_runs`), `runs.read_run(path)` reads one,
+`runs.tail_events(path / "events.jsonl", offset)` returns events from a byte
+offset with the next offset, and `runs.liveness_of(run)` says whether it is
+still being written. `summary.txt` in the run is the termination view as
+`print(result)` gives it, which is the cheapest way to see how a fit ended
+without recomputing anything.
 
 The reader constructs nothing on purpose, so it also reads a run whose project
 does not open. `Project.open(path, read_only=True)` reads the project itself and

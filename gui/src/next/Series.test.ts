@@ -4,6 +4,7 @@
 // list, Order, the foot's words, and the Run step's table filling from the
 // run's own events. Real clicks are `tests/test_gui_layout_browser.py`'s.
 import { flushSync, mount, tick, unmount } from "svelte";
+import { fromStore, writable } from "svelte/store";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import type { SeriesPattern, SeriesSetup } from "../lib/series";
@@ -188,6 +189,20 @@ describe("the Patterns step", () => {
     expect(said).toEqual([["output", `warning: ${SAID}`]]);
   });
 
+  it("keeps the reader's words where the server refuses a scan (WP-2432)", async () => {
+    stored = setupOf([pattern("a", 1), pattern("b", 2)]);
+    await boot();
+    putSeries.mockImplementationOnce(async () => {
+      throw Object.assign(new Error("two.ras is not a 2θ scan. Choose the powder scan."),
+        { details: [{ said: "two.ras: *MEAS_SCAN_AXIS_X is 'Omega'" }] });
+    });
+    document.querySelector<HTMLButtonElement>('button[aria-label="Remove b"]')!.click();
+    await settle();
+    const alert = document.querySelector('[role="alert"]')!;
+    expect(text(alert.querySelector(".bad"))).toBe("two.ras is not a 2θ scan. Choose the powder scan.");
+    expect(text(alert.querySelector("details p"))).toContain("Omega");
+  });
+
   it("ticks what each pattern refines by group, and sends the unticked as held (task 10)", async () => {
     const groups = (held: string[]) => [
       { glob: "phases.0.scale", label: "CuO scale", members: ["scale"] },
@@ -213,6 +228,29 @@ describe("the Patterns step", () => {
     await settle();
     expect(putSeries.mock.calls.at(-1)![0].held).toEqual(["instrument.profile.*"]);
     expect([...document.querySelectorAll<HTMLInputElement>("table.free input")][3].checked).toBe(true);
+  });
+
+  it("says what the series starts from, and gives a tied group nothing to tick (WP-2430)", async () => {
+    stored = { ...setupOf([pattern("OH_00", 6), pattern("OH_04", 16)]),
+      refined: [
+        { glob: "phases.0.scale", label: "CuCr2O4 scale", members: ["scale"], held: false },
+        { glob: "phases.1.scale", label: "CuO scale", members: [], held: false,
+          follows: [{ member: "scale", rule: "0.1 × CuCr2O4 scale", sources: ["CuCr2O4 scale"] }] }],
+      starts_from: { pattern: "OH_00", rwp: 0.4703, changed: false, ties: 1, variables: 0, fixed: 0 } };
+    await boot();
+    expect(text(document.querySelector(".starts"))).toMatch(
+      /^Starts from\s+your last fit of OH_00, Rwp 47.03 %\s+with 1 tie$/);
+    const rows = [...document.querySelectorAll("table.free tbody tr")];
+    expect(rows.map((r) => r.querySelectorAll("input").length)).toEqual([1, 0]);
+    expect(text(rows[1])).toMatch(/CuO scale\s*= 0.1 × CuCr2O4 scale/);
+    (rows[1].children[1] as HTMLElement).click();
+    await settle();
+    expect(putSeries).not.toHaveBeenCalled();
+    // the Python call the Console shows starts from the fit, so it keeps the tie as the run does
+    button("Run series").click();
+    await settle();
+    expect(runs[0][1]).toMatch(/^rx\.refine_sequential\(patterns, p\.refinement, /);
+    expect(runs[0][1]).not.toContain("constrain");
   });
 
   it("builds a second tick on the first while the first is on the wire, and reverts a refused one", async () => {
@@ -336,7 +374,7 @@ describe("the Patterns step", () => {
     await settle();
     expect(steps).toEqual([1, 2]);
     expect(runs[0][0]).toEqual({ kind: "series" });
-    expect(runs[0][1]).toContain('rx.refine_sequential(patterns, structure, instrument, x=[...], x_label="T (K)"');
+    expect(runs[0][1]).toContain('rx.refine_sequential(patterns, p.refinement, x=[...], x_label="T (K)"');
   });
 });
 
@@ -396,8 +434,8 @@ describe("the First fit step (task 9)", () => {
     fit.click();
     await settle();
     expect(runs[0][0]).toEqual({ kind: "series_first" });
-    expect(runs[0][1]).toBe("rx.Refinement(p.refinement.structure, p.refinement.instrument)"
-      + '.fit(patterns[0], mode="rietveld", plan=p.doc.plan)');
+    expect(runs[0][1]).toBe("first = rx.Refinement(p.refinement.structure, p.refinement.instrument)"
+      + '; first.fit(patterns[0], mode="rietveld", plan=p.doc.plan)');
     // the graph draws the pattern being fitted
     expect(view()?.name).toBe("OH_00");
     button("Open in Refinement").click();
@@ -528,6 +566,43 @@ describe("the Run step", () => {
     // no sized gap prints the Rwp alone
     expect(cells(0)).toEqual(["1", "T0", "10", "4.19", "4.21", "starting model", "", ""]);
     expect(cells(1)).toEqual(["2", "T1", "20", "4.29", "4.31", "previous", "3.1", "cell.a"]);
+  });
+});
+
+describe("a page opened on a series that has run", () => {
+  it.each([[2, "Run"], [3, "Results"]])("never says step %i (%s) has not run", async (step) => {
+    let setupLands: (s: SeriesSetup) => void = () => {};
+    series.mockImplementationOnce(() => new Promise((resolve) => { setupLands = resolve; }));
+    let recordLands: (r: unknown) => void = () => {};
+    seriesResult.mockImplementationOnce(() => new Promise((resolve) => { recordLands = resolve; }));
+    await boot(step);
+    expect(document.querySelector(".empty")).toBeNull();
+    setupLands({ ...setupOf([pattern("T0", 10), pattern("T1", 20)]), has_result: true });
+    await settle();
+    expect(text(document.querySelector(".empty"))).toBe("Reading the results…");
+    expect(view()!.sub).not.toContain("not fitted");
+    expect(button("Run series").disabled).toBe(true);     // its fits would land under the old record
+    recordLands({ result: { entries: [], diagnostics: [] }, x_label: "index" });
+    await settle();
+    expect(document.body.textContent).not.toContain("Reading the results…");
+  });
+
+  it("keeps saying so when a first fit ends, and reads the setup alone, meanwhile", async () => {
+    stored = { ...setupOf([pattern("T0", 10), pattern("T1", 20)]), has_result: true };
+    let recordLands: (r: unknown) => void = () => {};
+    seriesResult.mockImplementationOnce(() => new Promise((resolve) => { recordLands = resolve; }));
+    const at = writable({ state: "running", run: { kind: "series_first" } } as RunState), run = fromStore(at);
+    app = mount(Series, { target: document.body, props: {
+      step: 2, steps: workflow("series").steps!, busy: false, get run() { return run.current; } } });
+    await settle();
+    at.set({ state: "idle", run: { kind: "series_first" } } as RunState);
+    await settle();
+    expect(series).toHaveBeenCalledTimes(2);
+    expect(text(document.querySelector(".empty"))).toBe("Reading the results…");
+    expect(button("Run series").disabled).toBe(true);
+    recordLands({ result: { entries: [], diagnostics: [] }, x_label: "index" });
+    await settle();
+    expect(document.body.textContent).not.toContain("Reading the results…");
   });
 });
 
@@ -714,7 +789,7 @@ describe("the selected pattern", () => {
     expect(seriesPattern).toHaveBeenLastCalledWith(0, "staged");
   });
 
-  it("follows the pattern being fitted until a row click, and Follow the run resumes", async () => {
+  it("keeps the last finished fit on the graph while the table follows the run, until a row click", async () => {
     stored = setupOf([pattern("T0", 10), pattern("T1", 20), pattern("T2", 30)]);
     await boot(2, { state: "running", run: { kind: "series" } } as RunState);
     app.event(ev(1, "fit_start", 0));
@@ -729,7 +804,10 @@ describe("the selected pattern", () => {
     expect(seriesPattern).toHaveBeenLastCalledWith(0, "run");
     app.event(ev(3, "fit_start", 1));
     flushSync();
-    expect(view()!.name).toBe("T1");
+    // T1 is being fitted and marked; the graph keeps T0's fit (WP-2430)
+    expect(view()).toMatchObject({ name: "T0", sub: "at 10 K, 1 of 3, Rwp 22.41 %" });
+    const marked = () => document.querySelector("table.rows tr.sel")?.textContent ?? "";
+    expect(marked()).toContain("T1");
     expect(button("Follow the run")).toBeUndefined();
     // a row click stops following
     (document.querySelectorAll("table.rows tbody tr")[0] as HTMLElement).click();
@@ -740,7 +818,22 @@ describe("the selected pattern", () => {
     expect(view()!.name).toBe("T0");
     button("Follow the run").click();
     flushSync();
-    expect(view()).toMatchObject({ name: "T2", sub: "at 30 K, 3 of 3, fitting…" });
+    expect(view()).toMatchObject({ name: "T1", sub: "at 20 K, 2 of 3, Rwp 23.00 %" });
+    expect(marked()).toContain("T2");
+    // a restart fits T2 again: the fit it replaces is not a finished one
+    app.event(ev(6, "fit_end", 2, { rwp: 0.9, gof: 9, status: "converged" }));
+    app.event(ev(7, "fit_start", 2, { series_rung: "cold" }));
+    flushSync();
+    expect(view()!.name).toBe("T1");
+    // Trends and the Map step from the row they mark, T2, never from the graph's
+    app.move(-1, true);
+    flushSync();
+    expect(marked()).toContain("T1");
+    button("Follow the run").click();
+    flushSync();
+    app.move(-1);
+    flushSync();
+    expect(marked()).toContain("T0");
   });
 
   it("reads the run's list off the record when the staged list was edited after it", async () => {

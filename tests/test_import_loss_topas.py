@@ -103,7 +103,8 @@ def _strings(path):
 #: cut from its number, and prose.
 _NOT_KEYWORDS = {"macro", "if", "keep", "keep2", "keepme", "drop", "drop2", "k",
                  "apa", "tite", "tof_axis", "Ni", "Cc", "e1",
-                 "Next", "and", "Edit", "XY", "Cal"}
+                 "Next", "and", "Edit", "XY", "Cal",
+                 "Init", "LO", "Mon", "Q", "R", "Save"}
 
 
 def test_every_keyword_the_tests_write_is_sorted():
@@ -445,7 +446,10 @@ _FATES = {
         "path": "named",
         "wavelength": "named",     # which K a preset sets at it
         "anode": "the beam's wavelength where the file states none, as a macro does",
-        **dict.fromkeys(("emission_macro", "emission_lines"), _NO_INSTRUMENT),
+        "emission_macro": _NO_INSTRUMENT,
+        "emission_lines": "what the file states, line by line; the conversions read "
+                          "them sorted by dataset, off _profiles",
+        "_profiles": "carried",
         "goniometer_radius_mm": "the one value of secondary_radii, which is carried",
         "geometry": _NO_INSTRUMENT,
         **dict.fromkeys(("r_wp", "gof", "r_wp_all", "gof_all"), _FIGURE),
@@ -527,6 +531,7 @@ _PLANTS = {
     ("TopasModel", "phase_datasets"): lambda v: {},
     ("TopasModel", "radius_unread"): lambda v: [(200.0, 240.0)],
     ("TopasModel", "_unread"): lambda v: {"x": "a reason"},
+    ("TopasModel", "_profiles"): lambda v: [(0, ((1.7890, 2.0),))],
     ("TopasModel", "_lp_calls"): lambda v: [*v, (0, "LP_Factor(90)", 90.0)],
     ("TopasModel", "_ranges"): lambda v: {0: (0.0, 180.0)},
     ("TopasModel", "_found"): lambda v: topas_left_out.Found(
@@ -556,7 +561,7 @@ _PLANTS |= {("TopasTOFBank", k): v for k, v in {
     "profile": lambda v: {**v, "alpha0": rx.Parameter(value=0.7)},
     "background": lambda v: [rx.Parameter(value=3.0)], "ends": lambda v: (1.0, 2.0),
     "tof_lam": 0.002, "extra_x": lambda v: (1.0, 1.0), "flagged": lambda v: {},
-    "held": lambda v: []}.items()}
+    "held": lambda v: [], "unread": lambda v: {"start_X": "`start_X LO`"}}.items()}
 _BANK_FATES = {
     **dict.fromkeys(("calibration", "profile", "background"), "carried"),
     "refused": "refused", "held": "named",
@@ -565,6 +570,7 @@ _BANK_FATES = {
     "sources": "it says which statement each coefficient came from, for a reader",
     "lorentz_d4": "it is folded into the profile's coefficients at read",
     **dict.fromkeys(("start_x", "finish_x", "ends"), _NO_PATTERN),
+    "unread": "what the file states for an end that does not read, for a refusal to quote",
     "tof_lam": "TOPAS's nominal width of the emission line, which adds no broadening",
     "extra_x": "how far outside the range the run generates its reflections",
     "flagged": "held names the same flags by the coefficient each moves",

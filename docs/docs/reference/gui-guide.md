@@ -20,7 +20,7 @@ hold: why a control behaves as it does, and when you should reach for it.
 A bar along the top, the graphs on the left, the model on the right, a bottom
 panel under both, and a status bar along the foot.
 
-- The top bar holds the two panel toggles, the workflow menu, the project's
+- The top bar holds the project bar's button, the two panel toggles, the workflow menu, the project's
   name with its File menu, and Settings.
 - The graphs have their own tab strip: `Pattern`, `Peaks`, `Background` and
   `Structure`. A workflow may show other graphs: the Series workflow shows
@@ -35,6 +35,31 @@ panel under both, and a status bar along the foot.
   flight with `Stop`, or what the last run did. Its right end
   counts the last fit's errors and warnings, and reads values off the plot under
   the pointer.
+
+The folder button at the left of the top bar opens the project bar.
+The bar lists the projects in the open project's folder by name, and a click opens one.
+Projects you opened from other folders stand below, under `Elsewhere`.
+Each row ends with the project's last Rwp or its state, such as `not fitted` or `In use`.
+The tooltip gives its folder, its phases and the day you last opened it.
+`+` starts a new project, and a right-click on a row has the rest.
+
+The arrow left of a project unfolds what is under it.
+First come the copies your agent works in, each with the agent's title for its work and its last Rwp.
+During a fit the stage stands there, as in `3/5`.
+While the project is folded, its own row says `agent 3/5` instead, or `agent 2 fits` for several.
+A click on a copy opens its project and shows the agent's work in History.
+Nothing in a copy reaches your history until you accept an offer.
+`Files` holds the pattern, the exports and a saved series' patterns.
+A click on one shows it in your file manager.
+
+Click the button, or press `⇧⌘E`, to keep the bar open.
+Rest the pointer on the button for a look, and the bar closes when the pointer leaves.
+A bar you keep open is still open at the next start.
+In a window of 1403 px or more it stands beside the graphs.
+In a narrower one it hides until there is room again.
+A click or the shortcut then floats it over the graphs, until you pick a project, press `Esc` or click the button.
+During a run you cannot open another project.
+In a window that watches a folder, the bar lists [that folder's runs](../guides/watch.md) instead.
 
 A filter you typed, an edit you have not applied and a half-typed text buffer
 all survive a look at another tab.
@@ -67,7 +92,7 @@ File menu and Settings, and the action bar under the model.
 | Job | Where | How |
 |---|---|---|
 | Open data | the start screen, or the File menu | `New project…` takes a data file and any CIFs; `Open…` opens a `.rex` folder; [the tutorial](../start/gui-quickstart.md#then-your-own-data) walks the dialog |
-| Set up the model | [Parameters](#parameters) | a phase band's space group and method change on a click; the instrument band's `⋯` opens `Source and geometry…` |
+| Set up the model | [Parameters](#parameters) | a phase band's space group and method change on a click; the instrument band's `⋯` opens `Source and geometry…`, and adds [surface roughness and peaks](gui-workflows.md#what-an-instrument-can-carry) |
 | Choose what refines | [Parameters](#parameters) or [Plan](#plan) | tick boxes for `Refine ticked`; stages for `Run plan` |
 | Refine | the action bar | `Refine ticked`, `⌘⏎` or `r`; or `Run plan`; [How a Refine ran](gui-menus.md#how-a-refine-ran) says what it did |
 | Read the result | [the Pattern graph](#the-pattern) and [Report](#report) | the title line's Rwp and GoF, the difference curve, then the findings count in the status bar |
@@ -191,21 +216,45 @@ picture as `Pattern plot (PNG)…`.
 
 ## The Peaks graph
 
-The `Peaks` graph frames single reflections, one window each, at the last fit's
-scale. The pattern is cut into equal ranges of 2θ, and each range offers its
-strongest reflection, ranked by the last fit's height above its background. A
-strip across the top draws the whole pattern with each window's range shaded.
-As many windows as the graph has room for are drawn. Each window's title gives
-its 2θ, its hkl and its phase, and `‹` and `›` step it to the next reflection
-down or up in 2θ.
+The `Peaks` graph frames six peaks of the last fit. `Show` chooses them.
+`Peaks across the pattern` takes the strongest in each sixth of the pattern. A
+phase left out, with a line in range, takes the window of the lowest peak of the
+phase that has the most. `Worst fitted peaks` takes those that add most to χ².
+`Strongest peaks` takes the tallest.
+
+A strip above the windows draws the whole pattern on a square-root scale. It
+numbers and shades each window's range. Red under it marks where the fit is
+worst, by the size of the difference in esd. Each window's title gives its
+number, 2θ and hkl, and its phase where there are several.
+
+The strip zooms as the pattern does. Drag across it, or scroll over it. Shift
+and scroll, or `⌥`-drag, to pan. A double-click or `Show whole pattern` zooms
+out. The two boxes under it take a typed range. With the keyboard on the strip,
+`←` and `→` pan and `+` and `-` zoom. With the pointer on a peak, the line under
+the strip names it and gives its share of χ².
+
+The pin on a window keeps it on its reflection. The window then follows that
+reflection to its new angle in every later fit, and `Show` changes only the
+windows without a pin. Choosing a peak pins it. There are four ways to choose:
+
+- Click it on the strip.
+- Drag a window's number along the strip.
+- Type a 2θ in a window's title.
+- Press `‹` or `›`, which step past the peaks that other windows show.
+
+An angle where the fit calculates no peak can be pinned too. The project keeps its pins, and `Unpin all` lets every window go. Where the last fit
+does not calculate a pinned reflection, its window stays at the last angle and
+says so.
+
+The × that appears over a window removes it, and nothing takes its place. `Undo`
+or `⌘Z` brings it back. A choice in `Show` brings back every window it chooses.
 
 Each window draws the observed points, the last fit and a residual strip below
-with a ±3 esd band. `Show` switches between `Data and model` and
+with a ±3 esd band. The title line switches `Data and model` to
 `Peak shape alone`, the model over its background without the data. While the
 Interactive tab has values waiting, the preview is drawn over the last fit. The
 y range stays the last fit's, so a peak the preview grows runs off the top of
-its window. A comparison that rescaled with each drag would hide the change you
-are trying to see.
+its window. A step you compare shows in both views.
 
 Before any fit there is nothing to frame, and the graph says so. In the Peaks
 and indexing workflow the same tab draws the peak fits instead
@@ -227,6 +276,10 @@ The `Background` graph draws the background on its own. The observed pattern is
 greyed behind it, and the frame is set by the curve, so the peaks run off the
 top. The curve is drawn at the working values, the ones the next run starts
 from.
+
+The graph zooms with the Pattern graph's gestures ([Zooming](#zooming)), and
+`Show all` is on the plot meanwhile. Box a stretch of the curve to judge a low
+background against the noise.
 
 The shaded band is where the curve may move when the free parameters refine.
 A Pawley fit has [its own band](derived.md#pawley-band).
@@ -276,11 +329,13 @@ A manual background is a curve through points placed on the graph
 range and three between. It adds more wherever the new curve would miss the old
 one by more than the data's esd. Every height is refined.
 
-The points are edited on the plot, like peaks on the Pattern graph:
+The points are edited on the plot, like peaks on the Pattern graph. The
+curve and its band follow each edit at once:
 
 | Gesture | Does |
 |---|---|
 | Click on empty space | adds a point there |
+| Drag from empty space | zooms to the box |
 | Click a point | selects it and opens its bar |
 | Drag a point | moves it between its neighbours |
 | `Option`-click a point, or `Delete` with it selected | deletes it |
@@ -442,8 +497,8 @@ transparency and the capillary offsets). Then come `Background`, `Peak shape`,
 `Axial divergence` and `Source and geometry`.
 
 The `Cell` group shows only the edges and angles the space group leaves free.
-The rest fold into one line, such as `a = b, α = β = 90°, γ = 120°` for a
-hexagonal cell. Press that line to see the held rows behind it.
+The rest fold into one line, such as `a = b, α = β = 90°, γ = 120°`. Press it
+to see them.
 
 A box stands beside each parameter it frees, and nowhere else. A group's
 heading has a box that frees or fixes each member showing a box; it shows a dash
@@ -452,8 +507,7 @@ for every position, occupancy and Biso. An atom's position has one
 box per direction its site allows, beside the coordinate that direction moves.
 An anisotropic atom's displacement matrix stands one step in, under its atom.
 The box beside Uᵢⱼ frees or fixes every element the site symmetry allows, and
-a press on Uᵢⱼ folds the matrix away. To refine one element alone, use the
-matrix's `⋯` or right-click menu.
+a press on Uᵢⱼ folds the matrix away.
 
 A row that cannot be freed has no box. It carries a mark naming why it is
 held: locked by symmetry, tied to another parameter, fixed by the
@@ -517,8 +571,8 @@ them in the same column. Press any of the picked values and type: the value
 goes to all of them.
 
 The filter box (`/`) narrows the tab. Type a word, or a glob such as
-`phases.*.cell.*`; a bare word matches anywhere in a name. The count beside it,
-such as `20 free of 81`, counts what is shown. `⋯` beside it holds `Free all`
+`phases.*.cell.*`; a bare word matches anywhere in a name. The count beside it
+counts what is shown. `⋯` beside it holds `Free all`
 and `Stop refining all`, each with its count. Each acts on everything the filter
 matches in one `set_vary` call, which is one history node, and so do `f` and
 `x`.
@@ -538,48 +592,9 @@ counts them.
 
 ### Changing the model
 
-A value goes through the parameter table: a lattice parameter, an occupancy, a
-Biso or a profile term. An atom's label and species are edited in its row as a
-number is, and wait for Apply. `Tab` moves from the label to the species. A
-label the phase already has, or a species with no form factor (no scattering
-length in a neutron project), is refused where you typed it. An atom added or
-removed, or the geometry, is offered on a menu.
-
-| Where | Item | Does |
-|---|---|---|
-| a phase band | the space group | a dialog that previews what the change would invalidate; a number, part of a symbol or a crystal system (`cubic`, `mono C`) narrows its list, and so do two filters, by crystal system and by centring |
-| | the method, `Rietveld` or `Pawley` | [Switching a phase](gui-workflows.md#switching-a-phase-between-rietveld-and-pawley) |
-| a phase band's `⋯` | `Rename…` | renames the phase |
-| | `Add atom…` | a label, a species and x, y, z |
-| | `Replace from CIF…` | replaces the whole structure, every phase, with a CIF's |
-| an atom row's `⋯`, shown while the row is hovered or selected, or its right-click menu, which a Mac also opens with Control held | `Anisotropic ADPs` | switches the atom between Biso and anisotropic displacement parameters. The displacement matrix opens under the atom. A free element shows its value, and an element the site ties names what it equals |
-| | `Delete` | deletes the atom; so does `Delete` on a selected row |
-| the displacement matrix's `⋯`, or its right-click menu | `Refine U₁₁` and the like | frees or fixes one element at a time |
-| the instrument band's `⋯` | `Source and geometry…` | the Instrument dialog |
-
-These items wait while edits are pending, since a model edit would leave them
-describing a table that no longer exists.
-
-Coordinates are typed as x, y and z, and the site answers. A site refines along
-the directions its symmetry allows, and a fully fixed special position gets no
-coordinate box at all. A position the site cannot reach is refused, naming the
-directions it does allow and the nearest position they reach. It is never
-snapped, because snapping would move the atom to a different site than the one
-you asked for.
-
-The space-group preview lists incompatible values with their nearest allowed
-ones, coordinates that would be dropped, and the consequences a table diff
-cannot see: a setting change, an orbit collision, or the cell's atom count
-doubling under a symbol with the same number of free parameters.
-
-The Instrument dialog has three rows, `Source`, `Geometry` and `Peak shape`, and
-`Load an instrument profile…` under them, which replaces the instrument at
-once. A field's row follows what it describes, whatever its dot-path. The axial
-apertures are drawn with the profile they shape. There is no Z; GSAS and
-FullProf spell the profile letters differently, so match the physics (size
-varies as 1/cos θ, strain as tan θ) and never the letter. The refinable profile
-values themselves (U, V, W, X, Y, the zero shift, the displacement) are rows of
-the instrument band.
+A value, a label or a species is typed in its row. What a menu adds, removes or
+switches, the space group and the Instrument dialog are in
+[Changing the model](gui-workflows.md#changing-the-model).
 
 ## Interactive
 
@@ -828,8 +843,8 @@ node's name follows it, and its note runs underneath.
 
 Two buttons stand at the right of a row. They act on its last step.
 
-- `Compare` overlays that step's fit on the Pattern graph. Press it again to take it off. The
-  first row has no fit, so it has no `Compare`.
+- `Compare` overlays that step's fit on the Pattern and Peaks graphs. Press it again to
+  take it off. The first row has no fit, so it has no `Compare`.
 - `Restore` goes back to that step whole. Its atoms and phases, values, ties, holds,
   restraints and [settings](gui-menus.md#a-node-you-move-to) come back, and an edit not yet
   applied stays pending.

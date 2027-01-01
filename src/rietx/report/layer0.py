@@ -22,10 +22,12 @@ All quantities are 1/σ²-weighted; both Δ and Δ/σ views are reported.
 from __future__ import annotations
 
 import warnings
+from collections.abc import Callable
 
 import numpy as np
 from scipy.signal import find_peaks, peak_prominences, peak_widths
 
+from ..crystallography.symmetry import _order_with_ties, _ties
 from ..model.components import EXTRA_TICK_KEY
 from ..schemas.results import RefinementResult, one_pattern, require_two_theta_grid
 from ..strategy.staged import Stage
@@ -280,7 +282,8 @@ def _flank_evidence(rows: list[int], tt: np.ndarray, y_obs: np.ndarray,
 def lebail_gap(model, values: dict[str, float], *, rwp_rietveld: float,
                n_cycles: int = Stage.lebail_cycles,
                tol: float = Stage.lebail_tol,
-               misfit_tol: float = LEBAIL_GAP_TOL) -> LeBailGap | None:
+               misfit_tol: float = LEBAIL_GAP_TOL,
+               check: Callable[[], None] | None = None) -> LeBailGap | None:
     """Evaluate-only Le Bail partition at the converged state → the gap.
 
     The one Layer-0 inventory item that takes the compiled model: like the
@@ -300,7 +303,9 @@ def lebail_gap(model, values: dict[str, float], *, rwp_rietveld: float,
     pattern (Lorentzian size width 0.1°) it is 1.17 after five cycles and 1.93
     settled (2026-12-23).  A looser ``tol`` is no substitute: at 1e-3 the
     plain cycles stop while still crawling, 39 % low on issue #740's pattern,
-    and below that the Newton solve runs to its end anyway.
+    and below that the Newton solve runs to its end anyway.  ``check`` is that
+    method's too: it runs before every cycle, and what it raises leaves the
+    model as it was.
 
     ``None`` outside Rietveld mode — a Le Bail/Pawley fit already *is* the
     intensity-free description, so the gap has nothing to triage there
@@ -324,7 +329,7 @@ def lebail_gap(model, values: dict[str, float], *, rwp_rietveld: float,
             cp.mode = "lebail"
             cp.hkl_intensity = np.full(len(cp.reflections), seed)
         run, settled = model.lebail_update(values, n_cycles=n_cycles, tol=tol,
-                                           misfit_tol=misfit_tol)
+                                           misfit_tol=misfit_tol, check=check)
         y_calc = model.evaluate(values)
     finally:
         model.mode = "rietveld"
@@ -473,11 +478,14 @@ def _residual_peak_line(peaks: list, min_peak_sigma: float) -> str:
 
 def _nearest(sorted_values: np.ndarray, to: np.ndarray) -> np.ndarray:
     """Index into ``sorted_values`` of the entry nearest each of ``to``; the
-    first of equal entries."""
+    first of equal entries.  Two reflections of one d (cubic 511 and 333) stand
+    a rounding apart, so equal is ``symmetry._ties``'s."""
     k = np.clip(np.searchsorted(sorted_values, to), 0, len(sorted_values) - 1)
     below = np.maximum(k - 1, 0)
     nearer = np.abs(sorted_values[below] - to) < np.abs(sorted_values[k] - to)
-    return np.where(nearer, below, k)
+    first = np.concatenate([[True], ~_ties(sorted_values)])
+    start = np.maximum.accumulate(np.where(first, np.arange(len(first)), 0))
+    return start[np.where(nearer, below, k)]
 
 
 def _nearest_reflection(at: np.ndarray, result: RefinementResult, drawn,
@@ -509,11 +517,11 @@ def _nearest_reflection(at: np.ndarray, result: RefinementResult, drawn,
     phases = np.asarray([name != EXTRA_TICK_KEY for name in names])
     fwhm = None
     if drawn is not None and len(drawn[0]):
-        order = np.argsort(drawn[0], kind="stable")
+        order = _order_with_ties(drawn[0])
         line = order[_nearest(drawn[0][order], place)]
         place = np.where(phases, drawn[1][line], place)
         fwhm = np.where(phases, drawn[2][line], 0.0)
-    order = np.argsort(place, kind="stable")
+    order = _order_with_ties(place)
     untold = result.axis == "tof" and fwhm is None
     out = []
     for x, j in zip(at, order[_nearest(place[order], at)], strict=True):
@@ -547,8 +555,7 @@ def _residual_peaks(x: np.ndarray, y_obs: np.ndarray, y_calc: np.ndarray,
     peaks = [row(**{at: float(x[i])}, height_over_sigma=float(h), **n,
                  flank=flank.get(int(i)))
              for i, h, n in zip(idx, height, near, strict=True)]
-    peaks.sort(key=lambda p: -abs(p.height_over_sigma))
-    return peaks
+    return [peaks[i] for i in _order_with_ties(-np.abs(height))]
 
 
 def build_layer0(result: RefinementResult, *, top_n: int = 15,
@@ -729,7 +736,7 @@ def _layer0_tof(result: RefinementResult, model, values: dict[str, float],
     all_pos = np.concatenate([apex, x[over]])
     wide = np.zeros(len(all_pos))
     if len(apex):
-        order = np.argsort(apex, kind="stable")
+        order = _order_with_ties(apex)
         wide = drawn[2][order][_nearest(apex[order], all_pos)]
     inside = (all_pos >= x[0]) & (all_pos <= x[-1])
     all_pos, wide = all_pos[inside], wide[inside]

@@ -2,7 +2,7 @@ import { readFileSync, readdirSync } from "node:fs";
 import { parse } from "svelte/compiler";
 import { describe, expect, it } from "vitest";
 
-import { TIP_GAP, anchor, place } from "./tooltip";
+import { TIP_GAP, anchor, place, roomBeside } from "./tooltip";
 
 const view = { width: 800, height: 600 };
 const size = { width: 120, height: 40 };
@@ -24,6 +24,10 @@ describe("a tooltip's place", () => {
       expect(at.left).toBeGreaterThanOrEqual(0);
       expect(at.left + size.width).toBeLessThanOrEqual(view.width);
     }
+  });
+  it("has the room right of a column to wrap in", () => {
+    expect(roomBeside({ left: 0, top: 0, width: 236, height: 500 }, view)).toBe(800 - 4 - 236 - TIP_GAP);
+    expect(roomBeside({ left: 0, top: 0, width: 900, height: 500 }, view)).toBe(0);
   });
   it("goes by the pointer over a region, and by the control over a button", () => {
     const plot = { left: 0, top: 0, width: 700, height: 400 };

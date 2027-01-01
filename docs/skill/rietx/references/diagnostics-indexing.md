@@ -98,10 +98,10 @@ picks a cell or names the top candidate's caveats: read each candidate's own.
 | `INDEX_VOLUME_TOO_SMALL` | Quote the cell before checking the wavelength and the larger candidates, or drop it as refuted; it caps, never refutes, and a lower `min_volume` keeps it. The one-atom primitive cell of fcc Cu or bcc Fe is about 11.8 Å³, under the 15 Å³ floor. |
 | `INDEX_VOLUME_TOO_LARGE` | Quote the cell before checking the peak list for missed weak lines, or drop it as refuted; it caps, never refutes. A true cell lands here when fewer than about half its lines were picked. |
 | `INDEX_SUPERCELL_REFUTED` | Quote the larger cell, or read its old rank as evidence for it. A sparser reported cell indexes the same lines (`relation`: a sublattice, or containment only), and the extra lines this one needs that no extinction could remove are seen no more often than chance at the resolution **and** the child's own lines are seen no more often than its parent's, so it sits below that cell (`supercell_refuted`, refuting). A child seen more often than its parent cannot be refuted by containment (the verdict is `undecided`, #1230). The counts are on `supercell_checks`. Only a real superstructure too weak to pick escapes, so look at `absent_two_theta` if the chemistry predicts one |
-| `INDEX_NOT_VALIDATED` | Read a `medium` as a near-`high`. Pass `data=` and `instrument=`. |
-| `INDEX_VALIDATION_FAILED` | (warning — on the candidate's `pawley.diagnostics`) Read this candidate's validation numbers as a judgement, in either direction: `pawley.rwp` is inf and its `status` is `failed`. A run whose validations all fail this way is telling you about the setup, not the cells. |
-| `INDEX_BUDGET_EXHAUSTED` | Read the answer as covering the requested search. `systems_searched` + `search_complete` distinguish three states: searched (present, `True`), truncated (present, `False`) and not reached (absent; the diagnostic's `where` names them). Candidates whose validation never ran read `not_validated` (capping), never `validation_failed` (refuting). Units run system-major (WP-1042), so a binding ceiling cuts trailing low-symmetry *systems* for every engine equally, and a candidate from a completed system keeps all its finders. A user cancellation never writes this code |
-| `INDEX_SINGLE_ENGINE` | (info) Read `low` as "refuted". Re-run with the default engine set for a gradeable answer. |
+| `INDEX_NOT_VALIDATED` | Read a `medium` as a near-`high`: several cells can be, and the true one may not be listed. Pass `data=` and `instrument=`; if all fits raised, read the error, then check `two_theta_limits`. |
+| `INDEX_VALIDATION_FAILED` | (warning — on the candidate's `pawley.diagnostics`) Read its validation numbers as a judgement, in either direction: `pawley.rwp` is inf and its `status` is `failed`. It caps (`validation_raised`). If all fail, suspect the setup. |
+| `INDEX_BUDGET_EXHAUSTED` | Read the answer as covering the requested search. `systems_searched` + `search_complete` distinguish three states: searched (present, `True`), truncated (present, `False`) and not reached (absent; the diagnostic's `where` names them). Candidates whose validation never ran read `not_validated` (capping), never `validation_failed` (refuting); without an ambiguity check, `ambiguity_unchecked` (capping). Units run system-major (WP-1042), so a binding ceiling cuts trailing low-symmetry *systems* for every engine equally, and a candidate from a completed system keeps all its finders. A user cancellation never writes this code |
+| `INDEX_SINGLE_ENGINE` | (info) Read `low` as "refuted": one engine is `low` whatever the caveats. Re-run with the default engine set for a gradeable answer. |
 | `INDEX_CANDIDATES_TRUNCATED` | (info) Read the reported list as everything the search produced. Its pool clause is a flag rather than a count. `where` lists the units with a full pool and each `engine:system` whose own first cell is not in the list; the last clause names the second kind. The cap cuts cells one engine found alone first. Raising `max_candidates` raises the pool with it, and the cost is the validation fits. |
 | `INDEX_PRIOR_USED` | (info; a warning when a prior lay outside the axis box, naming the value to pass) Read the answer as unsteered. A candidate whose `found_by` is `["prior"]` alone is stated-and-unconfirmed: treat it as your own hypothesis checked against the lines, not as a finding (WP-1045). |
 
@@ -137,7 +137,7 @@ imports these types should pin an exact version.
 system, and a whole-run ceiling (`SEARCH_PRESETS["quick"]`) covering search,
 probe and validation, with the validation fits run cheapest first on whatever
 clock remains. A run that hits the ceiling says so
-(`INDEX_BUDGET_EXHAUSTED`, §7c). Progress and a graded shortlist for every *completed* system
+(`INDEX_BUDGET_EXHAUSTED`, §7c). Progress and a ranked shortlist for every *completed* system
 stream on the event ladder as the run goes (`events=`), so a useful answer
 usually arrives seconds in. `preset="full"` is the
 unbounded pre-1.0 behaviour — reach for it when a quick run reports truncated
@@ -199,6 +199,7 @@ if cell is None:
 phase = rietx.indexing.structure_from_candidate(cell)  # dummy atom, lattice group
 result = rietx.refine(data, phase, instrument, mode="pawley", plan="pawley_default")
 
+# the indexed cell goes in as it is: the screen refines it first (refine_cell=True)
 screen = rietx.determine_extinction_symbol(data, cell, instrument)
 klass  = screen.best_or_none()          # an extinction *class*, never one group
 if klass is not None:
@@ -296,7 +297,7 @@ Three things about the screen that change how you use its answer:
 ```python
 for d in result.diagnostics:
     if d.code == "HIGH_CORRELATION":
-        a, b = d.where          # the degenerate pair, as dot-paths
+        paths = d.where         # two or more, as dot-paths
 ```
 
 And ask the package what it can do rather than assuming: `rietx.capabilities()`

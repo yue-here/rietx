@@ -9,6 +9,7 @@ File menu and Settings. The action bar sits under the model and runs a refine.
 
 | Control | Does |
 |---|---|
+| the folder | keeps the project bar open, or closes it; `⇧⌘E` |
 | the left toggle | hides or shows the graphs; `⌘B` |
 | the workflow menu | `Refinement`, `Peaks and indexing` or `Series`; it reads the one you are in |
 | the project's name | opens the File menu, below; its tooltip names the data file and its point count; `No project` when none is open |
@@ -234,6 +235,11 @@ parameters`.
 node keeps its values and no curve, so the curve is computed again. That took about
 0.1 s on the shipped examples.
 
+Opening a project you have fitted draws the node you left it at in the same way. No
+fit runs, and nothing is written to the project. Where the curve takes longer than a
+second, the project opens on its data. The status bar then says `Recomputing the
+curve` until it is drawn. You can work in the window meanwhile.
+
 `Restore` and `Branch from here…` also put back the excluded regions,
 the 2θ range, the fit mode and the plan the node was made under, and the next run uses
 them. The status bar and the Console say what changed, such as `Excluded regions put
@@ -351,8 +357,8 @@ place of the zero shift. A plan you edited stays as it is.
 
 | Plan | Greyed when |
 |---|---|
-| the three `Lab` plans | the source is neutrons |
-| `Lab diffractometer (one pass)` | also when the geometry is stated as a Debye-Scherrer capillary or a flat plate in transmission |
+| `Lab diffractometer (one pass)` | the source is neutrons, or the geometry is stated as a Debye-Scherrer capillary or a flat plate in transmission |
+| `Calibrate the instrument on a standard`, `Refine a sample on a calibrated instrument` | the source is a time-of-flight bank |
 | `Series: refine each specimen` | fewer than two patterns are staged under Series |
 | the two magnetic plans | no atom carries a magnetic moment |
 

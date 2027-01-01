@@ -108,3 +108,9 @@ dashed, and moves at the end of each stage. The last row gives the stage and the
 `Stop` ends that fit and tells the agent. A fit in its last moments can still finish.
 A fit over part of the pattern draws that part, and the row gives its range. A fit
 that ends with no proposal leaves a row marked `not proposed`.
+
+You can open another project while the agent works. Its fit goes on in its copy, and the
+project bar shows the copy under the first project. The agent can offer its result once
+you open that project again. Your notes, its rows and its running fit are then back in
+History. The mode is Approval again. Closing the window ends this, since the window
+keeps it in memory.

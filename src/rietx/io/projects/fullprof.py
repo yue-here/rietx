@@ -1962,6 +1962,14 @@ def _title_keyword(title: str) -> str | None:
 def read_fullprof_pcr(path: str | Path) -> FullProfModel:
     """Parse a ``.pcr``. Raises :class:`FullProfPcrError` naming file and line.
 
+    Parameters
+    ----------
+    path
+        The ``.pcr`` file, for constant-wavelength data. One with several patterns is
+        read pattern by pattern.
+
+    Notes
+    -----
     Handles the single-pattern constant-wavelength layout completely, reads a
     constant-wavelength multi-pattern (``NPATT``) file pattern by pattern onto
     :attr:`FullProfModel.patterns`, and refuses everything else by name — see
@@ -8048,10 +8056,22 @@ def write_fullprof_pcr(structure: Structure, path: str | Path, *,
     """Write a ``.pcr``. ``structure`` goes to ``path``; see
     :func:`from_structure` for exactly what carries and what does not.
 
-    The refusal policy is in :mod:`.export_loss`.
-
     Parameters
     ----------
+    structure
+        The phases to write. A phase with a cell and no atoms is refused, and so is a
+        partly occupied site.
+    path
+        The file to write. An existing one is overwritten.
+    instrument
+        The instrument whose radiation and peak widths the file states. ``None`` writes
+        Cu Kα and rietx's default widths, so that FullProf can run the file.
+    diagnostics
+        A list that gains a :class:`Diagnostic` naming what the file leaves out or
+        states differently. ``None`` collects none.
+    write_zero_shift
+        ``True`` writes the instrument's zero shift as FullProf's ``Zero``, held.
+        ``False`` refuses an instrument whose zero shift is not 0.
     strict
         ``True`` raises on a setting this writer refuses because the file cannot
         state it. ``False`` writes its closest equivalent, or leaves it out, and
@@ -8062,6 +8082,8 @@ def write_fullprof_pcr(structure: Structure, path: str | Path, *,
 
     Notes
     -----
+    The refusal policy is in :mod:`.export_loss`.
+
     The name ``EXPORT_SETTING_CHANGED`` is provisional (WP-2378).  A setting
     FullProf reads exactly and rietx's own reader refuses is written in full
     under ``strict=False``, and named as ``EXPORT_NOT_READ_BACK``.

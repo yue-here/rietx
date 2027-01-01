@@ -186,6 +186,12 @@ class Harmonic(_InheritsDeclaredDefaults):
     from a few per cent is evidence the model is absorbing something else
     through it — an unmodelled impurity, a bad background — rather than a
     measurement of the beam.
+
+    Attributes
+    ----------
+    order
+        The n of λ/n, 2 or more. 2 is the half-wavelength a monochromator often
+        passes.
     """
 
     #: n in λ/n.  ``ge=2`` because n = 1 *is* the fundamental (declaring it
@@ -271,6 +277,17 @@ NEUTRON_SOURCE_KINDS = frozenset({"neutron_cw", "neutron_tof"})
 class NeutronSource(Base):
     """Constant-wavelength **neutron** source: one wavelength, nuclear scattering.
 
+    Attributes
+    ----------
+    kind
+        Marks a neutron source of one wavelength in a stored file.
+    harmonics
+        The λ/2, λ/3 and higher orders the monochromator also passes, each with its
+        intensity relative to the main wavelength. Empty is a beam of one
+        wavelength.
+
+    Notes
+    -----
     A separate class rather than a flag on :class:`Source`, because almost every
     field of an X-ray source is meaningless here and a class that has to explain
     which of its own fields are inert is worse than two classes.  What differs:
@@ -851,6 +868,17 @@ class TOFSource(_InheritsDeclaredDefaults):
 class Dispersion(Base):
     """Anomalous scattering corrections f′, f″ at the source wavelengths.
 
+    Attributes
+    ----------
+    table
+        The table f′ and f″ are read from. There is one, Cromer-Liberman, continued
+        by rietx from 70 to 200 keV.
+    overrides
+        Measured (f′, f″) pairs in electrons by element, such as ``{'Zn': (-3.1,
+        0.5)}``. A pair replaces the table's values on every emission line.
+
+    Notes
+    -----
     **On by default since v1.0** (it was opt-in through v0.5-v0.6, so every
     number in ``docs/milestones/`` up to and including v0.6 was measured with
     it off).  It is *not* a refinement — f′ and f″ are fixed constants of
@@ -920,6 +948,25 @@ class Dispersion(Base):
 class Source(_InheritsDeclaredDefaults):
     """Constant-wavelength X-ray source.
 
+    Attributes
+    ----------
+    kind
+        Marks an X-ray source of fixed wavelength in a stored file.
+    lines
+        The emission lines, each a wavelength and a weight relative to the first. A
+        laboratory tube usually has two, Kα1 and Kα2.
+    kbeta
+        What removes Kβ: a filter, a monochromator or a mirror. With
+        ``monochromator``, rietx does not look for peaks of leftover Kβ or tungsten
+        radiation. ``None`` means not stated, and it looks.
+    dispersion
+        The anomalous scattering corrections f′ and f″. ``None`` leaves them out.
+    harmonics
+        Leave it empty. Harmonics of a monochromator are declared on a neutron
+        source, and an X-ray source refuses them.
+
+    Notes
+    -----
     ``polarization`` is the fraction K of the beam polarised *perpendicular*
     to the diffraction plane (σ-polarised).  The polarisation factor is
 
@@ -1051,6 +1098,11 @@ class RoughnessSuortti(_InheritsDeclaredDefaults):
     ``a`` defaults to 0.5 — strictly interior — rather than to the seemingly
     natural 1.0, because at b = 0 the gradient ∂R/∂b = (1 − a)·(1 − 1/sinθ)
     vanishes identically when a = 1: the parameter could never lift off.
+
+    Attributes
+    ----------
+    kind
+        Marks Suortti's form of the correction in a stored file.
     """
 
     kind: Literal["suortti"] = "suortti"
@@ -1098,6 +1150,11 @@ class RoughnessPitschke(_InheritsDeclaredDefaults):
 
     ``τ`` defaults to 0.05 — mid-range and strictly interior — for the same
     lift-off reason as :class:`RoughnessSuortti`'s ``a``.
+
+    Attributes
+    ----------
+    kind
+        Marks Pitschke's form of the correction in a stored file.
     """
 
     kind: Literal["pitschke"] = "pitschke"
@@ -1121,6 +1178,22 @@ PACKING_FRACTION = 0.6
 class Geometry(_InheritsDeclaredDefaults):
     """Diffraction geometry.
 
+    Attributes
+    ----------
+    kind
+        A capillary (``debye_scherrer``), a flat plate in reflection
+        (``bragg_brentano``) or a flat plate in transmission. With ``unstated``,
+        rietx applies no correction that depends on the geometry.
+    surface_roughness
+        The loss of low-angle intensity from a rough flat specimen, for
+        ``bragg_brentano`` with X-rays. ``None`` applies no correction.
+    divergence_slit
+        ``automatic`` where the slit opened with angle to light a constant length of
+        the specimen. Calculated intensities are then multiplied by sin θ. ``fixed``
+        applies nothing, and suits data already converted to a fixed slit.
+
+    Notes
+    -----
     ``debye_scherrer``: spinning capillary (synchrotron or lab).  Two things
     move its peaks: ``zero_shift``, and the capillary sitting off the centre of
     the 2θ circle (McCusker, Von Dreele, Cox, Louër & Scardi, 1999,
@@ -1449,6 +1522,14 @@ class Geometry(_InheritsDeclaredDefaults):
 class ProfileTCHZ(_InheritsDeclaredDefaults):
     """Thompson-Cox-Hastings pseudo-Voigt width parameters.
 
+    Attributes
+    ----------
+    shape
+        ``tchz_pv`` is the Thompson-Cox-Hastings pseudo-Voigt, and ``voigt`` is the
+        exact convolution it approximates. Both use the same width parameters.
+
+    Notes
+    -----
     Gaussian variance (in centidegrees², GSAS convention is *not* used —
     everything here is in degrees 2θ):
 
@@ -1715,6 +1796,17 @@ def _tchz_width(name: str, value: float | None = None) -> Parameter:
 class BackgroundChebyshev(Base):
     """Shifted-Chebyshev background, linear in its coefficients.
 
+    Attributes
+    ----------
+    kind
+        Marks a Chebyshev background in a stored file.
+    coefficients
+        One coefficient per polynomial term, in the pattern's intensity units
+        ([Curve](parameters-instrument.md#curve)). The number of them sets how
+        flexible the curve is.
+
+    Notes
+    -----
     y_bkg(x) = Σ c_n T_n(x), x = 2·(2θ − 2θ_min)/(2θ_max − 2θ_min) − 1.
     Being linear, the Jacobian columns for the coefficients are exact basis
     functions (used by the analytic-Jacobian path).
@@ -1740,6 +1832,28 @@ PSPLINE_LAMBDA_SMOOTH = 1.0
 class BackgroundPSpline(Base):
     """Penalised cubic P-spline background, co-refined with the structure.
 
+    Attributes
+    ----------
+    kind
+        Marks a penalised-spline background in a stored file.
+    breakpoints
+        The spline's knots in degrees 2θ, at least two and strictly increasing.
+        Closer knots let the curve follow finer features.
+    coefficients
+        The spline's coefficients ([Curve](parameters-instrument.md#curve)), two
+        more of them than there are breakpoints.
+    lambda_smooth
+        The weight of the smoothness penalty. A larger value gives a stiffer curve,
+        and 0 removes the penalty.
+    lambda_units
+        ``dimensionless`` makes one ``lambda_smooth`` mean the same stiffness in any
+        intensity unit. ``intensity`` reproduces fits by rietx 1.5 and earlier.
+    air_scatter
+        The scale of an added 1/2θ term, for the low-angle rise from air scatter
+        ([Curve](parameters-instrument.md#curve)). ``None`` adds no term.
+
+    Notes
+    -----
     The background is linear in its B-spline coefficients (exact Jacobian
     columns), and a second-difference smoothness penalty on the coefficients
     rides in the least squares as extra residual rows
@@ -1810,6 +1924,26 @@ class BackgroundFixedPlusChebyshev(_InheritsDeclaredDefaults):
     """A fixed curve held in the model, a small refinable Chebyshev correction
     on top, and a scale on the curve itself.
 
+    Attributes
+    ----------
+    kind
+        Marks this background in a stored file.
+    fixed_two_theta
+        The 2θ of each point of the held curve, in degrees.
+    fixed_intensity
+        The held curve's intensity at each point, before ``scale`` multiplies it.
+    fixed_sigma
+        The esd of each point of the held curve. The fit adds it to the pattern's
+        own, so a short blank scan carries less weight. ``None`` adds nothing.
+    fixed_source
+        Where a measured curve came from, such as a file name or a run number. An
+        exported CIF calls the curve measured where this is set. ``None`` names no
+        source.
+    chebyshev
+        The refinable polynomial added on top of the held curve.
+
+    Notes
+    -----
     The curve is either an estimate — :func:`rietx.background.snip` or
     :func:`rietx.background.arpls` — or a **measurement**: an empty vanadium
     can, a blank capillary, a matrix-only scan, an empty furnace.  Holding it
@@ -1954,6 +2088,23 @@ class BackgroundFixedPlusChebyshev(_InheritsDeclaredDefaults):
 class BackgroundManual(Base):
     """A manual background: a curve drawn through points the user places.
 
+    Attributes
+    ----------
+    kind
+        Marks a background of placed points in a stored file.
+    two_theta
+        The 2θ of each point in degrees, strictly increasing. The points must cover
+        the whole fitted range.
+    heights
+        The background at each point, in the pattern's intensity units
+        ([Curve](parameters-instrument.md#curve)). Each height refines or is fixed
+        by itself.
+    curve
+        ``cubic`` draws a smooth spline through the points, and ``linear`` joins
+        them with straight lines.
+
+    Notes
+    -----
     Each point is a 2θ and a height.  The curve passes through every height
     and is either the natural cubic spline through them (``curve="cubic"``,
     the default) or straight lines between neighbours (``curve="linear"``).
@@ -2248,6 +2399,14 @@ class HumpComponent(_InheritsDeclaredDefaults):
     All three are left to the plan by default: a declared peak is inert until a
     stage frees it, and ``height = 0`` means a declared-but-never-freed peak is
     bit-identical to no peak at all.
+
+    Attributes
+    ----------
+    kind
+        Marks a broad hump in a stored file.
+    label
+        Your own note on what the hump is, such as ``"cryostat tail"``. Nothing
+        reads it.
     """
 
     #: apparent position of the hump in °2θ, or in µs on a time-of-flight
@@ -2267,9 +2426,8 @@ class HumpComponent(_InheritsDeclaredDefaults):
     #: Discriminator.  Its one legal value names this member of
     #: :data:`ExtraComponent`; the union dispatches on it, never on shape.
     kind: Literal["hump"] = "hump"
-    #: free-text tag, e.g. ``"cryostat tail"``.  Not a parameter and not part of
-    #: any dot-path — the paths index the list, so a relabelled peak keeps its
-    #: refined values.
+    #: Not part of any dot-path: the paths index the list, so a relabelled hump
+    #: keeps its refined values.
     label: str | None = None
 
     #: Fields a caller must give although each keeps a factory, which declares
@@ -2417,6 +2575,19 @@ class PeakComponent(_InheritsDeclaredDefaults):
     stops short of the prefix.  Nothing ever *adds* a component, which is the
     safety property that matters: a sharp peak with a free area improves any
     Rwp, so one exists only because the caller declared it.
+
+    Attributes
+    ----------
+    all_lines
+        Whether each emission line of the source draws its own copy of the peak, as
+        for something that diffracts. Set it to ``False`` for a fluorescence line or
+        a detector artefact.
+    kind
+        Marks a declared sharp peak in a stored file.
+    label
+        Your own name for the peak, such as ``"steel holder 110"``. The error raised
+        for a peak outside the fitted range uses it. ``None`` names the peak by its
+        place in the list there.
     """
 
     #: apparent °2θ centre of the **primary** emission line.  Required, and
@@ -2432,17 +2603,12 @@ class PeakComponent(_InheritsDeclaredDefaults):
                                           unit="deg"))
     eta: Parameter = Field(
         default_factory=lambda: Parameter(value=0.5, min=0.0, max=1.0))
-    #: Place an image of this peak at every emission line, weighted by the
-    #: line's weight × its Lorentz-polarisation ratio.  ``False`` for something
-    #: that does not diffract (fluorescence, a detector artefact).
     all_lines: bool = True
     #: Discriminator.  Its one legal value names this member of
     #: :data:`ExtraComponent`; the union dispatches on it, never on shape.
     kind: Literal["peak"] = "peak"
-    #: free-text tag, e.g. ``"steel holder 110"``.  Rendered in diagnostics so a
-    #: finding can name the peak a human declared.  Not a parameter and not part
-    #: of any dot-path — the paths index the list, so a relabelled peak keeps its
-    #: refined values.
+    #: Not part of any dot-path: the paths index the list, so a relabelled peak
+    #: keeps its refined values.
     label: str | None = None
 
     @model_validator(mode="after")
@@ -2615,6 +2781,33 @@ def mosaic_crystal_polarization(two_theta_m: float) -> float:
 class Instrument(_InheritsDeclaredDefaults):
     """Everything about the measurement except the sample.
 
+    Attributes
+    ----------
+    source
+        The radiation: X-rays, neutrons of one wavelength, or a time-of-flight bank.
+    geometry
+        How the specimen sits in the beam. It decides which position and absorption
+        corrections apply.
+    profile
+        The instrument's own contribution to every peak's width. Each phase's size
+        and strain broadening add to it.
+    background
+        The curve under the peaks.
+    extra_components
+        Broad humps and sharp peaks you declare, added to the calculated pattern
+        outside any phase. Empty adds none.
+    peak_equations
+        Terms you write that shift every phase's peaks, or give them a one-sided
+        tail ([Peak equations](data.md#peak-equations)). Empty adds none.
+    tables
+        Tables of one variable that the instrument's peak equations call by name, as
+        in ``G(two_theta)``. They are fixed data.
+    schema_version
+        The version of the stored form this instrument was written in. rietx fills
+        it in.
+
+    Notes
+    -----
     A declaration, not an output: the number an agent usually wants first is
     ``instrument.source.primary_wavelength`` (a plain float, the first line's
     wavelength); a fitted value comes back on the *result*, never here.
@@ -2946,15 +3139,39 @@ class Instrument(_InheritsDeclaredDefaults):
 
         Parameters
         ----------
+        wavelength
+            The preset field of that name ([preset
+            fields](settings.md#instrument-preset-fields)). Give it or ``radiation``;
+            neither or both raises. A calibration can refine it.
         radiation
             An anode's name, such as ``"CuKa"`` or ``"CuKa1"``, for a laboratory
             capillary, in place of ``wavelength`` ([preset
             fields](settings.md#instrument-preset-fields)). Its wavelengths are
             fixed.
+        polarization
+            The preset field of that name ([preset
+            fields](settings.md#instrument-preset-fields)). ``None`` is 0.99 beside a
+            ``wavelength`` and 0.5, an unpolarised beam, beside a ``radiation``.
         ka2_ratio
             The preset field of that name ([preset
             fields](settings.md#instrument-preset-fields)). It acts only where
             ``radiation`` names a doublet.
+        goniometer_radius_mm
+            The preset field of that name ([preset
+            fields](settings.md#instrument-preset-fields)). A capillary's displacement
+            can refine only where it is given.
+        capillary_radius_mm
+            The preset field of that name ([preset
+            fields](settings.md#instrument-preset-fields)). Giving it turns the
+            absorption correction on, at the µR the fit estimates.
+        packing_fraction
+            The preset field of that name ([preset
+            fields](settings.md#instrument-preset-fields)). It acts only on that
+            estimate.
+        mu_r
+            The preset field of that name ([preset
+            fields](settings.md#instrument-preset-fields)). A value replaces the
+            estimate from ``capillary_radius_mm``.
 
         Notes
         -----
@@ -3015,6 +3232,36 @@ class Instrument(_InheritsDeclaredDefaults):
                        thickness_mm: float | None = None) -> "Instrument":
         """Lab flat-plate diffractometer preset with a Kα1/Kα2 doublet.
 
+        Parameters
+        ----------
+        radiation
+            The preset field of that name ([preset
+            fields](settings.md#instrument-preset-fields)). The wavelengths of the anode
+            it names are fixed.
+        goniometer_radius_mm
+            The preset field of that name ([preset
+            fields](settings.md#instrument-preset-fields)).
+        monochromator_two_theta
+            The preset field of that name ([preset
+            fields](settings.md#instrument-preset-fields)), for a crystal between the
+            specimen and the detector. Giving it also records that Kβ is removed
+            (``Source.kbeta``). ``None`` means no monochromator.
+        ka2_ratio
+            The preset field of that name ([preset
+            fields](settings.md#instrument-preset-fields)). It acts only where
+            ``radiation`` names a doublet.
+        mu_t
+            The preset field of that name ([preset
+            fields](settings.md#instrument-preset-fields)). ``None`` with no
+            ``thickness_mm`` is a thick specimen.
+        thickness_mm
+            The preset field of that name ([preset
+            fields](settings.md#instrument-preset-fields)). The fit estimates µt from it
+            where ``mu_t`` is ``None``, for a specimen packed to the fraction in
+            ``Geometry.packing_fraction``.
+
+        Notes
+        -----
         ``radiation`` names an anode in :data:`_RADIATIONS` — ``"CrKa"``,
         ``"FeKa"``, ``"CoKa"``, ``"CuKa"``, ``"MoKa"``, ``"AgKa"``, or the
         ``…Ka1`` variant of any of them for an incident-side-monochromated beam

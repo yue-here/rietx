@@ -8,6 +8,7 @@ over a dict.
 
 from __future__ import annotations
 
+import json
 import re
 from collections.abc import Callable, Iterable, Iterator, Sequence
 from contextlib import contextmanager, nullcontext
@@ -16,9 +17,10 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from .. import _atom_paths, _writer
+from .. import _atom_paths, _symcode, _writer
 from .._atom_paths import SEGMENT
 from .._nearmiss import check_choice, did_you_mean
+from ..crystallography.stored_images import settle
 from ..crystallography.twins import (
     carry_action_constraints,
     carry_state_constraints,
@@ -50,7 +52,12 @@ from ..schemas.migrate import (
     schema_key,
 )
 from ..schemas.pattern import PatternData
-from ..schemas.structure import Phase
+from ..schemas.structure import (
+    Phase,
+    restraint_atoms,
+    restraint_images,
+    structure_as_it_ran,
+)
 from .store import (
     LogEnd,
     append_record,
@@ -111,6 +118,9 @@ def _rows_now(rows: list[Diagnostic], then, now) -> list[Diagnostic]:
     atom label with the old one is another phase, such as an indexed cell
     adopted in its place.  A row whose phases or atoms have all been removed
     is dropped, and so is one about phases of one name once any of them goes.
+    An assignment a suggestion spells out (``structure.phases[0].atoms[1]``) is
+    renumbered with them, and the suggestion is left out once a phase or an atom
+    it names is gone.
     """
     was, names = [p.name for p in then.phases], [p.name for p in now.phases]
     had = [[a.label for a in p.atoms] for p in then.phases]
@@ -145,11 +155,30 @@ def _rows_now(rows: list[Diagnostic], then, now) -> list[Diagnostic]:
         label = atom_now(had[i], has[k], m[2])
         return None if label is None else _atom_paths.base(k, [label], 0) + path[m.end():]
 
+    def advice_now(text: str | None) -> str | None:
+        # a reader's row is about one phase, so its assignments are too
+        m = re.search(r"\bstructure\.phases\[(\d+)\]", text or "")
+        if m is None:
+            return text
+        i = int(m[1])
+        k = phase_now(i) if i < len(was) else None
+        if k is None:
+            return None
+        at: dict[str, int] = {}
+        for j in re.findall(r"\batoms\[(\d+)\]", text):
+            label = atom_now(had[i], has[k], had[i][int(j)]) if int(j) < len(had[i]) else None
+            if label is None:
+                return None
+            at[j] = has[k].index(label)
+        text = re.sub(r"\batoms\[(\d+)\]", lambda m: f"atoms[{at[m[1]]}]", text)
+        return re.sub(r"\bstructure\.phases\[\d+\]", f"structure.phases[{k}]", text)
+
     out = []
     for d in rows:
         where = [w for w in map(path_now, d.where) if w is not None]
         if where or not d.where:
-            out.append(d.model_copy(update={"where": where}))
+            out.append(d.model_copy(update={
+                "where": where, "suggestion": advice_now(d.suggestion)}))
     return out
 
 
@@ -455,7 +484,8 @@ def _stored_atom_references(pending: Sequence[Any]) -> list[Diagnostic]:
         if not isinstance(item, HistoryNode):
             continue
         try:
-            item.state.structure._check_atom_references()
+            # a stored image that no code states has its own note
+            structure_as_it_ran(item.state.structure)._check_atom_references()
         except ValueError as exc:
             found.setdefault(str(exc), []).append(item.id)
     out: list[Diagnostic] = []
@@ -469,6 +499,78 @@ def _stored_atom_references(pending: Sequence[Any]) -> list[Diagnostic]:
             suggestion=("To edit this structure, first point each restraint at an "
                         "atom the phase has, then apply it with "
                         "Refinement.edit, which refuses until then."),
+            value=float(len(nodes))))
+    return out
+
+
+def _asked_lengths(r: Any, ip: int) -> str:
+    """The call that measures each code a stored two-atom restraint of phase ``ip`` could mean."""
+    images = restraint_images(r)
+    if len(images) != 1 or images[0][0] != "symmetry_j" or not _symcode.two_readings(images[0][3]):
+        return ""
+    asked = json.dumps({"phase_index": ip, "distances": [
+        [r.atom_i, [r.atom_j, code]] for code in _symcode.readings(images[0][3])]})
+    return f", and Refinement.geometry({asked}) measures these"
+
+
+def _stored_restraint_images(pending: Sequence[Any], head: str | None) -> list[Diagnostic]:
+    """Name each stored restraint whose symmetry image no code states.
+
+    Up to release 1.15 a restraint named an image by a number and a cell shift,
+    which are read as a code (:mod:`~rietx.crystallography.stored_images`).
+    Three cannot be: a number with two readings, a shift with no number
+    (WP-2425), and a shift no code can write.  An
+    old file always opens (Yue's ruling of 2026-11-03), so the reader keeps
+    what the file says and this names it, once per restraint, as
+    ``HISTORY_RESTRAINT_IMAGE_UNSTATED``.  A ``warning``, since the saved
+    coordinates may have been pulled towards an image the caller did not ask for.  Said
+    for a restraint the **head** holds, or the last fit above it, whose
+    coordinates an edit since then has kept.  A restraint only an earlier step
+    holds is not said, since the note would stand at every opening after the
+    caller has put it right and fitted again.
+    """
+    by_id = {n.id: n for n in pending if isinstance(n, HistoryNode)}
+    fitted = by_id.get(head)
+    while fitted is not None and fitted.action.kind != "stage":
+        fitted = by_id.get(fitted.parent)
+    standing = {head, None if fitted is None else fitted.id}
+    found: dict[tuple[int, int, str], list[HistoryNode]] = {}
+    for item in pending:
+        if not isinstance(item, HistoryNode):
+            continue
+        for ip, phase in enumerate(item.state.structure.phases):
+            for k, r in enumerate(phase.restraints):
+                unread = ", and ".join(
+                    f"{field if entry is None else f'{field}[{entry}]'}: {fault}"
+                    for field, entry, _, code in restraint_images(r)
+                    if (fault := _symcode.fault(code)) is not None)
+                if unread:
+                    kind = type(r).__name__.removesuffix("Restraint").lower()
+                    on = ", ".join(label for _, label in restraint_atoms(r))
+                    said = (f"restraint {k} of phase {phase.name!r} ({kind} on {on}) "
+                            f"has no single symmetry image. {unread}")
+                    found.setdefault((ip, k, said), []).append(item)
+    out: list[Diagnostic] = []
+    for (ip, k, said), nodes in found.items():
+        last = next((n for n in reversed(nodes) if n.id in standing), None)
+        if last is None:
+            continue
+        phase = last.state.structure.phases[ip]
+        at = {a.label: j for j, a in enumerate(phase.atoms)}
+        held = (f"node {nodes[0].id}" if len(nodes) == 1 else
+                f"{len(nodes)} nodes, {nodes[0].id} to {nodes[-1].id}")
+        out.append(Diagnostic(
+            level="warning", code="HISTORY_RESTRAINT_IMAGE_UNSTATED",
+            where=[_atom_paths.base(ip, phase.atoms, at[label]) for label in dict.fromkeys(
+                label for _, label in restraint_atoms(phase.restraints[k])) if label in at],
+            message=(f"{said}. It is in {held}. The history opens. At a step that holds "
+                     "it, an edit and a call that uses the restraint (fit, evaluate, "
+                     "suggest) are refused."),
+            suggestion=("Check these atoms' distances and angles before you quote them. To "
+                        "refit, set the symmetry code of every restraint named, on a copy "
+                        "of the structure, and apply the copy in one edit with "
+                        "Refinement.edit. Refinement.geometry() prints the code of each "
+                        f"contact it lists{_asked_lengths(phase.restraints[k], ip)}."),
             value=float(len(nodes))))
     return out
 
@@ -626,6 +728,17 @@ def _clashing_steps_skipped(path: str | Path,
 class RefinementTree:
     """A record of every state a refinement passed through, and how.
 
+    Parameters
+    ----------
+    header
+        What identifies the tree and the pattern it was fitted to. :meth:`for_data`
+        builds one from a pattern.
+    path
+        The JSONL file that each later step is appended to. The header itself is not
+        written, and :meth:`for_data` writes it. ``None`` keeps the tree in memory.
+
+    Notes
+    -----
     Nodes are append-only and never mutated in place except through
     :meth:`annotate`, which is itself recorded as an overlay.  ``refs`` maps
     names (``head`` and any user tags) to node ids.
@@ -707,7 +820,11 @@ class RefinementTree:
         reads a cell entry its space group ties (b to a on a tetragonal cell)
         as its source where a node stores it further off than the table now
         accepts, which is what every fit of that node built, said once per
-        entry as ``HISTORY_CELL_TIE_CORRECTED`` (WP-2150).
+        entry as ``HISTORY_CELL_TIE_CORRECTED`` (WP-2150).  A fourth reads the
+        number a restraint of release 1.15 or before named its symmetry image
+        by as a symmetry code (:mod:`~rietx.crystallography.stored_images`), and
+        one the file cannot decide is said as
+        ``HISTORY_RESTRAINT_IMAGE_UNSTATED`` (WP-2435).
 
         Records are applied **in file order**, replaying exactly what the
         in-memory tree did as each was appended: a node record advances HEAD
@@ -782,6 +899,7 @@ class RefinementTree:
         on_labels = _paths_on_labels(steps, header, written, {
             node.id for rows in held.values() for line, node in rows[-1:]
             if line in by_place})
+        settle(_parent_first(steps))
         found: dict[str, list[tuple[str, dict]]] = {}
         if schema_key(written) < newest_declared_since():
             for item in steps:
@@ -814,6 +932,7 @@ class RefinementTree:
         tree.nodes = {i: tree.nodes[i] for i in held}
         # after the tree, since which node is HEAD decides how it reads
         notes.extend(_stored_moment_ions(steps, tree.refs.get(HEAD)))
+        notes.extend(_stored_restraint_images(steps, tree.refs.get(HEAD)))
         if end.torn:
             notes.append(_last_line_skipped(path, last_line + 1, end.torn))
         if diagnostics is not None:

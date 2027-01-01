@@ -24,6 +24,7 @@ one user, one machine, one process, one project.
 
 from __future__ import annotations
 
+import hashlib
 import http.server
 import json
 import math
@@ -52,6 +53,7 @@ from . import access, watching
 from .agent import AGENT_VIEW
 from .attached import write_record
 from .imports import MAX_UPLOAD_BYTES, UPLOAD_KINDS, over_upload_limit
+from .refusals import too_large
 from .session import (
     EXPORT_DEFAULTS,
     RESERVED_ROUTES,
@@ -269,7 +271,10 @@ ROUTES: dict[tuple[str, str], Any] = {
     ("POST", "/api/project/rename"): lambda s, q, b: s.project_rename(b),
     ("POST", "/api/project/move"): lambda s, q, b: s.project_move(b),
     ("POST", "/api/project/close"): lambda s, q, b: s.project_close(),
-    ("POST", "/api/project/reveal"): lambda s, q, b: s.project_reveal(),
+    ("POST", "/api/project/reveal"): lambda s, q, b: s.project_reveal(b),
+    # the project bar's listing (WP-2438), asked for every few seconds while the
+    # bar shows, so an answer that has not changed is a 304 (`_dispatch`)
+    ("GET", "/api/projects"): lambda s, q, b: s.projects(q),
     ("GET", "/api/recent"): lambda s, q, b: {"recent": s.recent()},
     ("POST", "/api/recent/remove"): lambda s, q, b: s.recent_remove(b),
     ("POST", "/api/recent/clear"): lambda s, q, b: s.recent_clear(),
@@ -308,6 +313,7 @@ ROUTES: dict[tuple[str, str], Any] = {
     ("POST", "/api/structure3d"): _structure3d,
     ("PATCH", "/api/structure"): lambda s, q, b: s.structure_patch(b),
     ("POST", "/api/structure/aniso"): lambda s, q, b: s.structure_aniso(b),
+    ("POST", "/api/structure/feature"): lambda s, q, b: s.structure_feature(b),
     # one phase between Rietveld and Pawley (WP-2393)
     ("POST", "/api/structure/method"): lambda s, q, b: s.structure_method(b),
     # a typed coordinate, projected onto the site's DOFs (WP-1215) — a
@@ -329,9 +335,10 @@ ROUTES: dict[tuple[str, str], Any] = {
         lambda s, q, b: s.upload_scans((q.get("upload") or [""])[0]),
     ("GET", "/api/instrument"): lambda s, q, b: s.instrument(),
     ("PATCH", "/api/instrument"): lambda s, q, b: s.instrument_patch(b),
+    ("POST", "/api/instrument/feature"): lambda s, q, b: s.instrument_feature(b),
 
     ("POST", "/api/run"): lambda s, q, b: s.run(b),
-    ("POST", "/api/cancel"): lambda s, q, b: s.cancel(),
+    ("POST", "/api/cancel"): lambda s, q, b: s.cancel(b),
     ("GET", "/api/run/state"): lambda s, q, b: s.run_state(),
 
     ("GET", "/api/result"): lambda s, q, b: s.result(),
@@ -342,7 +349,8 @@ ROUTES: dict[tuple[str, str], Any] = {
     # the curves at values nobody has applied, writing nothing (WP-2125)
     ("POST", "/api/preview"): lambda s, q, b: s.preview(b),
     # the background curve and its band from the fit's covariance (WP-2129)
-    ("GET", "/api/background"): lambda s, q, b: s.background(_query_list(q, "hold")),
+    ("GET", "/api/background"): lambda s, q, b: s.background(
+        _query_list(q, "hold"), band=q.get("band") != ["0"]),
     ("GET", "/api/report"): _report,
     ("POST", "/api/report/apply"): lambda s, q, b: s.report_apply(b),
 
@@ -392,7 +400,7 @@ ROUTES: dict[tuple[str, str], Any] = {
     # one node's curve through replay, for the History tab's Compare (WP-2211)
     ("GET", "/api/history/curves"): _history_curves,
     # steps made in a copy of the project, added as a branch (WP-2390)
-    ("POST", "/api/history/propose"): lambda s, q, b: s.history_propose(b),
+    ("POST", "/api/history/propose"): lambda s, q, b: s.history_propose(b, q),
     # what the window does with one, and the person's answer (WP-2392)
     ("GET", "/api/agent"): lambda s, q, b: s.agent(),
     ("POST", "/api/agent/mode"): lambda s, q, b: s.agent_mode(b),
@@ -416,6 +424,7 @@ ROUTES: dict[tuple[str, str], Any] = {
     # `rietx gui --watch` (WP-2391): which node the window draws, and an
     # ordinary window on a copy; an ordinary session refuses both
     ("GET", "/api/watch/curve"): lambda s, q, b: watching.watching(s).curve(),
+    ("GET", "/api/watch/runs"): lambda s, q, b: watching.watching(s).run_list(),
     ("POST", "/api/watch/show"): lambda s, q, b: watching.watching(s).show(b),
     ("POST", "/api/watch/copy"): lambda s, q, b: watching.watching(s).open_copy(),
 }
@@ -436,13 +445,13 @@ BODY_KEYS: dict[tuple[str, str], frozenset[str]] = {
     route: frozenset(keys.split()) for route, keys in {
         ("POST", "/api/project/new"): "path pattern structure instrument mode plan "
                                       "two_theta_limits excluded_regions reader_options ui",
-        ("POST", "/api/project/open"): "path copy take_over",
+        ("POST", "/api/project/open"): "path copy take_over from_list",
         ("POST", "/api/project/save"): "",
         ("POST", "/api/project/copy"): "directory name",
         ("POST", "/api/project/rename"): "name",
         ("POST", "/api/project/move"): "directory",
         ("POST", "/api/project/close"): "",
-        ("POST", "/api/project/reveal"): "",
+        ("POST", "/api/project/reveal"): "path",
         ("POST", "/api/recent/remove"): "path",
         ("POST", "/api/recent/clear"): "",
         ("POST", "/api/examples/open"): "name",
@@ -456,12 +465,14 @@ BODY_KEYS: dict[tuple[str, str], frozenset[str]] = {
         ("POST", "/api/structure3d"): "values",
         ("PATCH", "/api/structure"): "structure label",
         ("POST", "/api/structure/aniso"): "path on",
+        ("POST", "/api/structure/feature"): "phase feature on axis order",
         ("POST", "/api/structure/method"): "phase method",
         ("POST", "/api/structure/position"): "atom xyz",
         ("POST", "/api/structure/symmetry/preview"): "phase space_group",
         ("POST", "/api/structure/symmetry"): "phase space_group",
         ("PATCH", "/api/instrument"): "instrument label",
-        ("POST", "/api/cancel"): "",
+        ("POST", "/api/instrument/feature"): "feature on two_theta height index",
+        ("POST", "/api/cancel"): "run",
         ("POST", "/api/preview"): "values",
         ("POST", "/api/report/apply"): "kind paths plan",
         ("PUT", "/api/textdoc"): "text base_revision validate_only",
@@ -487,11 +498,15 @@ BODY_KEYS: dict[tuple[str, str], frozenset[str]] = {
         ("POST", "/api/history/branch"): "node_id name",
         ("POST", "/api/history/tag"): "node_id name",
         ("POST", "/api/history/annotate"): "node_id label notes scores",
-        ("POST", "/api/watch/show"): "node_id",
+        ("POST", "/api/watch/show"): "node_id run",
         ("POST", "/api/watch/copy"): "",
         **{("POST", f"/api/export/{kind}"): "directory filename overwrite preview"
            + (" script" if kind == "script" else "") for kind in EXPORT_DEFAULTS},
     }.items()}
+
+
+#: The lists a page asks for again and again while it shows them.
+POLLED = frozenset({("GET", "/api/projects"), ("GET", "/api/watch/runs")})
 
 
 def _refuse_unread(method: str, path: str, body: dict) -> None:
@@ -582,6 +597,15 @@ def _handler(session: GuiSession, holder: dict):
             self._send(_dumps(payload).encode("utf-8"),
                        "application/json; charset=utf-8", code)
 
+        def _json_or_304(self, payload: Any) -> None:
+            """An answer the page asks for again and again, or the two header
+            lines saying it has not moved (WP-1427's, `watch/__init__.py`)."""
+            body = _dumps(payload).encode("utf-8")
+            etag = f'"{hashlib.sha256(body).hexdigest()[:32]}"'
+            same = self.headers.get("If-None-Match") == etag
+            self._send(b"" if same else body, "application/json; charset=utf-8",
+                       304 if same else 200, ("ETag", etag))
+
         def _error(self, exc: GuiError) -> None:
             self._json(exc.payload(), exc.status)
 
@@ -607,8 +631,10 @@ def _handler(session: GuiSession, holder: dict):
             """
             length = int(self.headers.get("Content-Length") or 0)
             if length > MAX_UPLOAD_BYTES:
-                raise GuiError(over_upload_limit(length),
-                               code="UPLOAD_TOO_LARGE", status=413)
+                name = parse_qs(urlparse(self.path).query).get("filename", [""])[0]
+                raise GuiError(too_large(name, length, MAX_UPLOAD_BYTES),
+                               code="UPLOAD_TOO_LARGE", status=413,
+                               details=[{"said": over_upload_limit(length)}])
             return self.rfile.read(length) if length else b""
 
         def _gone(self) -> bool:
@@ -738,6 +764,8 @@ def _handler(session: GuiSession, holder: dict):
                         session.wake()
                     if isinstance(answer, Packed):
                         self._send(answer.to_bytes(_dumps), PACKED_MEDIA_TYPE)
+                    elif (method, path) in POLLED:
+                        self._json_or_304(answer)
                     else:
                         self._json(answer)
                     return
@@ -1063,6 +1091,8 @@ def main(argv: list[str] | None = None) -> int:
                   f"since {in_use.when()}; the window asks how to go on", flush=True)
     if scratch_of is not None:
         session.scratch = (project, str(Path(scratch_of).expanduser().resolve()))
+        # the folder the person named, never the copy's temporary one
+        session.list_beside(scratch_of)
     if args.project is None:
         # no project named: return to the last one, as VS Code and JetBrains
         # do, and start on the start screen when there is none (WP-2131)

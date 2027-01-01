@@ -2273,42 +2273,50 @@ def _refusal(candidate: MagneticCandidate, draws: list[int | None],
 class DistortionCandidate:
     """One displacive candidate of a parent: its child, (P, p) and its modes in Å.
 
-    ``candidate`` is :func:`candidates`' own (``kind="displacive"``), unchanged:
-    the irrep, the order-parameter direction and the grey isotropy group in
-    :attr:`MagneticCandidate.cell`.  ``child`` is that group's colourless part
-    stated as a phase in a **standard setting** of its space-group type, with
-    the parent's atoms at their undistorted positions, one atom per child
-    orbit; ``transform`` is (P, p) with r_parent = P·r_child + p, the
-    convention of :mod:`~rietx.crystallography.representation.distortion`.
-    ``basis`` is that module's :func:`distortion_basis` of the child: every
-    irrep with a non-zero subduction frequency under the child group, each
-    orbit's modes normalised over the child's primitive cell in Å, so Σ n_modes
-    is the child's number of free coordinates.  :attr:`driving` is the
-    component of the irrep the candidate was built from and :attr:`rest` the
+    ``basis`` holds every irrep with a non-zero subduction frequency under the
+    child group, each orbit's modes normalised over the child's primitive cell
+    (:func:`~rietx.crystallography.representation.distortion.distortion_basis`),
+    so Σ n_modes is the child's number of free coordinates.  :attr:`driving` is
+    the component of the irrep the candidate was built from and :attr:`rest` the
     others.
 
-    ``sites`` names the parent atoms whose displacement representation holds
-    the irrep (the sites :func:`candidates` was asked about that produced this
-    direction); the basis covers every parent atom regardless.
+    A refused candidate is still returned, so one refusal does not cost the call
+    its other candidates; :attr:`child_group` is then ``None``, and
+    :attr:`driving` and :attr:`rest` raise the refusal's message.
 
-    ``refusal`` is ``None`` for a stated child.  A candidate whose child the
-    probe refuses (:class:`DistortionRefusal`: its code, message and every
-    draw) is still returned, with ``child``, ``transform`` and ``basis`` set to
-    ``None``, so one refusal does not cost the call its other candidates;
-    :attr:`child_group` is then ``None``, and :attr:`driving` and :attr:`rest`
-    raise the refusal's message.
-
-    ``parent_cell_reading`` records how :func:`distortion_candidates` read the
-    parent's stated cell as its group's
-    (:class:`~rietx.crystallography.metric.CellReading`: which metric was
-    imposed and each parameter's move), the one metric every candidate of the
-    call is built at.
+    Attributes
+    ----------
+    candidate
+        The irrep, the order-parameter direction and the symmetry it leaves, as
+        ``candidates`` returns them with ``kind="displacive"``.
+    child
+        The child ``Phase``, in a standard setting of its space group. It holds the
+        parent's atoms at their undistorted positions, one for each set that the
+        child's symmetry relates. ``None`` where the child was refused.
+    transform
+        The child's cell in the parent's, as ``(P, p)``. The columns of the 3 × 3
+        matrix P are the child's axes and p is its origin, both in fractions of the
+        parent cell. ``None`` where the child was refused.
+    basis
+        Every displacement mode the child leaves free, in Å, over all the parent's
+        atoms and all irreps, as a ``ModeBasis``. ``None`` where the child was
+        refused.
+    sites
+        The labels of the parent atoms that can move by this irrep along this
+        direction, out of those the call asked about.
+    refusal
+        Why no child could be stated, as a code, a message and the evidence. ``None``
+        where ``child`` is given.
+    parent_cell_reading
+        How the parent's stated cell was made to fit its space group, and how far
+        each parameter moved. It is the same for every candidate of one call. ``None``
+        only on a candidate made without it.
     """
 
     candidate: MagneticCandidate
-    child: object  # rietx.schemas.structure.Phase, None when refused
+    child: object  # rietx.schemas.structure.Phase
     transform: tuple[np.ndarray, np.ndarray] | None
-    basis: object  # rietx.crystallography.representation.distortion.ModeBasis, None when refused
+    basis: object  # rietx.crystallography.representation.distortion.ModeBasis
     sites: tuple[str, ...]
     refusal: DistortionRefusal | None = None
     parent_cell_reading: object = None  # rietx.crystallography.metric.CellReading
@@ -2514,8 +2522,7 @@ def _standard_child(parent, parent_group, candidate: MagneticCandidate, metric_p
                                    for op in candidate.group.all_operations())
     index = round(len(rot_g) * abs(_operators._rational_determinant(candidate.cell.basis))
                   / len(ops))
-    bound = max(_subgroups._PROBE_DENOMINATOR_FLOOR,
-                _subgroups._PROBE_DENOMINATOR_PER_INDEX * index)
+    bound = _subgroups._PROBE_DENOMINATOR_PER_INDEX * index
     basis = _fraction_matrix(candidate.cell.basis)
     inverse = _fraction_matrix(_exact_inverse(candidate.cell.basis))
 
@@ -2577,6 +2584,18 @@ def _child_phase(parent, symbol: str, big, metric_p, basis):
 def distortion_candidates(parent, k, sites=None) -> tuple[DistortionCandidate, ...]:
     """Every displacive candidate of ``parent`` at ``k``, with its child and modes in Å.
 
+    Parameters
+    ----------
+    parent
+        The undistorted phase.
+    k
+        The propagation vector of the distortion, as three fractions of the reciprocal
+        cell such as ``("1/2", 0, 0)``. Twice it has to be a reciprocal-lattice vector.
+    sites
+        The labels of the atoms that may move. ``None`` takes every atom.
+
+    Notes
+    -----
     For each parent site (``sites``: atom labels, default every atom) this
     calls :func:`candidates` with ``kind="displacive"`` and keeps each
     (irrep, order-parameter direction) once, with the sites that carry it.

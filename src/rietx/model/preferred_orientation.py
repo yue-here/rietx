@@ -170,6 +170,23 @@ def march_dollase_and_dr(members: np.ndarray, seg: np.ndarray, counts: np.ndarra
     return _segment_mean(term, seg, counts), _segment_mean(dterm, seg, counts)
 
 
+def march_flat_at_one(rotations) -> bool:
+    """Is ∂P/∂r zero at r = 1 for every reflection and every axis?
+
+    ``rotations`` are the integer matrices a reflection's orbit is imaged by.
+    At r = 1, ∂P/∂r = −(3/2)·(3⟨cos²α⟩ − 1) (:func:`march_term_and_dr`), and
+    ⟨cos²α⟩ contracts the axis twice with ⟨h_m h_mᵀ⟩, a symmetric tensor the
+    rotations leave invariant.  Where they allow one such tensor alone, it is
+    the metric, the axis drops out and ⟨cos²α⟩ = 1/3.  That is the cubic
+    classes, which have no invariant of degree l = 2.  The count of such
+    tensors is the mean over the group of the symmetric square's character,
+    ½(tr(R)² + tr(R²)), so the test is exact, in integers.
+    """
+    r = np.asarray(rotations, dtype=np.int64)
+    character = np.trace(r, axis1=1, axis2=2) ** 2 + np.trace(r @ r, axis1=1, axis2=2)
+    return int(character.sum()) == 2 * len(r)
+
+
 def orbit_layout(orbits: list[np.ndarray]
                  ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Flatten per-reflection orbits into (members, seg, counts).

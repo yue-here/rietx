@@ -9,6 +9,8 @@ and the pinned thresholds, and docs/DESIGN.md for the design rationale.
 
 from __future__ import annotations
 
+from collections.abc import Callable
+
 import numpy as np
 
 from ..model.forward import _holding_planes
@@ -342,10 +344,12 @@ def _twin(model, structure, instrument, window_area_tol):
     intensities."""
     from ..model.forward import compile_model, orbit_split_of
     from ..refine import _carry_lebail, _draw_without_atoms
+    from ..schemas.structure import structure_as_it_ran
 
     grid = PatternData(two_theta=model.tt.tolist(), intensity=model.y_obs.tolist(),
                        sigma=model.sigma.tolist())
-    twin = compile_model(structure, instrument, grid, mode=model.mode,
+    # a stored step's restraints as its fit read them, as ``model``'s are
+    twin = compile_model(structure_as_it_ran(structure), instrument, grid, mode=model.mode,
                          window_area_tol=window_area_tol,
                          orbit_split=orbit_split_of(model))
     # the model's σ, which a measured background widened once already
@@ -406,9 +410,19 @@ def build_report(result: RefinementResult, *, model=None, values=None,
         The last stage's hold list (``StageResult.held``), so the directions
         ``FitReport.magnetic`` calls unmeasured are the refinement's answer
         rather than a second opinion about it.  ``None`` states no holds.
+    top_n
+        How many regions of the pattern ``FitReport.regions`` lists, largest share of χ²
+        first.  Layer 1 reads only the regions listed, so a small number can change
+        the suggested actions and whether the report abstains.  ``n_regions_total``
+        counts them all, and the list of residual peaks is never cut.
+    min_peak_sigma
+        How far a peak of the difference curve must rise to be listed in
+        ``FitReport.residual_peaks``, in units of the esd of the intensity there.
     covariance
         The live covariance of the fit that produced ``result``, which
-        ``Refinement.report()`` passes and nothing serializes.  With it, a
+        ``Refinement.report()`` passes and nothing serializes.
+        ``JointRefinement.report()`` passes the pattern's part of the joint
+        covariance.  With it, a
         powder-degenerate moment pair whose moduli lie on a discarded
         direction still folds into its quadrature sum when the data determine
         that sum, and the moment arm propagates the esd of a
@@ -453,13 +467,20 @@ def _built(result: RefinementResult, *, rung: bool, model=None, values=None,
            top_n: int = 15, min_peak_sigma: float = LAYER0_PEAK_SIGMA,
            covariance: tuple | None = None,
            instrument_y_refined: bool | None = None,
-           position_nulls=None) -> FitReport:
+           position_nulls=None,
+           check: Callable[[], None] | None = None) -> FitReport:
     """:func:`build_report`'s own work.
 
     ``rung`` builds the report a stage trajectory projects
     (:meth:`~.schemas.FitReport.for_stage`) without the texture, strain and
     satellite arms.  No ``StageReport`` field, action or summary line reads
     them, and they are more than half of what a report costs.
+
+    ``check`` raises to stop the build, a fit's cancel read while a rung is
+    built (WP-1335).  It runs before and after the misfit twins are compiled
+    and before each cycle of the Le Bail gap, where a rung spends its time.
+    The three arms a rung leaves out take none: nothing can ask a report built
+    on demand to stop.
     """
     result = one_pattern(result, "build_report()")
     if (model is not None and model.mode != "pawley"
@@ -579,8 +600,12 @@ def _built(result: RefinementResult, *, rung: bool, model=None, values=None,
                                  else "; " + clause)
         return report
 
+    if check is not None:
+        check()
     misfit, shapes = _reading_models(model, structure, instrument)
     nominal_axial = _nominal_axial(shapes, structure, instrument, values)
+    if check is not None:
+        check()
     # ``model`` is evaluated up to four times at these values, below and in
     # the Le Bail gap: its profiles are drawn for the first and kept
     with _holding_planes(model):
@@ -601,7 +626,8 @@ def _built(result: RefinementResult, *, rung: bool, model=None, values=None,
         # The Le Bail gap is measured, never linearised, so it too speaks on
         # both branches (None outside Rietveld mode — absent for cause).
         report.lebail_gap = lebail_gap(model, values,
-                                       rwp_rietveld=result.statistics.rwp)
+                                       rwp_rietveld=result.statistics.rwp,
+                                       check=check)
     if not rung:
         # The satellite arm (WP-1326) is computed here, on the same terms and
         # for the same reason as texture and strain: intensity the model puts

@@ -559,16 +559,17 @@ def validate_by_pawley(candidate: CellCandidate, data: PatternData,
     Single-phase by construction, since a candidate is one lattice.
 
     A fit that *raises* comes back as ``status="failed"`` with an infinite Rwp
-    rather than as an exception: a candidate the physics refuses is evidence
-    about the candidate, and the gate reads it as such (the ``validation_failed``
-    caveat), where a traceback would abandon every other candidate with it.
+    rather than as an exception, since a traceback would abandon every other
+    candidate with it.  Nothing was measured, so the gate caps the candidate
+    under ``validation_raised`` and does not refute it; a fit that ran and
+    diverged is ``validation_failed``, which refutes.
 
-    **Except a cancellation, which is evidence about nothing** (WP-1037).
+    **Except a cancellation, which is not a fault of the fit** (WP-1037).
     ``cancel`` may be the caller's token or ``index_pattern``'s whole-run
     :class:`~rietx.indexing.engines.Deadline`; either way the fit it stops is
     a fit that *ran out of time*, and letting ``RefinementCancelled`` fall into
-    the generic handler would hand the gate a ``validation_failed`` — a
-    **refuting** caveat — for a cell the run merely could not afford to check.
+    the generic handler would report an error for a cell the run merely could
+    not afford to check.
     So it re-raises, the caller stops the loop, and the candidate keeps
     ``pawley = None``, which reads as ``not_validated`` (capping): the honest
     state, and the same one an unreached candidate was always in.
@@ -636,9 +637,10 @@ def validate_by_pawley(candidate: CellCandidate, data: PatternData,
                          f"{symbol} raised {type(exc).__name__}: "
                          f"{str(exc).rstrip('.')}."),
                 where=[f"cell {candidate.cell}"],
-                suggestion=("Check the instrument first, since a mis-declared "
-                            "profile or a wavelength on an absorption edge "
-                            "fails every candidate alike."))])
+                suggestion=("Read the error first. If every candidate fails "
+                            "alike, check what the fits share: the "
+                            "pattern, two_theta_limits and the "
+                            "instrument."))])
         return (failed, None) if with_result else failed
 
     rows = [r for r in ref.reflection_table() if r.line == 0]
@@ -784,7 +786,7 @@ def _restrict_to_supported(spec, quality):
 def _stream_system_snapshot(progress, system: str, units: dict, names,
                             peaks, spec, quality, top: int,
                             screen=None) -> None:
-    """Grade what every completed system holds so far, and stream it (WP-1042).
+    """Rank what every completed system holds so far, and stream it (WP-1042).
 
     Runs as its **own ladder unit** (``consensus:<system>``, ``add``-ed like the
     probe and validation units, on the existing kinds — no
@@ -794,14 +796,13 @@ def _stream_system_snapshot(progress, system: str, units: dict, names,
     What it emits is the cumulative ranked list over every system completed so
     far, each candidate in the WP-1043 evidence shape
     (:func:`~rietx.schemas.indexing.candidate_evidence` — shared, never
-    forked), graded by the same gate as the final answer with two questions
+    forked) **with its caveats and without its grade**.  Two questions are
     deliberately still open: nothing is validated yet and no ambiguity has
     been enumerated (``consensus(..., ambiguity=False)`` — the enumeration is
-    the measured long pole, 45 s of a 105 s corundum run).  An unvalidated
-    candidate reads as ``not_validated``, a capping caveat; an unenumerated
-    one as ``geometric_ambiguity``, a refuting one, so every streamed grade
-    is ``low``.  It can only *rise* when the full consensus and validation
-    run — never fall.  Raw candidates from units of a
+    the measured long pole, 45 s of a 105 s corundum run).  Both cap
+    (``not_validated``, ``ambiguity_unchecked``), so a grade written now could
+    fall when they are answered, and the row carries no ``confidence`` key
+    until then.  Raw candidates from units of a
     system still in progress are different: they have been through no
     consensus at all, and ride the search units' ``provisional`` field with no
     confidence at all (``engines.provisional_payload``).
@@ -827,7 +828,8 @@ def _stream_system_snapshot(progress, system: str, units: dict, names,
     progress.end(label, system=system, consensus=True,
                  n_candidates=len(outcome.candidates),
                  best_m20=round(max(m20), 2) if m20 else None,
-                 candidates=[candidate_evidence(i, c).model_dump(mode="json")
+                 candidates=[candidate_evidence(i, c).model_dump(
+                                 mode="json", exclude={"confidence"})
                              for i, c in enumerate(outcome.candidates)])
 
 
@@ -849,6 +851,45 @@ def index_pattern(peaks: PeakList | None = None, *,
 
     Parameters
     ----------
+    peaks
+        The peak list to index, from :func:`pick_peaks` or
+        :meth:`PeakList.from_positions`. ``None`` picks the peaks from ``data``.
+    data
+        The pattern the peaks come from. With it and ``instrument``, the best candidates
+        are checked by a fit of the whole pattern.
+    instrument
+        The instrument the pattern was measured with. It is needed to pick the peaks and
+        to fit the pattern.
+    spec
+        A ``rietx.indexing.SearchSpec``, the limits of the search ([search
+        settings](settings.md#indexing-search-settings)). ``None`` uses its defaults.
+    preset
+        The search setting of that name ([search
+        settings](settings.md#indexing-search-settings)). ``None`` is
+        ``"quick"``.
+    engines
+        The search setting of that name, as a list ([search
+        settings](settings.md#indexing-search-settings)). ``None`` runs every engine.
+    quality
+        A ``DataQualityReport`` already made for this peak list. ``None`` makes one.
+    shift_from_pairs
+        ``True`` measures the systematic 2θ error of the peak list from pairs of
+        reflections of one family of planes, and the search allows for it. ``False``
+        allows for an assumed one. Where ``quality`` is given, the first search reads
+        that report instead, and this setting acts only on the repeat search without
+        the weak lines (``INDEX_WEAK_LINE_RETRY``).
+    validate
+        The search setting ``validate_candidates`` ([search
+        settings](settings.md#indexing-search-settings)). Without ``data`` and
+        ``instrument`` there is nothing to fit, and the effect is that of ``False``.
+    check_top
+        The search setting of that name ([search
+        settings](settings.md#indexing-search-settings)).
+    two_theta_limits
+        The ``(low, high)`` range in degrees 2θ of the whole-pattern fits alone. It does
+        not limit the peaks picked here: for that, pass
+        ``pick_peaks(data, instrument, two_theta_limits=...)`` as ``peaks``. ``None`` is
+        the whole pattern.
     flag_contamination
         Handed to :func:`~rietx.indexing.pick_peaks` when the peaks are picked
         here: ``True`` leaves Kβ and tungsten Lα copies of the strongest lines
@@ -856,6 +897,20 @@ def index_pattern(peaks: PeakList | None = None, *,
         each one and its evidence. Pass ``False`` when the beam cannot carry
         those lines or a named line is real. With ``peaks=`` the choice was
         made when the list was picked, so ``False`` is refused.
+    formula
+        The search setting of that name ([search
+        settings](settings.md#indexing-search-settings)). A formula that cannot be read
+        raises before the search.
+    temperature
+        The search setting of that name, in K ([search
+        settings](settings.md#indexing-search-settings)). It acts only with
+        ``formula``.
+    events
+        Progress of the search: a path (appended as JSON lines), a callable given each
+        event as a dict, or an ``EventStream``. ``None`` sends none.
+    cancel
+        A ``CancelToken`` another thread can set. The search stops and returns the
+        candidates it has. ``None``: no token.
 
     Notes
     -----
@@ -1168,8 +1223,9 @@ def index_pattern(peaks: PeakList | None = None, *,
             if stream is not None \
                     and not (search_cancel is not None and bool(search_cancel)):
                 # a *completed* system has been through consensus and streams
-                # graded (WP-1042); a system the token interrupted has not,
-                # and its candidates stay provisional in the log
+                # ranked, with caveats (WP-1042); a system the token
+                # interrupted has not, and its candidates stay provisional in
+                # the log
                 _stream_system_snapshot(progress, system, units, names, peaks,
                                         spec, quality, top, screen=screen)
         return [merge_engine_units(units[name]) for name in names
@@ -1320,8 +1376,8 @@ def index_pattern(peaks: PeakList | None = None, *,
         outcome.diagnostics.append(prior_used_diagnostic(
             prior_reports, jumped, outcome.candidates))
     checked = checked_indices(outcome.candidates, outcome.engines_run, top=top)
-    validated = False
-    if validate and data is not None and instrument is not None:
+    validating = validate and data is not None and instrument is not None
+    if validating:
         progress.add(len(checked))
         # under a declared ceiling the fits run cheapest first, by the
         # reflections each will refine, and each runs on whatever the clock
@@ -1360,12 +1416,17 @@ def index_pattern(peaks: PeakList | None = None, *,
                 progress.end(label, validation=True, status="cancelled")
                 break
             progress.end(label, validation=True, status=cand.pawley.status)
-        validated = True
+    # a fit that raised measured nothing, so a run whose every fit raised was
+    # not validated
+    fitted = [outcome.candidates[i].pawley.status for i in checked
+              if outcome.candidates[i].pawley is not None]
+    validated = validating and not (
+        fitted and all(status == "failed" for status in fitted))
 
     # the deferred ambiguity pass, on whatever clock validation left — read
     # between candidates and between one candidate's derivative cells (#895),
     # so a fired token leaves the question unasked rather than half-answered
-    # (the gate then writes ``geometric_ambiguity``, a refuting caveat)
+    # (the gate then writes ``ambiguity_unchecked``, a capping caveat)
     from .consensus import absence_excess, enumerate_ambiguity
 
     absence_excess(outcome.candidates)
@@ -1391,7 +1452,8 @@ def index_pattern(peaks: PeakList | None = None, *,
                                  if s not in outcome.systems_searched],
             candidates_not_validated=sum(
                 1 for i in checked if outcome.candidates[i].pawley is None)
-            if validated else 0,
+            if validating else 0,
+            candidates_ambiguity_cut=len(outcome.ambiguity_cut),
             unit_share=unit_share, n_engines=len(names)))
 
     # the gate's ``checked`` is what the enumeration actually covered, not what

@@ -73,7 +73,7 @@ It is not one shape with blanks where a file was silent, because a blank reads a
 | `ProjectModel.path` | the file that was read |
 | `ProjectModel.stated` | what the file stated, in that format's own model ([Models of other programs' files](foreign-models.md)) |
 | `ProjectModel.diagnostics` | what the read repaired or assumed, kept whether or not you passed a list |
-| `ProjectModel.to_structure` | builds a `Structure` from the model, with the file's refine flags |
+| `ProjectModel.to_structure` | builds a `Structure` from the model, with every parameter left to the plan (`vary=None`). The file's refine flags stay on `ProjectModel.stated` |
 
 `ProjectModel.to_structure` passes its keywords through to the format's own conversion:
 
@@ -270,6 +270,13 @@ An emission line's `la` or `lo` that the reader cannot read, with no `: 0`, is r
 `occ Ni n` with `n` declared nowhere, and `occ Ni q 0.5` where `q` is both a parameter and a keyword of a site, are read as an occupancy of 1.
 In all these cases, and for that `weight_percent` or limit, [`TOPAS_VALUE_UNSETTLED`](diagnostics-projects.md#topas_value_unsettled) names the value and the statement it came from.
 
+A phase can also leave out a cell value altogether.
+A value that the space group ties or fixes is not reported, such as `b` and the angles of a cubic cell.
+A hexagonal phase has to state `ga 120`: without it γ is read as 90°, and the first calculation refuses the cell.
+Where the space group leaves the value free, `to_structure` reads a missing length as `a` and a missing angle as 90°, and [`TOPAS_CELL_VALUE_MISSING`](diagnostics-projects.md#topas_cell_value_missing) names each one.
+A `P21/c` phase with no `be` is read with β = 90°, for example.
+Add the value to the file, or set it on the structure before a fit.
+
 ## TOPAS constraints as ties
 
 A TOPAS file states constraints that its numbers alone do not carry: one parameter name written at several values, and equations over names (TOPAS Technical Reference § 2.3).
@@ -324,6 +331,10 @@ It leaves a path as it is, and says why in `TopasConstraints.skipped`, when:
 - the parameter table refuses the tie.
 
 `to_structure(scale="rietx")` converts TOPAS's scale from what the file states about its radiation: ÷ 100 under `neutron_data`, and ÷ K under `LP_Factor`.
+It also multiplies by the `la` of the file's reference emission line, because TOPAS's pattern grows with `la` and rietx's first line has weight 1.
+A tube macro such as `CuKa5(…)` states no `la`, and that factor is then left out.
+It is also left out, with no diagnostic, where a line's `la` or `lo` is missing or does not read, where two `lam` cards state different lines, and under `no_th_dependence`.
+Multiply the scale by the reference line's `la` yourself in those cases.
 It refuses a file stating neither.
 A `"<name> magnetic part"` `str` of `mag_only` sites is merged back into its phase where it agrees with it ([Magnetic phases in TOPAS and FullProf files](foreign-magnetic.md#reading-a-magnetic-phase)).
 The magnetic widths and the extinction come back from parameters named `p<i>_magnetic_lor_size`, `p<i>_magnetic_lor_strain` and `p<i>_extinction`, since TOPAS has no keyword for them.
