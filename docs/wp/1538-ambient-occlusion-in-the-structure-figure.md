@@ -240,8 +240,11 @@ Both questions of 2026-12-23 are answered, so no look question is open. No code 
   the kernel (#1647).
 - **The bias stays 0.01** in ellipsoid mode too: settled by Claude under Yue's ruling of
   2026-12-15, which set 0.01. It is also the value ChimeraX's user documentation states.
-- **Merged:** `main` at `b6e7b0547f`. Only the built GUI conflicted, and it was rebuilt from the
-  merged sources.
+- **Merged:** `main` at `b6e7b0547f`, where only the built GUI conflicted and was rebuilt from the
+  merged sources, then `a1199a40b7`, which touches no GUI source.
+- **Gates at the first merge** (Windows 11, Python 3.12, `[dev]` venv with playwright): the browser files 584
+  passed and 10 skipped, all ten for want of Firefox; vitest 1548 passed; svelte-check 0 errors. The two renderers
+  differ by 0.68 levels of 255 with occlusion on, 1.0 against 12.4 where it shows.
 - **Next:** the squash merge of #1641, then #1647, the kernel first.
 
 ### 2026-12-23 — the maintainer's rulings recorded, and a review pass with five fixes
