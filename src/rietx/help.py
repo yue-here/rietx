@@ -8868,6 +8868,16 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
             "itself failed."
         ),
     ),
+    "SeriesEntry.ties_and_restraints_dropped": HelpEntry(
+        title="Ties and restraints dropped",
+        description=(
+            "Each tie and restraint this pattern was fitted without, because `prepare` or "
+            "`constrain` removed the background term, atom or phase it named, or because "
+            "symmetry fixes or ties the tied parameter on this pattern. Its values come from "
+            "another model than its neighbours', so read this list before comparing them. "
+            "Empty where none was dropped. `None` in a series saved before the field."
+        ),
+    ),
     "SeriesEntry.pattern_paths": HelpEntry(
         title="This pattern's own paths",
         description=(

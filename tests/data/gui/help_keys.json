@@ -640,6 +640,7 @@
   "result_fields:SeriesEntry.seeded_from",
   "result_fields:SeriesEntry.statistics",
   "result_fields:SeriesEntry.status",
+  "result_fields:SeriesEntry.ties_and_restraints_dropped",
   "result_fields:SeriesEntry.tree_id",
   "result_fields:SeriesEntry.warm_gof_over_seed",
   "result_fields:SeriesEntry.x",

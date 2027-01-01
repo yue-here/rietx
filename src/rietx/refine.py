@@ -72,6 +72,7 @@ from .crystallography.symmetry import (
 from .crystallography.twins import (
     EntryMoves,
     HookedEntries,
+    InstrumentLists,
     NumberingMoves,
     as_stated_bodies,
     atom_moves,
@@ -227,6 +228,7 @@ from .params.vector import (
     _follows_not_held,
     _is_wavelength,
     _tie_text,
+    background_parameters,
     cell_ran_away,
     clear_fixed_site_flags,
     is_literal_path,
@@ -272,6 +274,7 @@ from .schemas.instrument import (
     GRAPHITE_002_D,
     KA2_RATIO,
     NEUTRON_SOURCE_KINDS,
+    Background,
     Instrument,
     crystal_two_theta,
     mosaic_crystal_polarization,
@@ -4157,6 +4160,21 @@ def _name_paths(paths: list[str], at_most: int = 3) -> str:
     return shown if rest <= 0 else f"{shown} and {rest} more"
 
 
+def _whole_phases(paths: Sequence[str], every: Iterable[str], structure: Structure
+                  ) -> list[str]:
+    """``paths`` with a phase of which all of ``every``'s paths are among them as one
+    ``phases.N.*`` and its name in ``structure``, since a phase has a row per cell
+    length and per coordinate."""
+    def phase(path: str) -> str:
+        return ".".join(path.split(".")[:2])
+
+    named = set(paths)
+    part = {phase(p) for p in every if p not in named}
+    return list(dict.fromkeys(
+        p if not p.startswith("phases.") or phase(p) in part else
+        f"{phase(p)}.* ({structure.phases[int(p.split('.')[1])].name!r})" for p in paths))
+
+
 def _judge_magnetic_groups(structure: Structure) -> None:
     """Judge every phase's magnetic group against its structure (issue #597).
 
@@ -4196,10 +4214,55 @@ def _landed_diagnostics(landed) -> list[Diagnostic]:
 def _free_entry(path: str, entries: EntryMoves) -> str | None:
     """``path`` of the free set read through ``entries``, a background's ``c`` terms as they are.
 
-    The free set is no one's declaration, and its ``c`` terms go on by number, as
-    they did before WP-2439 told one kind's from another's.
+    Which of those a changed background leaves free is :func:`_free_background`'s.
     """
     return path if path.startswith("instrument.background.c") else renumber_entry(path, entries)
+
+
+def _free_background(free: Sequence[str], ties: Iterable[str], was: InstrumentLists,
+                     old: Background, new: Background,
+                     entries: EntryMoves) -> list[str] | None:
+    """The background rows a run goes on with after ``new`` replaced the background of
+    ``was``, or ``None`` where ``free`` names them as it should already (WP-2439).
+
+    The free set went on by number, so five free Chebyshev terms replaced by a
+    seven-term spline left the last two fixed.  A background refines as one curve,
+    so it is free whole or not at all.  Of another kind, it is free where any row
+    of the old one was.  A Chebyshev or a P-spline that became another of its kind
+    gains its new terms where every old one was free, a fixed or a tied one aside,
+    which is told by its cubic's knots and not by its number (``entries``).
+    Placed points are told apart, and a new one is the plan's to free (WP-2382).
+    A row fixed by its own setting is left out, and so is the scale of a measured
+    blank, which multiplies a measurement and is no term of the curve.
+
+    ``old`` says which old terms were fixed by their setting.  After a change in
+    place only ``new`` is left to ask.
+    """
+    stem = "instrument.background."
+    had = {p for p in free if p.startswith(stem)}
+    if not had or (was.background == new.kind == "manual"):
+        return None
+    rows = [(stem + sub, q.vary is not False) for sub, q in background_parameters(new)]
+    if was.background != new.kind:
+        scale = f"{stem}scale"
+        return [p for p, may in rows if may and p != scale] if had - {scale} else None
+    tied = {p for p in ties if p.startswith(stem)} - had
+    fixed = {stem + sub for sub, q in background_parameters(old) if q.vary is False} - had
+    terms = {f"{stem}c{k}" for k in range(len(was.terms))}
+    if not terms & had or not terms <= had | tied | fixed:
+        return None
+    # changed in place, ``fixed`` is in the new numbering and ``may`` leaves it out
+    stays = {renumber_entry(p, entries) for p in (tied if old is new else tied | fixed)}
+    # a free term ``new`` has no row for stays named, so the next table says it went
+    gone = had - {p for p, _ in rows}
+    return [*(p for p, may in rows if p not in stays
+              and (p in had or (may and p.startswith(stem + "c")))),
+            *(p for p in free if p in gone)]
+
+
+def _tie_said(path: str, spec: TieSpec) -> str:
+    """A dropped tie in words, as the series it is from declared it where one did."""
+    return spec._declared or f"the tie {path} = {spec.describe()}"
 
 
 def _declared_anew(old: Structure, new: Structure, moves: NumberingMoves) -> tuple[str, ...]:
@@ -4468,6 +4531,10 @@ class Refinement:
         #: (WP-2341, clause 8).  A row set ``True`` on the models is freed on
         #: top of it by every table build, and one set ``False`` is held.
         self._free_paths: list[str] = []
+        #: each tie and restraint a change of the model dropped, in the words of
+        #: the warning that said so.  A series reads it
+        #: (``SeriesEntry.ties_and_restraints_dropped``)
+        self._dropped: list[str] = []
         #: ``instrument.profile.y`` as the last stage that refined it left it,
         #: ``None`` until one has.  Compared with the Y a report reads
         #: (:meth:`_instrument_y_refined`)
@@ -5172,7 +5239,9 @@ class Refinement:
         constraint on an atom the new structure no longer has is dropped and
         named in a warning (#1264).  Without it a hold on the atom after a
         removed one held its neighbour.  ``followed`` collects the ties whose
-        paths changed (:meth:`_renumber_registers`).
+        paths changed (:meth:`_renumber_registers`).  Where it is given the change
+        is the model's and not a solve's, so a tie whose direction went is in
+        ``_dropped`` too.
         """
         if "_ties" not in self.__dict__:
             return            # construction: no constraint has been declared yet
@@ -5185,6 +5254,11 @@ class Refinement:
             _, ties, free, notes = carry_constraints(
                 site_moves, holds=[], ties=self._ties,
                 free_paths=self._free_paths)
+            if followed is not None:
+                self._dropped += [
+                    s._declared or followed.get(p) or _tie_said(p, s)
+                    for p, s in self._ties.items()
+                    if not carry_constraints(site_moves, ties={p: s})[1]]
             self._ties = ties
             self._free_paths = free
             self._held = [new for p in self._held
@@ -5250,7 +5324,9 @@ class Refinement:
             new_target = renumber(target)
             terms = [(renumber(p), c) for p, c in spec.terms]
             if new_target is None or any(p is None for p, _ in terms):
-                dropped.append(f"the tie {target} = {spec.describe()}")
+                # as it was declared, where an earlier pass moved it
+                was = named.pop(target, None)
+                dropped.append(spec._declared or was or _tie_said(target, spec))
                 continue
             ties[new_target] = spec.model_copy(update={"terms": terms})
             if (new_target, terms) != (target, list(spec.terms)):
@@ -5261,6 +5337,7 @@ class Refinement:
             followed.clear()
             followed.update(named | moved)
         if dropped:
+            self._dropped += dropped
             warnings.warn(_ties_dropped_message(dropped, what), UserWarning,
                           stacklevel=stacklevel)
 
@@ -5536,6 +5613,9 @@ class Refinement:
                 components=tuple(at.get(id(x), x) for x in known.components),
                 lines=tuple(at.get(id(x), x) for x in known.lines))
             moved = True
+        else:       # terms added in place move no entry, and free the new ones
+            ref._lists_known = ref._lists_known._replace(
+                background=known.background, terms=known.terms, air=known.air)
         if moved:
             ref._rows_known = list(self._rows_known)
         # and the settings the last fit ran under, so a trial's refits hold
@@ -5793,10 +5873,13 @@ class Refinement:
         self._refuse_ties_on_no_atom(candidate, "the edit is refused rather than recorded: ",
                                      moves=moves)
         origin_before = self._origin_held_now(moves, candidate)
+        background = None if instrument is None else _free_background(
+            self._free_paths, self._ties, instrument_lists(self.instrument),
+            self.instrument.background, instrument.background, entries)
         # the registers the reconciliation below rewrites, put back if the
         # proposed model is refused once the constraints are on its table
         registers = {k: type(self.__dict__[k])(self.__dict__[k]) for k in
-                     ("_ties", "_free_paths", "_held")
+                     ("_ties", "_free_paths", "_held", "_dropped")
                      if k in self.__dict__}
         rows = self._rows_named(candidate)
         # Reconcile the user constraints with the model being accepted, here
@@ -5809,9 +5892,9 @@ class Refinement:
         with warnings.catch_warnings(record=True) as said:
             if ties_lost:
                 self._ties = {p: s for p, s in self._ties.items() if p not in ties_lost}
-                warnings.warn(_ties_dropped_message(
-                    [f"the tie {p} = {s.describe()}" for p, s in ties_lost.items()],
-                    _NO_ATOM), UserWarning, stacklevel=2)
+                lost = [_tie_said(p, s) for p, s in ties_lost.items()]
+                self._dropped += lost
+                warnings.warn(_ties_dropped_message(lost, _NO_ATOM), UserWarning, stacklevel=2)
             if rows is not None:
                 self._free_paths = [p for p in self._free_paths
                                     if p in rows or is_variable_path(p)]
@@ -5823,8 +5906,10 @@ class Refinement:
                     lambda p: renumber_entry(p, entries), _NO_ENTRY,
                     stacklevel=3, followed=ties_followed,
                     free=lambda p: _free_entry(p, entries))
+            self._free_background_rows(background)
             self._declare_variables(table)
             applied = self._apply_ties(table)
+            self._dropped += self._ties_not_applied()
             self._ties = {p: s for p, s in self._ties.items() if p in applied}
             # What a run left free is that parameter's: one the edit removes or
             # declares anew takes it along, so a correction switched off and on
@@ -5850,6 +5935,7 @@ class Refinement:
                 candidate, lambda p: p in now and p not in table._paths)
             restraints_dropped += went
         if restraints_dropped:
+            self._dropped += restraints_dropped
             warnings.warn(restraints_dropped_message(restraints_dropped), UserWarning,
                           stacklevel=2)
         followed += [f"{was} is now {p} = {self._ties[p].describe()}"
@@ -5962,6 +6048,9 @@ class Refinement:
         """
         moved = self._phases_moved()
         entries = instrument_moves(self._lists_known, instrument_lists(self.instrument))
+        background = _free_background(self._free_paths, self._ties, self._lists_known,
+                                      self.instrument.background, self.instrument.background,
+                                      entries)
         if moved or entries or entries.unsure:
             def elsewhere(path: str) -> bool:
                 return (".".join(path.split(".")[:2]) in moved
@@ -5994,7 +6083,14 @@ class Refinement:
                           if (q := renumber_path(p, moved)) is not None]
             self._pending_reflections = _on_their_phases(
                 self._pending_reflections, moved, self.structure)
+        self._free_background_rows(background)
         self._note_phases()
+
+    def _free_background_rows(self, rows: list[str] | None) -> None:
+        """Make ``rows`` the free set's background rows (:func:`_free_background`)."""
+        if rows is not None:
+            self._free_paths = [*(p for p in self._free_paths
+                                  if not p.startswith("instrument.background.")), *rows]
 
     def _said_elsewhere(self, path: str) -> str:
         """What ``path``, which a change made in place moved, was on and is now."""
@@ -6957,6 +7053,11 @@ class Refinement:
                 f"were dropped: {'; '.join(dropped)}. Symmetry outranks a user "
                 "tie.", UserWarning, stacklevel=3)
         return self._applied_ties
+
+    def _ties_not_applied(self) -> list[str]:
+        """Each tie the last table built could not take, in the words of a dropped one."""
+        return [_tie_said(p, s) for p, s in self._ties.items()
+                if p not in self._applied_ties]
 
     def _tie_entry(self, table: ParameterTable, path: str, *, role: str):
         """The entry ``path`` names, refusing with the reason a tie cannot use it.
@@ -8456,8 +8557,9 @@ class Refinement:
         Only parameter values merge; the model *composition* (which phases,
         background type, free set, mode) comes from ``prefer``'s side whole —
         merging a phase-added branch into a phase-removed one path-by-path is
-        not meaningful.  A value on an atom or phase that side does not have is
-        left out.  Returns the merge node's id.
+        not meaningful.  A value the other side changed or added, on a parameter
+        that side does not have, is left out, and a ``UserWarning`` names its path.
+        Returns the merge node's id.
         """
         self._before_write()
         self._settle_phases()
@@ -8471,18 +8573,28 @@ class Refinement:
         if base is None:
             raise ValueError(f"{ours_id} and {theirs_id} share no ancestor")
 
-        kept = ours_id if prefer == "ours" else theirs_id
+        kept, other_id = ((ours_id, theirs_id) if prefer == "ours"
+                          else (theirs_id, ours_id))
+        recorded = {i: tree._values(tree[i]) for i in {base, ours_id, theirs_id}}
 
-        def values_of(node_id: str) -> dict[str, float]:
-            """The step's values under the kept side's paths, since a phase
+        def onto(node_id: str, end: str) -> dict[str, str | None]:
+            """Each path of the step under the paths of step ``end``, since a phase
             number may be another phase there, and a list entry's another entry
             (WP-2429, WP-2439)."""
-            moves = _paths_since(tree, node_id, kept, tree[kept].state.structure)
-            entries = _entries_since(tree, node_id, kept, tree[kept].state.instrument)
-            return {now: v for p, v in tree._values(tree[node_id]).items()
-                    if (now := through_entries(renumber_path(p, moves), entries)) is not None}
+            moves = _paths_since(tree, node_id, end, tree[end].state.structure)
+            entries = _entries_since(tree, node_id, end, tree[end].state.instrument)
+            return {p: through_entries(renumber_path(p, moves), entries)
+                    for p in recorded[node_id]}
+
+        def values_of(node_id: str) -> dict[str, float]:
+            return {now: recorded[node_id][p] for p, now in onto(node_id, kept).items()
+                    if now is not None}
 
         values_base, values_ours, values_theirs = map(values_of, (base, ours_id, theirs_id))
+        began = {now: recorded[base][p] for p, now in onto(base, other_id).items()
+                 if now is not None}
+        left_out = [p for p, now in onto(other_id, kept).items()
+                    if now not in recorded[kept] and began.get(p) != recorded[other_id][p]]
 
         # composition from the preferred side
         if prefer == "theirs":
@@ -8510,6 +8622,14 @@ class Refinement:
                               name=label or f"merge {theirs_id} (prefer {prefer})"),
             state=self._edit_state(), label=label)
         self._head_id = node.id
+        if left_out:
+            warnings.warn(
+                f"the merge left out values that {other_id} changed or added since "
+                f"{base}, because {kept}, the side it prefers, has no such parameter: "
+                + _name_paths(_whole_phases(left_out, recorded[other_id],
+                                            tree[other_id].state.structure), 10)
+                + f". The paths are {other_id}'s.",
+                UserWarning, stacklevel=2)
         return node.id
 
     def cherry_pick(self, node_id: str, data: PatternData) -> RefinementResult:

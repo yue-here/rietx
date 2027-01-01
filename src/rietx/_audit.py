@@ -6853,6 +6853,16 @@ ROWS: tuple[Row, ...] = (
                   "2.3 % for W held 50 % off (WP-2336 handover). A record with no "
                   "threshold, code or action (series rule 5): whether a calibration still "
                   "fits depends on the experiment")),
+    Row("rietx.schemas.sequential.SeriesEntry.ties_and_restraints_dropped", "action", tier=1, ambiguity=1,
+        evidence=("records each tie and restraint a pattern's fit ran without because the "
+                  "model it names a parameter of no longer has that parameter (WP-2439, "
+                  "WP-2429): a tie on c3 of a Chebyshev background that prepare replaced with a "
+                  "spline has no term to hold. A tie whose target symmetry fixes or ties on that "
+                  "pattern is listed too. The drop is arithmetic, holds no number, and was "
+                  "said only in a Python warning that names no pattern "
+                  "(tests/test_entry_references.py). Where the model does not say whether the "
+                  "parameter is gone the series is refused (EntryMoves.refuse, "
+                  "refuse_unplaced), so nothing is dropped on a guess (2027-01-01)")),
     Row("rietx.schemas.sequential.SeriesEntry.pattern_paths", "action", tier=1, ambiguity=1,
         evidence=("WP-1991, Yue's ruling of 2026-11-01: a series writes every entry path in one "
                   "numbering (sequential._SeriesNumbering, the declared structure's, extended by "
