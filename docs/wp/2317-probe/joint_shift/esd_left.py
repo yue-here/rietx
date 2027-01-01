@@ -90,7 +90,7 @@ for key in sys.argv[1:] or ["nio"]:
         for sign in (1.0, -1.0):
             try:
                 ref.set_values({p: start[p] + sign * z[j] * at[p][2] for j, p in enumerate(paths)})
-                r = ref.run_stage(data, stage, shift_over_esd_tol=1e9, predicted_chi2_fall_tol=None,
+                r = ref.run_stage(data, stage, shift_over_esd_tol=1e9, predicted_chi2_reduction_tol=None,
                                   telemetry=False, **here)
             except Exception as exc:
                 print(f"  f {f:.3f} {sign:+.0f}  {type(exc).__name__}: {str(exc)[:110]}")
@@ -99,7 +99,7 @@ for key in sys.argv[1:] or ["nio"]:
             wid = [(got[p][1] / at[p][1] - 1, got[p][2] / at[p][2] - 1) for p in paths if p in got]
             rep, pln = (max((x[c] for x in wid), key=abs) for c in (0, 1))
             print(f"  f {f:.3f} {sign:+.0f}  shift {np.abs(z).max():.3f}  predicted "
-                  f"{s.predicted_chi2_fall:.4f} steps {s.n_iterations}  chi2_red "
+                  f"{s.predicted_chi2_reduction:.4f} steps {s.n_iterations}  chi2_red "
                   f"{r.statistics.chi2:.4f}  reported {rep:+.2%}  plain {pln:+.2%}  "
                   f"factor {r.statistics.esd_inflation / fit.statistics.esd_inflation - 1:+.2%}",
                   flush=True)

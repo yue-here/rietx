@@ -312,7 +312,7 @@ class LSQOutcome:
     #: how far the step :attr:`shift_over_esd` was read on is predicted to
     #: lower χ², as a fraction of it (:attr:`.lm.LMOutcome.gauss_newton_fall`,
     #: #2721).  ``None`` where that is.
-    predicted_chi2_fall: float | None = None
+    predicted_chi2_reduction: float | None = None
     #: trial cells refused as degenerate on *either* evaluation path (see
     #: ``crystallography.lattice.DegenerateCellError``, issue #283) rather
     #: than warning about and returning NaN.  ``Cell``'s six parameters
@@ -5616,7 +5616,7 @@ def run_least_squares(model: CompiledModel, table: ParameterTable,
                           table, _final_step(tracker, res), unc.stderr_full,
                           unc.correlation, n_table),
                       termination=termination, shift_over_esd=shift_reading,
-                      predicted_chi2_fall=fall_reading,
+                      predicted_chi2_reduction=fall_reading,
                       n_degenerate_cell_probes=cell_guard.n_degenerate,
                       n_lapack_fallbacks=lapack.retries() - lapack_start,
                       covariance_error=unc.covariance_error,
@@ -6370,7 +6370,7 @@ def run_multi_least_squares(models: list[CompiledModel],
                       max_shift_over_esd=_final_shift_over_esd_multi(
                           mtable, _final_step(tracker, res), stderr, corr),
                       termination=termination, shift_over_esd=shift_reading,
-                      predicted_chi2_fall=fall_reading,
+                      predicted_chi2_reduction=fall_reading,
                       n_degenerate_cell_probes=cell_guard.n_degenerate,
                       n_lapack_fallbacks=lapack.retries() - lapack_start,
                       covariance_error=covariance_error,

@@ -1261,7 +1261,7 @@ def _predicted_fall(A, b: np.ndarray, step: np.ndarray) -> float:
     being rᵀr (:class:`ProfileStop`).
 
     The last stage reads it too, as a fraction of S
-    (``schemas.plan.PREDICTED_CHI2_FALL_TOL``, #2721).  A test on single
+    (``schemas.plan.PREDICTED_CHI2_REDUCTION_TOL``, #2721).  A test on single
     shifts is blind to a step along a combination of correlated columns,
     which S feels while each column's own esd is wide."""
     return float(2.0 * (step @ b) - step @ (A @ step))

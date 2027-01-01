@@ -20,7 +20,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, replace
 
-from ..schemas.plan import PREDICTED_CHI2_FALL_TOL
+from ..schemas.plan import PREDICTED_CHI2_REDUCTION_TOL
 from .staged import RefinementPlan, Stage
 
 #: The one stage a re-fit runs, by name.  The GUI's status bar reads a run
@@ -72,7 +72,7 @@ class _RestartPlan(RefinementPlan):
     """
 
     window_tol: float | None = None
-    fall_tol: float | None = PREDICTED_CHI2_FALL_TOL
+    fall_tol: float | None = PREDICTED_CHI2_REDUCTION_TOL
 
     def closing_stage(self, paths=None):
         return None

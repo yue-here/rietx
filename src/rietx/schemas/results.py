@@ -2578,7 +2578,7 @@ class StageResult(Base):
     #: how far the undamped step :attr:`shift_over_esd` was read on is
     #: predicted to lower χ², as a fraction of it (#2721,
     #: ``optimize.lm._predicted_fall``).  The shift test does not stop a stage
-    #: while this is over ``schemas.plan.PREDICTED_CHI2_FALL_TOL``, 1 %: on
+    #: while this is over ``schemas.plan.PREDICTED_CHI2_REDUCTION_TOL``, 1 %: on
     #: correlated parameters every single shift can be small against its esd
     #: while the step they make together still lowers χ² a lot.  The χ² is
     #: every row the solver minimises, restraint and penalty rows included,
@@ -2589,8 +2589,8 @@ class StageResult(Base):
     #: reading is of the point before.  ``cost_initial`` and ``cost_final`` say
     #: what the stage gained.  ``None`` wherever ``shift_over_esd`` is, and in
     #: a result stored before the field.  Writers: that field's, copied from
-    #: ``LSQOutcome.predicted_chi2_fall``.
-    predicted_chi2_fall: float | None = None
+    #: ``LSQOutcome.predicted_chi2_reduction``.
+    predicted_chi2_reduction: float | None = None
     #: the fraction of each peak's area this stage's windows dropped, or
     #: ``None`` for ``forward.WINDOW_AREA_TOL`` — what every declared stage
     #: takes.  A plan's closing stage runs at ``closing_window_tol`` (WP-2002,
@@ -2696,7 +2696,7 @@ class StageResult(Base):
     #: last rate another 300 evaluations would have lowered χ² by less than
     #: one esd's worth), ``shift_over_esd`` (no free parameter's undamped
     #: shift reached :attr:`shift_over_esd_tol` of its esd, and
-    #: :attr:`predicted_chi2_fall` was within its limit, WP-2317) and
+    #: :attr:`predicted_chi2_reduction` was within its limit, WP-2317) and
     #: ``max_nfev`` (the budget ran out).  A profile's refit also writes
     #: ``chi2_fall`` and ``chi2_out_of_reach`` (``optimize.lm.ProfileStop``);
     #: no fit does, and ``FractionProfilePoint.status`` shows the second.

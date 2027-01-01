@@ -102,12 +102,12 @@ predicted to lower $\chi^2$ by more than a fraction $f_{\mathrm{stop}}$ of it:
 
 with $A$ and $b$ the normal matrix and right-hand side of {eq}`est-lm-step`,
 $\chi^2$ the sum over the driver's rows and $f_{\mathrm{stop}} =$
-{{ PREDICTED_CHI2_FALL_TOL }}. MINUIT, the particle-physics fitter, stops on the
+{{ PREDICTED_CHI2_REDUCTION_TOL }}. MINUIT, the particle-physics fitter, stops on the
 same predicted fall {cite}`james1975`. The number comes from how an esd is read.
 A fall left behind widens an esd by $\sqrt{\chi^2}$ and again through the factor for
 serially correlated residuals. On a simulated two-peak fit, 1 % left behind made
 the reported esds up to 1.3 % too large, about one in the second printed digit,
-and 5 % made them up to 11 % too large. `StageResult.predicted_chi2_fall`
+and 5 % made them up to 11 % too large. `StageResult.predicted_chi2_reduction`
 records the left-hand side.
 
 On a Pawley block above 128 parameters the normal

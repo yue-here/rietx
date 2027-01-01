@@ -13,7 +13,7 @@ import pytest
 
 from rietx import Instrument, JointRefinement, Refinement, refine
 from rietx.optimize.least_squares import SOLVERS
-from rietx.schemas.plan import CLOSING_WINDOW_TOL, PREDICTED_CHI2_FALL_TOL
+from rietx.schemas.plan import CLOSING_WINDOW_TOL, PREDICTED_CHI2_REDUCTION_TOL
 from tests.test_refine_synthetic import (
     TRUE_A,
     TRUE_ZERO,
@@ -423,7 +423,7 @@ def test_the_shift_test_reaches_the_driver_on_the_endpoints_alone(pattern, monke
     assert [c["shift_tol"] for c in calls][-2:] == [plan.shift_over_esd_tol] * 2
     assert {c["shift_tol"] for c in calls[:-2]} == {None}
     # and what holds it back arrives beside it (#2721)
-    assert all((c["fall_tol"] == PREDICTED_CHI2_FALL_TOL) == (c["shift_tol"] is not None)
+    assert all((c["fall_tol"] == PREDICTED_CHI2_REDUCTION_TOL) == (c["shift_tol"] is not None)
                for c in calls)
     assert [s.shift_over_esd_tol for s in result.stages] == plan.stage_shift_tols()
 

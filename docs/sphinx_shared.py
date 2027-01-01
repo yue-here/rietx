@@ -146,7 +146,7 @@ from rietx.schemas.indexing import (
     MIN_LINES_PER_DOF,
 )
 from rietx.schemas.interval import PARAMETER_INTERVAL_MAX_REFITS
-from rietx.schemas.plan import CLOSING_WINDOW_TOL, PREDICTED_CHI2_FALL_TOL
+from rietx.schemas.plan import CLOSING_WINDOW_TOL, PREDICTED_CHI2_REDUCTION_TOL
 from rietx.schemas.structure import RIGID_BODY_OVERLAP_FACTOR
 from rietx.schemas.suggest import SUGGEST_MIN_GAIN
 from rietx.solve.fourier import (
@@ -272,7 +272,7 @@ MYST_SUBSTITUTIONS = {
     "BOUND_QUANTILE": f"{BOUND_QUANTILE:.3f}",
     "BOUND_QUANTILE_SQ": f"{BOUND_QUANTILE ** 2:.2f}",
     "MAX_SHIFT_CONVERGED": MAX_SHIFT_CONVERGED,
-    "PREDICTED_CHI2_FALL_TOL": PREDICTED_CHI2_FALL_TOL,
+    "PREDICTED_CHI2_REDUCTION_TOL": PREDICTED_CHI2_REDUCTION_TOL,
     # the Γ_G² clamp, which is also the Caglioti W's floor and the LM rows' bound
     "MIN_GAMMA_G2": f"{_MIN_GAMMA_G2:.0e}",
     # the fraction of the way to its face a step may take a Stephens cone row (WP-2317)

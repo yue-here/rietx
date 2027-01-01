@@ -52,7 +52,7 @@ import pytest
 import rietx as rx
 from rietx.io.recipe import read_recipe, write_recipe_tables
 from rietx.schemas.instrument import Dispersion
-from rietx.schemas.plan import PREDICTED_CHI2_FALL_TOL
+from rietx.schemas.plan import PREDICTED_CHI2_REDUCTION_TOL
 from rietx.strategy.staged import INTERMEDIATE_FTOL
 
 DATA = Path(__file__).parent / "data" / "powderline"
@@ -335,7 +335,7 @@ def test_lab6_hump_is_the_degenerate_direction_both_engines_found(
     # the one stop of 277 that left over 0.1 % of chi2 (#2721): the limit of
     # 1 % lets it end here, where going on runs to the evaluation cap
     if last.termination == "shift_over_esd":
-        assert 1e-3 < last.predicted_chi2_fall < PREDICTED_CHI2_FALL_TOL
+        assert 1e-3 < last.predicted_chi2_reduction < PREDICTED_CHI2_REDUCTION_TOL
 
     gsas = {r["descriptive_name"]: (float(r["value"]), float(r["esd"]))
             for r in csv.DictReader(

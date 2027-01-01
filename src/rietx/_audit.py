@@ -155,8 +155,8 @@ _PACKAGE = pathlib.Path(__file__).resolve().parent
 #: row still says the case for its value.  It only shrinks.
 AWAITING_APPROVAL: dict[str, str] = {
     "rietx.schemas.interval.PARAMETER_INTERVAL_SETTLE_RUNS": "Mike",
-    # the keyword's name is his to choose (WP-2317, #2721, 2027-01-01)
-    "rietx.refine.Refinement.run_stage:predicted_chi2_fall_tol": "Yue",
+    # a new public keyword and history field he has not been shown (WP-2317, #2721)
+    "rietx.refine.Refinement.run_stage:predicted_chi2_reduction_tol": "Yue",
 }
 
 #: :data:`TABLES`' group of choices that still owe a row.  It only shrinks.
@@ -800,7 +800,7 @@ OTHER_RECORD_FIELDS: frozenset[str] = frozenset({
     "rietx.schemas.results.StageResult.held_reach",
     "rietx.schemas.results.StageResult.n_iterations",
     "rietx.schemas.results.StageResult.name",
-    "rietx.schemas.results.StageResult.predicted_chi2_fall",
+    "rietx.schemas.results.StageResult.predicted_chi2_reduction",
     "rietx.schemas.results.StageResult.rwp",
     "rietx.schemas.results.StageResult.shift_over_esd",
     "rietx.schemas.results.StageResult.status",
@@ -15902,7 +15902,7 @@ ROWS: tuple[Row, ...] = (
                   "at 1.8x the iterations); esd read at "
                   "chi2_red capped at 1, since tutorial 05's warm 2 % jump stopped at chi2_red 632 "
                   "(Rwp 0.966) on the scaled esd")),
-    Row("rietx.schemas.plan.PREDICTED_CHI2_FALL_TOL", "constant", tier=3, value=0.01,
+    Row("rietx.schemas.plan.PREDICTED_CHI2_REDUCTION_TOL", "constant", tier=3, value=0.01,
         evidence=("the shift test does not stop a stage while its undamped step is predicted to "
                   "lower chi2 by more than this fraction of it (#2721). The form is MINUIT's stop "
                   "on the predicted fall (James & Roos 1975, Comput. Phys. Commun. 10, 343-367; "
@@ -16473,19 +16473,21 @@ ROWS: tuple[Row, ...] = (
         grounds=("run_stage:window_area_tol's grounds: a stage driven by hand costs what the "
                  "same stage in a plan costs (WP-2222); R6 ruled 2026-11-27."),
         approved="2026-11-27"),
-    Row("rietx.refine.Refinement.run_stage:predicted_chi2_fall_tol", "default", tier=3,
+    Row("rietx.refine.Refinement.run_stage:predicted_chi2_reduction_tol", "default", tier=3,
         ambiguity=1, value=0.01,
-        evidence=("PREDICTED_CHI2_FALL_TOL's row; a plan's last stage runs at the same value and "
+        evidence=("PREDICTED_CHI2_REDUCTION_TOL's row; a plan's last stage runs at the same value and "
                   "has no setting for it. The keyword is here so that cherry_pick and a node's "
                   "printed line run a stage as it ran: None, the shift test alone, for every node "
                   "written before it"),
-        grounds=("PREDICTED_CHI2_FALL_TOL's grounds. Kind 1: no refiner would report a fit as "
+        grounds=("PREDICTED_CHI2_REDUCTION_TOL's grounds. Kind 1: no refiner would report a fit as "
                  "converged with more than 1 % of chi2 still to come in the next step. "
                  "No dissenter found on going on; McCusker et al. 1999 7 and FullProf test each "
                  "shift alone and do not see the case, and GSAS-II would go on to 0.1 %. Settled by "
                  "Claude under the delegation of 2026-11-27 (WP-2317, R0 clarified: the details "
-                 "of a speed and accuracy trade). The keyword's name is new and has no standard "
-                 "term, so the row waits for the maintainer.")),
+                 "of a speed and accuracy trade), and its name by Rule 5, Conflicts: MINPACK's text "
+                 "says 'predicted relative reductions in the sum of squares'. The keyword and the "
+                 "history field are new to the public surface and the maintainer has not "
+                 "ruled on them, so the row waits for him.")),
     Row("rietx.refine.Refinement.run_stage:events", "default", tier="invariant", ambiguity=1, value=None,
         evidence=("answer-invariant: an observation channel; "
                   "tests/test_answer_invariant_defaults.py asserts the answer bit-identical with it"

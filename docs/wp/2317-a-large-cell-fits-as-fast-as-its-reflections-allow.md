@@ -1002,7 +1002,7 @@ what it costs here.
       joint shift over √p, then the choice to the maintainer. The issue's script ends at χ²_red 1.061 from both starts.
       *Measured 2026-12-31 (`2317-probe/joint_shift/RESULTS.md`). Built 2027-01-01 as the lean had it: today's test, and no stop
       while the predicted fall is over 1 % of χ², with that fall recorded on the stage. Settled by Claude under
-      R0 clarified. The keyword's name waits for the maintainer.*
+      R0 clarified. The `run_stage` keyword and the history field wait for the maintainer.*
 - [x] R11 in a joint fit. `run_multi_least_squares` forms its covariance
       without the test, so a joint Stephens fit's S esds on the face keep the
       floor's number, unmarked (`multi.DIAGNOSTIC_SCOPES` says so). The test
@@ -1081,10 +1081,10 @@ serially correlated residuals, which a leftover misfit raises. Measured on #2721
 **Done.**
 - `lm.minimize(fall_tol=)`: the shift test does not end a run while the same undamped step is predicted
   to lower S by more than `fall_tol` of it. It can delay a stop and never cause one.
-- `schemas.plan.PREDICTED_CHI2_FALL_TOL` = 0.01, wherever the shift test runs, a joint fit included
+- `schemas.plan.PREDICTED_CHI2_REDUCTION_TOL` = 0.01, wherever the shift test runs, a joint fit included
   (read on the stacked χ²). `solver="trf"` has no shift test, so neither check runs there.
-- `StageResult.predicted_chi2_fall`, the reading, as a fraction of χ²; `None` where no shift test ran.
-- `NodeAction.predicted_chi2_fall_tol` and the `run_stage` keyword of the same name. A node written
+- `StageResult.predicted_chi2_reduction`, the reading, as a fraction of χ²; `None` where no shift test ran.
+- `NodeAction.predicted_chi2_reduction_tol` and the `run_stage` keyword of the same name. A node written
   before this has `None`, and its `cherry_pick`, its report trials and its printed line stop on the
   shifts alone, as it did.
 - *No plan field.* The keyword exists because a recorded stage must be repeatable. Nothing yet needs a
@@ -1111,18 +1111,23 @@ one missed that it is a fraction. They could see the commit titles, so this cann
 A fresh reader of the new fields kept all three and had five texts reworded. The release note had claimed
 that no fit reports `converged` with over 1 % left, which the other stopping rules do not promise.
 
+**Named `predicted_chi2_reduction`, settled by Claude** under DESIGN-RULES Rule 5, *Conflicts*: a name follows the
+literature's term. MINPACK's convergence text reads "both actual and predicted relative reductions in the sum
+of squares" (checked in SciPy's wrapper). The branch first said `predicted_chi2_fall`, as the probe above
+and the judge's first reading below still do. No release carried it, so nothing is migrated.
+
 **Review** (`/code-review high --fix`). Two findings, both taken. The distortion block test and the body-misfit
 trial dropped the limit beside the shift test, so on an answer stopped by shifts alone the refit went
 further than the fit it is read against. The help text said the reading was of the stage's end, which
 holds only where the shift test ended it.
 
 **Generality** (`generality-review`, run on the first text of both rows). Answers, then its sections unedited.
-- *To `PREDICTED_CHI2_FALL_TOL`, weak:* the reason for 1 % was measured again and replaced, above. On its
+- *To `PREDICTED_CHI2_REDUCTION_TOL`, weak:* the reason for 1 % was measured again and replaced, above. On its
   point (b), 1 % left gives the same 1.2-1.3 % with 3.2 times the points, all background, because the esd
   is diluted with the fraction. The row is no longer `approved_by="checked"`. Its date is the settlement's,
   under `docs/rulings.md` 2026-11-22, and its grounds say the maintainer has not ruled on it.
-- *To `run_stage:predicted_chi2_fall_tol`, weak:* this entry is the record it found missing. The row has no
-  date and sits in `AWAITING_APPROVAL` for the name.
+- *To `run_stage:predicted_chi2_reduction_tol`, weak:* this entry is the record it found missing. The row has no
+  date and sits in `AWAITING_APPROVAL`: the keyword and the history field are new to the public surface.
 - *To "nothing records that it acted":* left as a proposal. A flag would be a new name.
 
 *Judged:* `rietx.schemas.plan.PREDICTED_CHI2_FALL_TOL` (the last stage of a fit does not stop while its next step is predicted to lower χ² by more than 1 %)
@@ -1196,8 +1201,8 @@ holds only where the shift test ended it.
   reach them.
 
 **Next.**
-1. The maintainer: the name `predicted_chi2_fall` (a stage's reading) and `predicted_chi2_fall_tol` (the
-   keyword and the history field). His answer dates the keyword's audit row.
+1. The maintainer: a new `run_stage` keyword and history field, both `predicted_chi2_reduction_tol`. His answer
+   dates the keyword's audit row.
 2. Read the slow run on the branch, then the merge.
 3. As before: R10 at overlap weight 0, the joint re-solve, and Mike's #1730 questions.
 

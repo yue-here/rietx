@@ -85,7 +85,7 @@ With 5 % still to come they are up to 11 % too large, since the leftover misfit 
 No plan setting changes the 1 %.
 `shift_over_esd_tol=None` turns both tests off, and the stage then ends on the solver's 1e-9 stop.
 
-`StageResult.predicted_chi2_fall` records that prediction at the last point the test read, as a fraction of χ².
+`StageResult.predicted_chi2_reduction` records that prediction at the last point the test read, as a fraction of χ².
 It is `None` in a result from before 1.16, and on a stage that ran no shift test, such as an earlier stage or any stage under `solver="trf"`.
 A joint fit runs the same check on the χ² of all its patterns together.
 
@@ -120,7 +120,7 @@ assert plan.stage_shift_tols() == [None] * len(plan.run_stages())
 ```
 
 `Refinement.run_stage` takes the same keyword, 0.1 by default.
-It also takes `predicted_chi2_fall_tol`, 0.01 by default.
+It also takes `predicted_chi2_reduction_tol`, 0.01 by default.
 `None` there stops the stage on its shifts alone, as every release from 1.13 to 1.15 did.
 `PlanSpec.shift_over_esd_tol` carries the setting into a project file, and the GUI's text document writes it as the `shift` line when it is not 0.1.
 

@@ -8235,13 +8235,13 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
         ),
         anchor="theory/convergence.html#the-stop-on-the-last-stage",
     ),
-    "StageResult.predicted_chi2_fall": HelpEntry(
-        title="Fall in χ² still predicted",
+    "StageResult.predicted_chi2_reduction": HelpEntry(
+        title="Predicted reduction in χ²",
         description=(
-            "How far the last step the shift test examined was predicted to lower χ², "
-            "as a fraction of χ². The test does not stop a stage while this is over "
-            "`predicted_chi2_fall_tol`, 0.01 by default. `None` means no shift test "
-            "ran, or a result from before 1.16."
+            "How far the last step the shift test read was predicted to lower χ², "
+            "as a fraction of χ². Over `predicted_chi2_reduction_tol`, 0.01 by default, "
+            "the test does not stop a stage. `None` means no shift test ran, or a "
+            "result from before 1.16."
         ),
         anchor="theory/convergence.html#the-stop-on-the-last-stage",
     ),
@@ -8338,7 +8338,7 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
             "another 300 evaluations would have moved the parameters by less than "
             "one esd. It writes `shift_over_esd` when every free parameter's undamped "
             "shift was under `shift_over_esd_tol` of its esd and the step's predicted "
-            "fall in cost was within `predicted_chi2_fall_tol`. All three "
+            "fall in cost was within `predicted_chi2_reduction_tol`. All three "
             "have `status` `converged`, and `STAGE_SLOW_DESCENT` names "
             "a stage stopped the slow way. It writes `max_nfev`, with `status` "
             "`max_iter`, when the budget ran out. `solver=\"trf\"` writes "

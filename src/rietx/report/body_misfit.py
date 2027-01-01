@@ -531,7 +531,7 @@ def _fit(ref, structure, data, globs, max_iter, drop=None, ties=None):
                         phase_support_sigma=trial._plan_settings["phase_support_sigma"],
                         # and its last stage's stop (WP-2317 R6)
                         shift_over_esd_tol=trial._plan_settings["shift_over_esd_tol"],
-                        fall_tol=trial._plan_settings["predicted_chi2_fall_tol"],
+                        fall_tol=trial._plan_settings["predicted_chi2_reduction_tol"],
                         # and no closing stage: the two arms are compared with
                         # each other, never with the fit, so their windows need
                         # only agree, and a trial the package discards pays for

@@ -4176,7 +4176,7 @@ class JointRefinement:
                     ftol=ftol, window_area_tol=window_tol,
                     shift_over_esd_tol=shift_tol,
                     shift_over_esd=outcome.shift_over_esd,
-                    predicted_chi2_fall=outcome.predicted_chi2_fall,
+                    predicted_chi2_reduction=outcome.predicted_chi2_reduction,
                     held=held, released=released,
                     held_reach={c: v for c, v in held_reach.items() if c in still},
                     scale_b_held=dict(scale_b_held),

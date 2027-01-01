@@ -303,11 +303,11 @@ SHIFT_OVER_ESD_TOL = 0.1
 #: left 0.48 % (a background hump its polynomial can already draw) and the
 #: next 0.002 %.  At 0.1 % that one fit runs to its evaluation limit to make
 #: an esd 2 % smaller.
-PREDICTED_CHI2_FALL_TOL = 0.01
+PREDICTED_CHI2_REDUCTION_TOL = 0.01
 
 
-def check_predicted_chi2_fall_tol(value: Any) -> float | None:
-    """``value`` as ``run_stage``'s ``predicted_chi2_fall_tol``, or ``ValueError``.
+def check_predicted_chi2_reduction_tol(value: Any) -> float | None:
+    """``value`` as ``run_stage``'s ``predicted_chi2_reduction_tol``, or ``ValueError``.
 
     ``None`` is a value, the shift test alone.  A predicted fall is between
     nothing and all of χ², so a fraction outside (0, 1) either always holds the
@@ -318,7 +318,7 @@ def check_predicted_chi2_fall_tol(value: Any) -> float | None:
     if (isinstance(value, bool) or not isinstance(value, numbers.Real)
             or not 0.0 < value < 1.0):
         raise ValueError(
-            f"predicted_chi2_fall_tol is the fraction of chi2 the next step may "
+            f"predicted_chi2_reduction_tol is the fraction of chi2 the next step may "
             f"still be predicted to take off when the shift test stops a stage, "
             f"a number between 0 and 1 such as 0.01, or None for the shift test "
             f"alone; got {value!r}")
