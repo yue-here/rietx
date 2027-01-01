@@ -317,6 +317,24 @@ def test_a_recorded_stop_replays_as_it_ran(two_peaks, correlated):
                 == ref.history[node].action.predicted_chi2_fall_tol)
 
 
+def test_a_refit_read_against_an_older_stop_stops_as_it_did(two_peaks):
+    """A block test compares its refit's chi2 with the fit's, so a refit of
+    an answer that stopped on its shifts alone stops on them too.  Revert:
+    at the default limit the refit goes on to chi2_red 1.06."""
+    from rietx.report.distortion import _fit_one_stage
+
+    data, k = two_peaks
+    ref = _nio(k, 0.7, 0.7)
+    short = ref.run_stage(data, _CORRELATED, predicted_chi2_fall_tol=None)
+    assert short.stages[-1].predicted_chi2_fall > PREDICTED_CHI2_FALL_TOL
+    trial = ref._trial(record=False)
+    refit = _fit_one_stage(trial, data, _CORRELATED.turn_on, mode="rietveld",
+                           limits=None, name="refit")
+    assert refit.stages[-1].termination == "shift_over_esd"
+    assert refit.statistics.chi2 == pytest.approx(short.statistics.chi2, rel=1e-6)
+    assert trial._plan_settings["predicted_chi2_fall_tol"] is None
+
+
 def test_the_limit_is_recorded_only_where_a_shift_test_ran(fitted, pattern):
     ref, result = fitted
     nodes = [n for n in ref.history.nodes.values() if n.action.kind == "stage"]

@@ -10878,7 +10878,7 @@ class Refinement:
                 "shift_over_esd_tol": plan.stage_shift_tols()[-1],
                 "predicted_chi2_fall_tol": (
                     None if plan.stage_shift_tols()[-1] is None
-                    else PREDICTED_CHI2_FALL_TOL)}
+                    else plan._fall_tol())}
             self._answer_stage = plan.run_stages()[-1]
             self._keep_split()
             _apply_esds(table, self.result_.parameters, self.structure,
@@ -11085,7 +11085,7 @@ class Refinement:
                     plan.correlation_guard, events=stream, cancel=cancel,
                     stage_index=k, n_stages=len(stages), ftol=ftol,
                     shift_tol=shift_tol,
-                    fall_tol=None if shift_tol is None else PREDICTED_CHI2_FALL_TOL,
+                    fall_tol=None if shift_tol is None else plan._fall_tol(),
                     # still the previous stage's here: the support hold
                     # starts from that answer as well as the screen (WP-1523)
                     prior_significance=answer_significance,
@@ -11243,7 +11243,7 @@ class Refinement:
                     correlation_guard=plan.correlation_guard,
                     shift_over_esd_tol=shift_tol,
                     predicted_chi2_fall_tol=(
-                        None if shift_tol is None else PREDICTED_CHI2_FALL_TOL),
+                        None if shift_tol is None else plan._fall_tol()),
                     # the Lorentzian window tolerance the schedule handed the
                     # stage, so a cherry-pick compiles the same windows; None
                     # off a bank, where no schedule applies and a

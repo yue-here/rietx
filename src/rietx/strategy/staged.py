@@ -40,6 +40,7 @@ from ..schemas.plan import (
     LEBAIL_PASSES,
     MAGNETIC_WIDTH_NAMES,  # noqa: F401  re-exported beside the predicate
     PHASE_SUPPORT_SIGMA,
+    PREDICTED_CHI2_FALL_TOL,
     SHIFT_OVER_ESD_TOL,
     PlanSpec,
     TieAxialRatios,
@@ -837,6 +838,14 @@ class RefinementPlan:
         endpoints = {len(self.stages) - 1, len(stages) - 1}
         return [tol if i in endpoints and s.ftol is None else None
                 for i, s in enumerate(stages)]
+
+    def _fall_tol(self) -> float | None:
+        """The predicted fall in χ² that holds the shift test back (#2721).
+
+        Read only beside a shift test.  A plan has no setting for it;
+        ``refit._RestartPlan`` answers with the fit's it is read against.
+        """
+        return PREDICTED_CHI2_FALL_TOL
 
     def __getattr__(self, name: str):
         if name in _PYDANTIC_SURFACE:

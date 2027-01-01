@@ -494,7 +494,8 @@ def _fit(ref, structure, data, globs, max_iter, drop=None, ties=None):
     (``ReleasedArm.ties``) are the arm's own, declared once ``structure`` is
     in, so the drop never reaches them.
     """
-    from ..strategy.staged import RefinementPlan, Stage
+    from ..strategy.refit import _RestartPlan
+    from ..strategy.staged import Stage
 
     trial = ref._trial(record=False)
     dropped: list[str] = []
@@ -522,7 +523,7 @@ def _fit(ref, structure, data, globs, max_iter, drop=None, ties=None):
                if p not in named)
     res = trial.fit(data, mode=ref._mode, telemetry=False,
                     two_theta_limits=ref._limits,
-                    plan=RefinementPlan(stages=[
+                    plan=_RestartPlan(stages=[
                         Stage("misfit_check", list(globs), max_iter=max_iter)],
                         # the plan settings the caller's fit ran with
                         # (``Refinement._plan_settings``, WP-2002 B1)
@@ -530,6 +531,7 @@ def _fit(ref, structure, data, globs, max_iter, drop=None, ties=None):
                         phase_support_sigma=trial._plan_settings["phase_support_sigma"],
                         # and its last stage's stop (WP-2317 R6)
                         shift_over_esd_tol=trial._plan_settings["shift_over_esd_tol"],
+                        fall_tol=trial._plan_settings["predicted_chi2_fall_tol"],
                         # and no closing stage: the two arms are compared with
                         # each other, never with the fit, so their windows need
                         # only agree, and a trial the package discards pays for

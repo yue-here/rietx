@@ -20,6 +20,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, replace
 
+from ..schemas.plan import PREDICTED_CHI2_FALL_TOL
 from .staged import RefinementPlan, Stage
 
 #: The one stage a re-fit runs, by name.  The GUI's status bar reads a run
@@ -65,15 +66,22 @@ class _RestartPlan(RefinementPlan):
     two stages to stand still.  The one stage takes the closing fraction
     instead and there is no closing stage.  :meth:`JointRefinement.refit`,
     its leave-one-out refits and :meth:`Refinement.evaluate` run it.
+
+    ``fall_tol`` is what held that answer's shift test back (#2721), ``None``
+    for an answer that stopped on its shifts alone.
     """
 
     window_tol: float | None = None
+    fall_tol: float | None = PREDICTED_CHI2_FALL_TOL
 
     def closing_stage(self, paths=None):
         return None
 
     def stage_window_tols(self) -> list[float | None]:
         return [self.window_tol] * len(self.stages)
+
+    def _fall_tol(self) -> float | None:
+        return self.fall_tol
 
 
 def _all_at_once(plan: RefinementPlan) -> RefinementPlan:

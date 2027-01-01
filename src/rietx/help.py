@@ -8238,8 +8238,10 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
     "StageResult.predicted_chi2_fall": HelpEntry(
         title="Fall in χ² still predicted",
         description=(
-            "How much further χ² was predicted to fall in the solver's next step when "
-            "the stage ended, as a fraction of χ²: 0.02 is 2 %. An esd grows as the "
+            "How much further χ² was predicted to fall at the last point the shift "
+            "test read, as a fraction of χ²: 0.02 is 2 %. Where `termination` is "
+            "`shift_over_esd` that is the point the stage ended on. A stage that "
+            "ended another way may have taken one more step since. An esd grows as the "
             "square root of χ², so a fall left behind makes every esd about half that "
             "fraction too large. The shift test does not stop a stage while this is "
             "over 0.01. What the stage gained is `cost_initial` against `cost_final`. "

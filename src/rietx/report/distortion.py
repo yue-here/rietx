@@ -649,7 +649,8 @@ def _fit_one_stage(ref, data, free: Iterable[str], *, mode, limits, name: str):
         window_tol=settings["window_area_tol"],
         correlation_guard=settings["correlation_guard"],
         phase_support_sigma=settings["phase_support_sigma"],
-        shift_over_esd_tol=settings["shift_over_esd_tol"])
+        shift_over_esd_tol=settings["shift_over_esd_tol"],
+        fall_tol=settings["predicted_chi2_fall_tol"])
     return ref.fit(data, mode=mode, plan=plan, two_theta_limits=limits, telemetry=False)
 
 

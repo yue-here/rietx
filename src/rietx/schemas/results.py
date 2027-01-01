@@ -2583,8 +2583,10 @@ class StageResult(Base):
     #: while the step they make together still lowers χ² a lot.  The χ² is
     #: every row the solver minimises, restraint and penalty rows included,
     #: and the fall is the linear model's.  An esd grows as √χ², so a fall of
-    #: f left behind makes the esds about f/2 too wide.  A prediction about
-    #: the point the stage ended on: ``cost_initial`` and ``cost_final`` say
+    #: f left behind makes the esds about f/2 too wide.  Read at the point the
+    #: stage ended on where ``termination`` is ``shift_over_esd``; a stage the
+    #: ftol or the budget ended may have stepped once more since, and then the
+    #: reading is of the point before.  ``cost_initial`` and ``cost_final`` say
     #: what the stage gained.  ``None`` wherever ``shift_over_esd`` is, and in
     #: a result stored before the field.  Writers: that field's, copied from
     #: ``LSQOutcome.predicted_chi2_fall``.
