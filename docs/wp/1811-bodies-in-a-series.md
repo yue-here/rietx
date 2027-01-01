@@ -221,6 +221,21 @@ from issue #1558 under the 2026-11-17 ruling, sized M.
 
 ## Handover log
 
+- **2027-01-01** — A rigid body now follows the same rule as an atom and a phase, in a
+  series and in `Refinement.edit` (PR #2486, on top of #2685, WP-2429). A tie or a restraint
+  on a body stays on that body, or the change is refused and the message names it.
+  - *One rule.* `main`'s `entry_moves` and `carry_restraints` already followed a body by name,
+    so this branch's own `body_moves` over place, and its restraint code, are gone. The values
+    a series carries go through `twins.value_moves`, which now names bodies and torsions
+    too: the object the hook was given, then the same contents, then the name, never the
+    place. So a body that a hook renames and moves at once keeps its pose, where the
+    entry below started it at the declared one.
+  - *Another body in A's place, under another name,* took A's tie in an edit, with nothing
+    said, on `main` after #2685 too: a list of the same length read as entries changed where
+    they stood. Now `edit` and a series refuse it. A body under a new name is A where it alone
+    holds all that A held, which replaces the test on its atoms in the entry below.
+  - Next: as the entry below says. #2725 is its own pull request.
+
 - **2026-12-29** — `main` is merged (PR #2486), so a series can start from a fit whose bodies
   are tied, and each body starts where that fit left it. A body now keeps its pose and its
   ties when a `prepare` hook changes its place in the list.

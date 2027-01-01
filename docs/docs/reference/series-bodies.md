@@ -24,7 +24,7 @@ A series started from a `Refinement` starts each body where that fit left it, wi
 A jump of 180°, 120°, 90° or 60° in a symmetric body may be the same body relabelled.
 A series follows a rigid body, and a torsion of one, by its name: a `prepare` hook may add, remove or reorder them, and each keeps its own pose, ties, restraints and curves.
 A path numbers the bodies as the declared structure does, then each new name in the order met; `SeriesEntry.pattern_paths` gives the path in that pattern's own fitted structure.
-A renamed body is another body to the series; it keeps its pose only if it still places the same atoms and the hook does not also move it, and starts from the declared pose otherwise.
+A body the hook renames gets a path of its own and keeps its pose; another body put in its place starts at the pose the hook gives it, and a tie or a restraint on the one it replaced stops the series.
 `SeriesResult.body_trajectory` is the turn against `x`, with no point for a body no fit measured, and `plot_trajectory` takes its path, the body's with `.turn` added; `SeriesResult.body_names` lists the bodies.
 
 ## The two chains compared

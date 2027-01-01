@@ -49,6 +49,7 @@ from rietx.schemas.structure import (
     BodyTorsion,
     Cell,
     Phase,
+    Structure,
     ValueRestraint,
     ZLine,
 )
@@ -1163,22 +1164,57 @@ def test_a_body_put_in_anothers_place_is_not_that_body_renamed():
     assert list(ref._ties) == [f"{BODY}.origin.dof.0"]
 
 
-def test_a_torsion_about_another_bond_is_not_the_one_in_its_place():
-    """A torsion renamed where it stands keeps its angle; another one put in its
-    place starts at its own."""
-    def model(name, moves, angle):
-        s = body_structure(Q_TRUE)
-        body = s.phases[0].rigid_bodies[0]
-        body.torsions = [BodyTorsion(name=name, axis=(body.atoms[0], body.atoms[3]),
-                                     moves=[body.atoms[k] for k in moves], angle=angle)]
-        s.phases[0] = place_body_atoms(s.phases[0])
-        return s
+def _shuffle(structure):
+    structure.phases.reverse()
+    structure.phases[1].rigid_bodies.reverse()
+    structure.phases[1].rigid_bodies[0].torsions.reverse()
 
-    source = model("t", (1, 2), 9.0)
-    for moves, want in (((2, 1), 9.0), ((4, 5), 0.0)):
-        declared = model("u", moves, 0.0)
-        _carry_into(declared, INS.model_copy(deep=True), (source, INS), ["*"])
-        assert declared.phases[0].rigid_bodies[0].torsions[0].angle == pytest.approx(want)
+
+def _rename(structure):
+    body = structure.phases[0].rigid_bodies[1]
+    body.name, body.torsions[0].name = "x", "v"
+    body.origin.x.value, body.torsions[0].angle = 0.5, 40.0
+
+
+def _replace(structure):
+    body = structure.phases[0].rigid_bodies[1]
+    body.torsions[0] = BodyTorsion(name="w", axis=body.torsions[0].axis, moves=[body.atoms[4]])
+    structure.phases[0].rigid_bodies[0] = structure.phases[0].rigid_bodies[0].model_copy(
+        update={"name": "D", "template": [[2 * x for x in row] for row in c6br()]}, deep=True)
+
+
+@pytest.mark.parametrize("hook, a, b, t, u", [
+    (_shuffle, (1, 1), (1, 0), 1, 0), (_rename, (0, 0), (0, 1), 0, 1),
+    (_replace, None, (0, 1), None, 1)])
+def test_a_value_follows_the_body_and_the_torsion_a_hook_was_given(hook, a, b, t, u):
+    """What a hook did to the bodies, for the values they hold: the object it was
+    given, then the same contents, then the name, and never the place.  A body or a
+    torsion put where another stood takes nothing from it."""
+    from rietx.crystallography.twins import handed_over, renumber_path, value_moves
+
+    phase = two_body_structure(Q_TRUE, Q_TRUE).phases[0]
+    body = phase.rigid_bodies[1]
+    body.torsions = [BodyTorsion(name=n, axis=(body.atoms[0], body.atoms[3]),
+                                 moves=[body.atoms[k]]) for n, k in (("t", 1), ("u", 2))]
+    other = phase.model_copy(update={"name": "other"}, deep=True)
+    structure = Structure(phases=[phase, other])
+    was, handed = structure.model_copy(deep=True), handed_over(structure)
+    hook(structure)
+    there, back = value_moves(was, structure, handed)
+
+    def at(place, rest=""):
+        return None if place is None else (
+            f"phases.{place[0]}.rigid_bodies.{place[1]}{rest}")
+
+    assert renumber_path(at((0, 0), ".origin.x"), there) == at(a, ".origin.x")
+    assert renumber_path(at((0, 1), ".rotation.0"), there) == at(b, ".rotation.0")
+    for was_t, now_t in ((0, t), (1, u)):
+        here = at((0, 1), f".torsions.{was_t}.twist")
+        now = None if now_t is None else at(b, f".torsions.{now_t}.twist")
+        assert renumber_path(here, there) == now
+        assert now is None or renumber_path(now, back) == here
+    if hook is _replace:
+        assert back[at((0, 0))] is None and back[at((0, 1), ".torsions.0")] is None
 
 
 @pytest.mark.parametrize("refined", [True, False])
