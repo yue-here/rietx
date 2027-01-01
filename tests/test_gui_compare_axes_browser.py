@@ -11,6 +11,7 @@ Skips without playwright, as every browser file does, so CI never runs it.
 
 from __future__ import annotations
 
+import contextlib
 import threading
 
 import pytest
@@ -187,11 +188,9 @@ def test_a_preview_moves_neither_axis(window, compare):  # noqa: F811
     assert _labels(page, 0, 1) == was
 
 
-def test_a_running_fit_is_held_on_both_graphs(window, monkeypatch):  # noqa: F811
-    monkeypatch.setenv("RIETX_TELEMETRY", "1")
-    session, state, page = window
-    node = _taller(session, page)
-    _tab(page)
+@contextlib.contextmanager
+def _agent_fitting(page, state, node: str):
+    """An agent's copy that keeps fitting from ``node``, once its curve is on screen."""
     copy = attach(state_dir=state).copy_project()
     # it starts from the taller step, and frees nothing that brings it down
     copy.refinement.checkout(node)
@@ -207,6 +206,18 @@ def test_a_running_fit_is_held_on_both_graphs(window, monkeypatch):  # noqa: F81
     fit.start()
     try:
         expect(page.locator(".legend")).to_contain_text("Agent's fit", timeout=60000)
+        yield
+    finally:
+        done.set()
+        fit.join(120)
+
+
+def test_a_running_fit_is_held_on_both_graphs(window, monkeypatch):  # noqa: F811
+    monkeypatch.setenv("RIETX_TELEMETRY", "1")
+    session, state, page = window
+    node = _taller(session, page)
+    _tab(page)
+    with _agent_fitting(page, state, node):
         _held(page, 2)
         _forget(page)
         _graph(page, "Peaks")
@@ -217,9 +228,60 @@ def test_a_running_fit_is_held_on_both_graphs(window, monkeypatch):  # noqa: F81
         _frames(page, 5)
         _forget(page)  # what the other view drew; the next curve to arrive draws again
         _held(page, figures)
-    finally:
-        done.set()
-        fit.join(120)
+
+
+#: Each canvas's strokes since it was last cleared, in order: the ink's token, and
+#: whether it was dashed. An ink of no curve is left out.
+ORDER = """() => {
+  const P = CanvasRenderingContext2D.prototype;
+  const pen = document.createElement('canvas').getContext('2d'), names = {};
+  for (const name of ['obs', 'calc', 'diff', 'compare']) {
+    pen.strokeStyle = getComputedStyle(document.body).getPropertyValue('--plot-' + name).trim();
+    names[pen.strokeStyle] = name;
+  }
+  const clear = P.clearRect, stroke = P.stroke;
+  P.clearRect = function (...a) { this.canvas.__strokes = []; return clear.apply(this, a); };
+  P.stroke = function (...a) {
+    const name = names[this.strokeStyle], all = (this.canvas.__strokes ??= []);
+    const said = name + (name === 'compare' && this.getLineDash().length ? ' dashed' : '');
+    if (name && all.at(-1) !== said) all.push(said);
+    return stroke.apply(this, a);
+  };
+}"""
+
+
+def test_a_running_fit_lies_under_the_last_fit_and_a_compared_step_over_it(window, monkeypatch):  # noqa: F811
+    """`gui/STYLE.md` § Plots. Both views of the Peaks graph drew the running fit
+    over the last one, where the Pattern graph drew it under (WP-2378)."""
+    monkeypatch.setenv("RIETX_TELEMETRY", "1")
+    session, state, page = window
+    node = _taller(session, page)
+    _compare(page, node)
+    page.evaluate(ORDER)
+
+    def drawn(where: str, *want: list[str]) -> None:
+        def got() -> list[list[str]]:
+            strokes = page.evaluate("s => [...document.querySelectorAll(s)].map((c) => c.__strokes ?? [])",
+                                    f"section.graphs {where}")
+            # another light-theme mark on the Pattern graph is drawn in the difference's grey
+            return [[s for s in got if s in of] for got, of in zip(strokes, want, strict=False)]
+        # the canvases are drawn again when the next curve arrives
+        _until(page, lambda: all("compare dashed" in s for s in got()), f"the running fit is on {where}", timeout=60)
+        assert got() == list(want)
+
+    with _agent_fitting(page, state, node):
+        # the main pane, then the residual pane
+        drawn("canvas", ["compare dashed", "obs", "calc", "compare"], ["compare dashed", "diff", "compare"])
+        _graph(page, "Peaks")
+        page.wait_for_selector(".peaksgraph figure")
+        figures = page.locator(".peaksgraph figure").count()
+        drawn("figure canvas", *[["compare dashed", "obs", "calc", "compare",
+                                              "compare dashed", "diff", "compare"]] * figures)
+        page.locator(".peaksgraph").get_by_role("button", name="Peak shape alone", exact=True).click()
+        _until(page, lambda: not page.evaluate(
+            "() => [...document.querySelectorAll('.peaksgraph figure canvas')].some((c) => c.__strokes.includes('obs'))"),
+            "the other view is drawn")
+        drawn("figure canvas", *[["compare dashed", "calc", "compare"]] * figures)
 
 
 def test_two_quick_clicks_add_two_peaks(window):  # noqa: F811
