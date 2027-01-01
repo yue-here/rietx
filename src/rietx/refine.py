@@ -128,6 +128,7 @@ from .model.absorption import (
 from .model.components import EXTRA_TICK_KEY
 from .model.forward import (
     AXIAL_PATHS,
+    LEBAIL_INTENSITY_FLOOR,
     PHASE_SUPPORT_SIGMA,
     WINDOW_AREA_TOL,
     CompiledModel,
@@ -20599,7 +20600,15 @@ def _replay_parts(tree: RefinementTree, node_id: str, data: PatternData, *,
     model = _compile_step(node, structure, instrument, data, table,
                           orbit_split=sites.split)
     _fix_uncounted_rows(tree, node, model, table)
+    as_stored = _extracted_by_the_old_rule(tree, node)
     if state.reflections:
+        if as_stored:
+            # a line the cell brought in by the range's end since the stage's
+            # compile has no stored intensity, and the step's curve did not draw
+            # it.  No extraction follows to replace the compile's flat start
+            for cp in model.phases:
+                if cp.hkl_intensity is not None:
+                    cp.hkl_intensity[:] = LEBAIL_INTENSITY_FLOOR
         # _restore_lebail skips a phase fitted from its structure (WP-2321)
         _restore_lebail(state.reflections, model)
     _draw_without_atoms(model, structure)
@@ -20628,7 +20637,7 @@ def _replay_parts(tree: RefinementTree, node_id: str, data: PatternData, *,
             table.decode(table.x0()), lebail_cycles=node.action.lebail_cycles,
             lebail_tol=node.action.lebail_tol,
             extract=(all(d.code != "STAGE_NOT_FINITE" for d in node.diagnostics)
-                     and not _extracted_by_the_old_rule(tree, node)))
+                     and not as_stored))
     if esds and model.pawley is not None:
         # each intensity's esd is on the step already
         model.pawley.stderr = _recorded_pawley_stderr(state.reflections, model)

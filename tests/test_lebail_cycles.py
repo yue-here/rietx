@@ -676,6 +676,39 @@ def test_a_step_from_before_the_whole_pattern_rule_draws_what_it_stored(
     assert (drawn > 1.5 * asked) is drawn_as_stored
 
 
+def test_a_step_drawn_as_stored_draws_no_line_it_did_not_store():
+    """The cell brings a seventh line within reach of the range's end after the stage's
+    compile listed six.  Left at the compile's flat start, its tail stood 700 counts
+    high at the last channel and the replay read Rwp 1.70 % for a recorded 1.42 %."""
+    def start(a):
+        ins = rx.Instrument.bragg_brentano()
+        ins.profile.w.value, ins.profile.x.value = 0.02, 0.2
+        ins.background = BackgroundChebyshev.with_terms(1)
+        ins.background.coefficients[0].value = 5000.0
+        return lebail_scaffold("P m -3 m", [a] * 3 + [90.0] * 3), ins
+
+    grid = np.arange(20.0, 80.0, 0.02)
+    flat = rx.PatternData(two_theta=grid.tolist(), intensity=[5000.0] * grid.size)
+    structure, ins = start(4.1569)
+    model = compile_model(structure, ins, flat, mode="lebail")
+    table = ParameterTable(structure, ins)
+    model.phases[0].hkl_intensity[:] = 900.0
+    y = np.random.default_rng(0).poisson(model.evaluate(table.decode(table.x0())))
+    data = rx.PatternData(two_theta=grid.tolist(), intensity=y.astype(float).tolist())
+    ref = rx.Refinement(*start(4.1569 * 0.998))
+    ref.fit(data, mode="lebail", two_theta_limits=(20.0, 62.7), telemetry=False,
+            plan=rx.RefinementPlan(stages=[Stage("cell", [
+                "phases.*.cell.*", "instrument.background.*"])],
+                lebail_passes=1, closing_window_tol=None))
+    node = ref.history[ref.history.order[-1]]
+    now = compile_model(node.state.structure, node.state.instrument, data, mode="lebail",
+                        two_theta_limits=(20.0, 62.7))
+    assert len(now.phases[0].reflections) == len(node.state.reflections[0].intensity) + 1
+    node.schema_version = "0.64"
+    drawn = rx.replay(ref.history, node.id, data).statistics.rwp
+    assert drawn == pytest.approx(node.metrics.statistics.rwp, rel=5e-3)
+
+
 def test_the_settings_cross_every_copy_of_a_stage():
     stage = Stage("s", ["phases.*.cell.*"], lebail_cycles=11, lebail_tol=2e-3)
     assert (StageSpec.from_stage(stage).lebail_cycles,

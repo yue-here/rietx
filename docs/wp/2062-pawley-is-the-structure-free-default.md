@@ -938,7 +938,9 @@ fail. It is part of why Pawley loses 12 of 130 here, where the 21st session coun
 
 *Gates.* GATES
 
-*Code review.* REVIEW
+*Code review* (`/code-review high --fix`). Five findings, all fixed: the stop scaled by unlifted counts, the validation record's two SRM 660c rows, the
+manual's R_Bragg denominator (Σ|I_o|), the wording of `lebail_tol = 0` in three places, and a stored step that drew a line at the range's end it had no
+intensity for. A test holds the last one.
 
 *Generality* (the `generality-review` judge, on the seven changed audit rows and four rules the table cannot see).
 
