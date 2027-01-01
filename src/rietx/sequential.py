@@ -1915,10 +1915,12 @@ def _constraints_of(ref: Refinement) -> Callable[[int, Refinement], None] | None
                                 through=member._from_declared[0])
         member._variables = {n: v.model_copy(deep=True) for n, v in variables.items()}
         member._ties = {p: t.model_copy(deep=True) for p, t in ties.items()}
-        member._carry_twin_moves(moves, member._twin_findings)
+        as_declared: dict[str, str] = {}
+        member._carry_twin_moves(moves, member._twin_findings, as_declared)
         entries = member._entries_from_declared.named
         if entries:
-            member._renumber_registers(lambda p: renumber_entry(p, entries), _NO_ENTRY)
+            member._renumber_registers(lambda p: renumber_entry(p, entries), _NO_ENTRY,
+                                       followed=as_declared)
         if counts:
             if member._answer_split is None:    # a warm start brings its own
                 member._answer_split = {now: at for p, at in counts.items()
@@ -3071,6 +3073,7 @@ class SequentialRefinement:
             _into_series_numbering(entry, moves)
             entry.floored = [renumber_path(p, moves) or p for p in best_ref._floored]
             entry.held_values = _held_values(best_ref, moves)
+            entry.dropped = [*best_ref._dropped, *best_ref._ties_not_applied()]
             entry.held_shift_over_esd = _held_shift_over_esd(best_ref, data, moves)
             if len(tried) > 1:
                 entry.rwp_warm = rwp_of.get(tried[0])
@@ -3235,6 +3238,7 @@ class SequentialRefinement:
         """
         structure = self.structure.model_copy(deep=True)
         instrument = self.instrument.model_copy(deep=True)
+        dropped: list[str] = []
         displaced: list[str] = []
         opened: dict[str, tuple[float, float]] = {}
         # the declared paths in this pattern's structure and back, past ``prepare``
@@ -3297,6 +3301,7 @@ class SequentialRefinement:
                              history=self._history_spec(label + history_suffix))
         ref._from_declared = (hooked, unhooked)
         ref._entries_from_declared = entries
+        ref._dropped = list(dropped)
         if previous is not None and previous_split:
             ref._answer_split = _counts_carried(previous_split, previous[0], ref.structure,
                                                 _onto(previous, hooked))

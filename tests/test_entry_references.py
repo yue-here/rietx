@@ -379,8 +379,49 @@ def test_a_series_drops_what_named_a_background_it_replaces(kind):
     ref = _model(_chebyshev(), kind, C.format(3), C.format(1))
     seen: list = []
     with pytest.warns(UserWarning, match="were dropped"):
-        _series(ref, lambda index, instrument: _put(_spline)(instrument), seen)
+        series = _series(ref, lambda index, instrument: _put(_spline)(instrument), seen)
     assert [named for named, _ in seen] == [set(), set()]
+    for entry in series.result_.entries:
+        (said,) = entry.dropped
+        assert C.format(3) in said
+
+
+def test_a_series_says_which_pattern_lost_its_constraint():
+    """The warning names no pattern, and the saved result held nothing."""
+    def prepare(index, instrument):
+        if index == 1:
+            _put(_spline)(instrument)
+    ref = _model(_chebyshev(), "tie", C.format(3), C.format(1))
+    with pytest.warns(UserWarning, match="were dropped"):
+        series = _series(ref, prepare, [], n=3)
+    saved = type(series.result_).model_validate_json(series.result_.model_dump_json())
+    assert [e.dropped for e in saved.entries] == [[], [f"the tie {C.format(3)} = 1·{C.format(1)}"],
+                                                  []]
+
+
+def test_a_series_entry_lists_what_constrain_dropped_and_not_what_it_took_off():
+    def constrain(index, member):
+        if index == 0:
+            member.untie(C.format(3))
+        else:
+            _edit(member, _put(_spline))
+    ref = _model(_chebyshev(), "tie", C.format(3), C.format(1))
+    series = rx.SequentialRefinement(ref)
+    series.fit([_pattern(ref)] * 2, plan=PLAN, constrain=constrain)
+    assert [len(e.dropped) for e in series.result_.entries] == [0, 1]
+
+
+def test_a_series_entry_names_a_dropped_tie_as_it_was_declared():
+    """``prepare`` puts a phase in front, so the tie is on ``phases.1`` when its source goes."""
+    def prepare(index, data, structure, instrument):
+        extra = structure.phases[0].model_copy(deep=True, update={"name": "extra"})
+        structure.phases.insert(0, extra)
+        instrument.background = _spline()
+    ref = _model(_chebyshev(), "tie", "phases.0.lor_size", C.format(1))
+    series = rx.SequentialRefinement(ref)
+    with pytest.warns(UserWarning, match="were dropped"):
+        series.fit([_pattern(ref)], plan=PLAN, prepare=prepare)
+    assert series.result_.entries[0].dropped == [f"the tie phases.0.lor_size = 1·{C.format(1)}"]
 
 
 @pytest.mark.parametrize("kind", ["tie", "value"])

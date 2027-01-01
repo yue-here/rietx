@@ -4507,6 +4507,9 @@ class Refinement:
         #: (WP-2341, clause 8).  A row set ``True`` on the models is freed on
         #: top of it by every table build, and one set ``False`` is held.
         self._free_paths: list[str] = []
+        #: each tie and restraint a change of the model dropped, in the words of
+        #: the warning that said so.  A series reads it (``SeriesEntry.dropped``)
+        self._dropped: list[str] = []
         #: ``instrument.profile.y`` as the last stage that refined it left it,
         #: ``None`` until one has.  Compared with the Y a report reads
         #: (:meth:`_instrument_y_refined`)
@@ -5289,7 +5292,8 @@ class Refinement:
             new_target = renumber(target)
             terms = [(renumber(p), c) for p, c in spec.terms]
             if new_target is None or any(p is None for p, _ in terms):
-                dropped.append(f"the tie {target} = {spec.describe()}")
+                # as it was declared, where an earlier pass moved it
+                dropped.append(named.pop(target, f"the tie {target} = {spec.describe()}"))
                 continue
             ties[new_target] = spec.model_copy(update={"terms": terms})
             if (new_target, terms) != (target, list(spec.terms)):
@@ -5300,6 +5304,7 @@ class Refinement:
             followed.clear()
             followed.update(named | moved)
         if dropped:
+            self._dropped += dropped
             warnings.warn(_ties_dropped_message(dropped, what), UserWarning,
                           stacklevel=stacklevel)
 
@@ -5838,7 +5843,7 @@ class Refinement:
         # the registers the reconciliation below rewrites, put back if the
         # proposed model is refused once the constraints are on its table
         registers = {k: type(self.__dict__[k])(self.__dict__[k]) for k in
-                     ("_ties", "_free_paths", "_held")
+                     ("_ties", "_free_paths", "_held", "_dropped")
                      if k in self.__dict__}
         rows = self._rows_named(candidate)
         # Reconcile the user constraints with the model being accepted, here
@@ -5851,9 +5856,9 @@ class Refinement:
         with warnings.catch_warnings(record=True) as said:
             if ties_lost:
                 self._ties = {p: s for p, s in self._ties.items() if p not in ties_lost}
-                warnings.warn(_ties_dropped_message(
-                    [f"the tie {p} = {s.describe()}" for p, s in ties_lost.items()],
-                    _NO_ATOM), UserWarning, stacklevel=2)
+                lost = [f"the tie {p} = {s.describe()}" for p, s in ties_lost.items()]
+                self._dropped += lost
+                warnings.warn(_ties_dropped_message(lost, _NO_ATOM), UserWarning, stacklevel=2)
             if rows is not None:
                 self._free_paths = [p for p in self._free_paths
                                     if p in rows or is_variable_path(p)]
@@ -5868,6 +5873,7 @@ class Refinement:
             self._free_background_rows(background)
             self._declare_variables(table)
             applied = self._apply_ties(table)
+            self._dropped += self._ties_not_applied()
             self._ties = {p: s for p, s in self._ties.items() if p in applied}
             # What a run left free is that parameter's: one the edit removes or
             # declares anew takes it along, so a correction switched off and on
@@ -5893,6 +5899,7 @@ class Refinement:
                 candidate, lambda p: p in now and p not in table._paths)
             restraints_dropped += went
         if restraints_dropped:
+            self._dropped += restraints_dropped
             warnings.warn(restraints_dropped_message(restraints_dropped), UserWarning,
                           stacklevel=2)
         followed += [f"{was} is now {p} = {self._ties[p].describe()}"
@@ -7009,6 +7016,11 @@ class Refinement:
                 f"were dropped: {'; '.join(dropped)}. Symmetry outranks a user "
                 "tie.", UserWarning, stacklevel=3)
         return self._applied_ties
+
+    def _ties_not_applied(self) -> list[str]:
+        """Each tie the last table built could not take, in the words of a dropped one."""
+        return [f"the tie {p} = {s.describe()}" for p, s in self._ties.items()
+                if p not in self._applied_ties]
 
     def _tie_entry(self, table: ParameterTable, path: str, *, role: str):
         """The entry ``path`` names, refusing with the reason a tie cannot use it.

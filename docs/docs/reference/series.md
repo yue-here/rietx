@@ -175,6 +175,8 @@ It does not take the plan, mode, fit range, `backend`, `solver` or extracted int
 Built from `ref.structure` and `ref.instrument` instead, it takes the models alone, and a tied parameter refines freely.
 A `Refinement` brings its instrument, so passing one beside it raises a `TypeError`.
 
+Where `prepare` replaces or removes what one of them names, that pattern is fitted without it, and its `SeriesEntry.dropped` lists it.
+
 `constrain` declares them pattern by pattern, after those of the `Refinement` the series started from ([How to tie parameters together](../guides/tie.md)).
 
 <!-- api-doc: no-exec — it refines the reader's own series of patterns -->
@@ -262,6 +264,7 @@ A series is where one unread warning multiplies: in the in-situ run this diagnos
 | `SeriesEntry.floored` | the moment modulus paths that reached the kept attempt at their floor, because the pattern it warm-started from did not support them; empty when the kept attempt started cold |
 | `SeriesEntry.held_values` | each path `declare` or the `constrain` hook held on this pattern, with its value, site coordinate DOFs left out; `None` where nothing was held |
 | `SeriesEntry.held_shift_over_esd` | per held path, how many esds this pattern's data would move it if freed alone, signed, with no threshold; `None` where nothing was held, or for a path no fit could free or the data cannot see |
+| `SeriesEntry.dropped` | each tie and restraint this pattern was fitted without, because `prepare` or `constrain` removed what it named; empty where none was, `None` in a series stored before the field |
 | `SeriesEntry.pattern_paths` | this pattern's own path, where it differs |
 | `SeriesEntry.node_id`, `SeriesEntry.tree_id` | where this pattern's history lives |
 
