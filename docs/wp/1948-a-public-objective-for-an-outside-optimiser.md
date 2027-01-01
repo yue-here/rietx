@@ -3,7 +3,7 @@
 Milestone: unscheduled · Status: ⬜
 Track: Candidates — named on a use case, not yet on a measurement
 Depends on: 1947 (the evaluation without a solve); 1938 (the parameter coordinates)
-Priority: P4 2026-10-11 — one embedder drives the pattern half through private names and pins `rietx<1.6` (P3 by the rubric), down a rung until 1947 lands; 1938 settled θ as physical units (#883)
+Priority: P2 2027-01-01 — was P4: 1947 and 1938 shipped, so nothing blocks it (P3 by the rubric, a workaround covers it); up a rung on the maintainer's instruction, since it is the one open request from an outside project and that project pins `rietx<1.6` to reach private names
 
 ## Goal
 
@@ -140,3 +140,8 @@ An L-BFGS-B minimisation driven only through public names reaches the χ² of
   factor is applied. No open WP owns it: WP-1515 scopes and builds nothing,
   WP-1513 carries a skill row only, and WP-1945 is the Jacobian's build
   cost. *Next:* wait for WP-1938, then task 1.
+- **2027-01-01** — re-rated P4 to P2 on the maintainer's instruction. Both
+  dependencies have shipped: 1938 in #883, and 1947's `Refinement.evaluate` in
+  #1640. Context's transform findings (the softplus scale column, `bounds()`
+  returning −∞) describe `d80ca5f4`, before 1938. No code was written.
+  *Next:* task 1, on the current tree.
