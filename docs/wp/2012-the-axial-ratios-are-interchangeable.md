@@ -346,6 +346,7 @@ set from each pattern, up to five plan and mode pairs, 286 in all, tied starts o
 | CPD corundum | 0.1297, 0 | 0.1297, 0 | 0.1297, 0 | 0.1311, 0.0347(7) |
 
 - Brucite and the ceria each change between 0.0125 and 0.015, in 45 of 45 starting widths, backgrounds and cells, by Pawley.
+  The ceria does so under `lab_bragg_brentano`. Under a plan that ends on the axial stage it reads 0.0199 from every start.
 - Eleven other CPD patterns read S/L 0.029 to 0.033 from every start. One diffractometer has one axial geometry, so an S/L of 0
   on brucite, corundum or mixture 1b is unlikely. That is an inference, with no independent measurement of the slits.
 - Brucite's cell does not choose: a is 3.14806(29) Å at S/L 0, 3.14973(13) at 0.030, and 3.14714 in mixture 2.
@@ -364,7 +365,7 @@ the zero shift outside theirs. So those two patterns still end at or near 0.
 **Not fixed.** A plan of the caller's own that ends on the axial stage, with no closing stage, cuts its last windows at the start.
 SRM 660c then ends at S/L 0.0303(2) from 0.005 to 0.02, and at 0.0313 with a closing stage. The two lab presets do not.
 
-`AXIAL_START_TAIL_FWHM` keeps its 1. Brucite and the ceria give one answer from 0.5 to 10, and end near 0 from 0.1 and 0.25.
+`AXIAL_START_TAIL_FWHM` keeps its 1. Brucite and the ceria start at 0.015 from 0.5 to 10, and end near 0 from 0.1 and 0.25.
 
 ### 2026-12-26 (tied start) — a tied pair starts at 0.01 (ghostshift runner, branch `upgrade-rehearsal-1226`)
 

@@ -10493,7 +10493,7 @@ ROWS: tuple[Row, ...] = (
                   "0.015, 0.02, 0.03 and 0.04: no fit lost from any, DRX_33 included; under "
                   "the two lab presets four laboratory patterns depend on the start. By Pawley CPD brucite "
                   "ends at S/L 0 from 0.0125 and below and at 0.030 from 0.015 up, and "
-                  "a round-robin ceria at 0.002 with an esd of 0.22 and at 0.0198, each in 45 of "
+                  "a round-robin ceria near 0 and at 0.0198 (under lab_bragg_brentano only), each in 45 of "
                   "45 starting widths, backgrounds and cells. Brucite's cell does not say which "
                   "answer is right: a 3.14806(29) at S/L 0, 3.14973(13) at 0.030, 3.14714 in "
                   "mixture cpd-2. By Rietveld with no texture (Rwp 0.46 to 0.55) brucite still "
@@ -10540,7 +10540,7 @@ ROWS: tuple[Row, ...] = (
                   "Rwp; from 0.1 to 10 none does (development data)"),
         grounds=("A starting value inside a flat range, three decades on the simulations and "
                  "two on those real patterns. Since a tied pair starts at 0.015, CPD brucite and a "
-                 "laboratory ceria by Pawley give one answer from 0.5 to 10, and at 0.1 and 0.25 "
+                 "laboratory ceria by Pawley start there at every share from 0.5 to 10, and at 0.1 and 0.25 "
                  "start under 0.0125 and end on or near a false 0 (2027-01-01); 1 reads "
                  "as a tail as long as its peak is wide, and leaves the laboratory starts where "
                  "they were measured. The weight is each line's share of the pair's Fisher "

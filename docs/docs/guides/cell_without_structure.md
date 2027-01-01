@@ -51,7 +51,7 @@ Over an ordinary range both look much like a change of cell.
 <!-- output of examples/guides/cell_without_structure.py -->
 ```text
 displacement  a 4.1568464(99)    +5 ppm,  +2.1 esd  Rwp 0.0799
-zero          a 4.157207(16)    +92 ppm, +24.1 esd  Rwp 0.0867
+zero          a 4.157208(16)    +92 ppm, +24.1 esd  Rwp 0.0867
 both          a 4.156683(43)    -35 ppm,  -3.4 esd  Rwp 0.0790
 ```
 
@@ -81,7 +81,7 @@ This is the fluorapatite of the GSAS-II tutorial:
 ```text
 displacement  a 9.373329(59) c 6.887083(56) Rwp 0.0769
 zero          a 9.372404(69) c 6.886397(62) Rwp 0.0766
-both          a 9.36873(70)  c 6.88368(52)  Rwp 0.0760
+both          a 9.36874(70)  c 6.88368(52)  Rwp 0.0760
 {'FLAT_DIRECTION'}
 ```
 
