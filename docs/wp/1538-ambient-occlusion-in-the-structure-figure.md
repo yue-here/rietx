@@ -231,6 +231,19 @@ bit for bit. The before-and-after pairs are committed and looked at.
 
 ## Handover log
 
+### 2027-01-01 — the last two answers recorded, and `main` merged in
+
+Both questions of 2026-12-23 are answered, so no look question is open. No code changed here.
+
+- **The dark middle of a block of cells:** Yue was sent the LaB6 3×3×3 picture on 2027-01-01
+  and accepted it while the option is off by default (PR #1641, round 2 review). It is looked at again with
+  the kernel (#1647).
+- **The bias stays 0.01** in ellipsoid mode too: settled by Claude under Yue's ruling of
+  2026-12-15, which set 0.01. It is also the value ChimeraX's user documentation states.
+- **Merged:** `main` at `b6e7b0547f`. Only the built GUI conflicted, and it was rebuilt from the
+  merged sources.
+- **Next:** the squash merge of #1641, then #1647, the kernel first.
+
 ### 2026-12-23 — the maintainer's rulings recorded, and a review pass with five fixes
 
 The look is settled. On 2026-12-15 the maintainer took all four leans of `1538-screenshots/README.md`: 64
