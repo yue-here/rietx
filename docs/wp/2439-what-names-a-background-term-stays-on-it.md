@@ -21,13 +21,68 @@ Where rietx cannot tell which term that is, it stops and says so.
 - **The tier of each rule this WP adds.** None. A tie read onto its own term is arithmetic, and a refusal is Design
   Rule 1's "an input that leaves a choice open is surfaced". No threshold is added.
 
+## Design
+
+Measured on `67e44106ab`. "Each kind" is a tie as target and as source, a linear and a formula restraint, and a value
+restraint. 65 of the 84 cases in `tests/test_entry_references.py` fail there.
+
+| The change | Before | Now |
+|---|---|---|
+| `edit`: a background of another kind, both with `c` terms | every kind on the new term of that number, no word | dropped with a warning |
+| `edit`: the same, to or from placed points | dropped with a warning | the same |
+| `edit`: a P-spline knot added or removed | every kind stays on the number | follows its cubic, or is dropped with a cubic that went |
+| in place, then `fit`, `run_stage`, `edit` or a verb: another kind, a point or a component put in front, a list reordered | every kind on another entry, no word | refused |
+| series started from a fit: `prepare` adds or removes a point or a component | the tie stays on the number | follows its entry |
+| the same series, a restraint | follows on the first pattern, then lands on the added hump on the second | follows on each |
+| series: `prepare` puts a hump at 12° in front of one at 20° | the 20° hump starts the next pattern at 12° | each starts from its own |
+| `merge`: one branch put a hump in front, the other raised the old one | the height went to the new hump | goes to its own |
+| `merge`: one branch replaced the background | the old coefficients went into the new one | none do |
+| `cherry_pick` of a stage on a term or a component | freed what has its number now | frees its own, or is left out with a warning |
+
+**What tells an entry** (`twins.instrument_moves`). A P-spline's coefficient is told by the five knots under its cubic.
+A Chebyshev coefficient is told by its order, which is its number. A component is the same object first and then the
+same content. The rest is WP-2382's rule.
+
+**In place, the objects tell.** `Refinement._lists_known` holds the lists as the constraints were declared on them, and
+`_settle_phases` compares. This is WP-2429's mechanism for phases.
+
+**A series hands values by object and content** (`twins.HookedEntries`). The maps run from the previous pattern back to
+the declared instrument, so a hook that acts on one pattern alone leaves the next one's start right.
+
+### Not generalised
+
+- The free set keeps a background's `c` terms by number, as before. Nobody declared it. A Chebyshev of five terms
+  replaced by a spline of seven leaves the last two unfreed in a `run_stage` that frees no background. The blind check
+  would drop the old terms from the set, and that changes what a run continues with where nothing was declared. It is
+  left for the maintainer.
+- A phase's own lists (peak equations, rigid bodies, distortion modes) changed in place, and their values in a series or a
+  merge. A tie on one does follow in a series now. Bodies are WP-1811's.
+- A series' trajectory of a component is read by its number, so a pattern where `prepare` added one in front reports
+  the added one there.
+- A March-Dollase coefficient given another axis keeps its tie. The edit changed the phase it stands on, and not a list.
+- A fixed curve of the same kind with other data keeps what names its `scale`.
+
+### Settled by Claude
+
+Under Design Rules 1 and 5 and WP-2429's approved rule. A blind `decision-check`, given the options and no pick, chose the
+same on each. Most important first.
+
+1. **A list changed in place refuses.** Alternative: renumber with a warning.
+2. **Another kind of background drops what named the old one, with a warning.** The old term is known to be gone. This is
+   what an edit to placed points already did. Alternatives: refuse, or keep the number between the two kinds that use
+   Chebyshev polynomials. The second is another quantity, since one of them is a correction on a blank.
+3. **A P-spline's coefficient follows its cubic.** Alternative: refuse where the cubic went. The check would
+   also drop a tie where one knot is moved and the count stays. Here it stays, as it does on a placed point that is moved.
+4. **A series never hands a value by place, and says nothing.** WP-2429's fourth call.
+5. **A series drops a started tie where `prepare` replaces the background.** Alternative: refuse the series.
+
 ## Tasks
 
-- [ ] Reproduce each gap, for each kind of reference and each call.
-- [ ] `edit`: a background of another kind, and a P-spline whose knots change.
-- [ ] The instrument's lists changed in place.
-- [ ] A series: the ties it was started with, and the values one pattern hands the next.
-- [ ] `merge` and `cherry_pick`.
+- [x] Reproduce each gap, for each kind of reference and each call.
+- [x] `edit`: a background of another kind, and a P-spline whose knots change.
+- [x] The instrument's lists changed in place.
+- [x] A series: the ties it was started with, and the values one pattern hands the next.
+- [x] `merge` and `cherry_pick`.
 
 ## Non-goals
 
