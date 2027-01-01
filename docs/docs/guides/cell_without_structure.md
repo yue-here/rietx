@@ -19,7 +19,7 @@ The pattern is NIST's own scan of SRM 660c, a LaB₆ powder with a certified lat
 
 <!-- output of examples/guides/cell_without_structure.py -->
 ```text
-a 4.1568460(99) Å  displacement -0.07622(79) mm  Rwp 0.0799
+a 4.1568464(99) Å  displacement -0.07625(79) mm  Rwp 0.0799
 ```
 
 A Pawley fit refines each reflection's intensity, so the lattice parameters answer to the peak positions alone {cite}`pawley1981`.
@@ -50,7 +50,7 @@ Over an ordinary range both look much like a change of cell.
 
 <!-- output of examples/guides/cell_without_structure.py -->
 ```text
-displacement  a 4.1568460(99)    +5 ppm,  +2.0 esd  Rwp 0.0799
+displacement  a 4.1568464(99)    +5 ppm,  +2.1 esd  Rwp 0.0799
 zero          a 4.157207(16)    +92 ppm, +24.1 esd  Rwp 0.0867
 both          a 4.156683(43)    -35 ppm,  -3.4 esd  Rwp 0.0790
 ```

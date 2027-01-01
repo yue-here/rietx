@@ -584,8 +584,8 @@ def axial_start_scale(model: CompiledModel, values: dict[str, float]) -> float:
     reflection weighted by what the data see of its response to a²: (z·g)²,
     with z its contribution ‖y/σ‖ (:meth:`CompiledModel.reflection_support`).
     A strong low-angle line then sets the start, and a line too weak to see
-    does not.  The two starts' sum is what is sized, so a tied pair, both at
-    the smaller, starts on 0.44 of that tail.  ``model`` is a compile of the pattern and ``values`` the state
+    does not.  The two starts' sum is what is sized, and a tied pair's sum is
+    the same.  ``model`` is a compile of the pattern and ``values`` the state
     the stage found.  Capped at 1, and 1 where nothing is seen.
     """
     weight = moment = 0.0
@@ -612,8 +612,10 @@ def axial_lift_start(path: str, table, scale: float = 1.0) -> float:
     value its partner ratio has when it is written (WP-1955).  ``table`` is the
     pattern's ``ParameterTable`` and ``path`` its own name there.
 
-    **A tied pair starts at the smaller number**, since the profile's reach
-    below 2θ goes as (S/L + H/L)² and one number is written to both (WP-2012).
+    **A tied pair starts at the mean of the two numbers, 0.015**, so its sum,
+    and the tail that goes as (S/L + H/L)², are those of an untied pair
+    (WP-2012).  From 0.0125 and below, two laboratory patterns end on or near 0,
+    where a second minimum or a flat stretch stands.  From 0.015 they end at 0.030 and 0.020.
 
     Equal values put the pair on the S/L = H/L line, where the two columns are
     identical and a step keeps them so, and a fit there can end ``converged``
@@ -633,7 +635,7 @@ def axial_lift_start(path: str, table, scale: float = 1.0) -> float:
     if partner is None:
         return own
     if partner.tie is not None and [src for src, _ in partner.tie.terms] == [path]:
-        return min(own, other)
+        return 0.5 * (own + other)
     return other if table.decode(table.x0())[partner.path] == own else own
 
 

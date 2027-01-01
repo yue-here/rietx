@@ -387,7 +387,8 @@ PARAMETER_HELP: dict[str, HelpEntry] = {
             "low-angle peaks lean toward low 2θ. Refine it on a standard, with "
             "`axial_hl` held at the slit's ratio or tied to this one: swapping the two "
             "gives the same pattern. Refined from zero (or "
-            "from a positive lower bound it sits on), it starts at 0.02, or at 0.01 "
+            "from a positive lower bound it sits on), it starts at 0.02, at 0.015 "
+            "when `axial_hl` is tied to it, or at 0.01 "
             "when `axial_hl` already sits at 0.02, where the fit can see which way to "
             "move it (see `axial_hl`), or lower where that tail would be longer than the "
             "low-angle peaks are wide. `Refinement.suggest` scores it from that start "
@@ -8485,9 +8486,9 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
         title="Rows lifted before solving",
         description=(
             "Each row this stage moved before solving, with the value it started at. An "
-            "axial ratio the stage newly frees at zero starts at 0.02 (`axial_sl`) or 0.01 "
-            "(`axial_hl`, or a tied pair), or lower where that tail would be longer than "
-            "the low-angle peaks are wide. A freed row sitting on a floor starts at the "
+            "axial ratio the stage newly frees at zero starts at 0.02 (`axial_sl`), 0.01 "
+            "(`axial_hl`) or 0.015 (a tied pair), or lower where that tail would be longer "
+            "than the low-angle peaks are wide. A freed row sitting on a floor starts at the "
             "stage's `seed`, and an all-zero "
             "Stephens block is put on its isotropic ray by `strain_seed`, as is a block "
             "moved there because it started outside its cone (`strain_start_moved`). An "
