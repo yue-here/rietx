@@ -292,7 +292,7 @@ SHIFT_OVER_ESD_TOL = 0.1
 #: **0.01 comes from how an esd is read** (Rule 5, *Intent*).  A fall left behind
 #: widens an esd twice: by √χ², and by the Bérar-Lelann factor, which reads
 #: the leftover misfit as serial correlation and grows faster.  Measured
-#: 2027-01-01 on #2721's fit (``joint_shift/esd_left.py``), the widest
+#: 2027-01-01 on #2721's fit (``docs/wp/2317-probe/joint_shift/esd_left.py``), the widest
 #: reported esd was 1.0-1.3 % too wide with 1 % of χ² left, 3 % with 2 %,
 #: 8-11 % with 5 % and 43-54 % with 12 %; the plain esd followed √χ².  So 1 %
 #: is worth about one in the second printed digit of an esd.  MINUIT stops on the same predicted fall (James & Roos
