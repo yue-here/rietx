@@ -42,7 +42,6 @@ import math
 import os
 import threading
 import time
-import warnings
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -56,7 +55,7 @@ from ..viz.series_files import SeriesFiles, files_of
 from . import watchedseries
 from .projectlist import _progress
 from .runreader import RunReader
-from .session import EVENT_RING, GuiError, GuiSession, _idle_run
+from .session import EVENT_RING, GuiError, GuiSession, _hushed, _idle_run
 
 #: Seconds between looks at the files.  A look is a few ``stat`` calls.
 POLL_SECONDS = 0.5
@@ -196,8 +195,7 @@ class WatchSession(GuiSession):
         """Open the project again and stand at the shown node."""
         started = time.monotonic()
         try:
-            with warnings.catch_warnings():
-                warnings.simplefilter("ignore")
+            with _hushed():
                 project = Project.open(self.path, backend=self.backend,
                                        solver=self.solver, read_only=True)
         except (OSError, ValueError) as exc:
@@ -541,8 +539,7 @@ class WatchSession(GuiSession):
             if ref.result_ is not None or not ref.structure.phases:
                 return
             try:
-                with warnings.catch_warnings():
-                    warnings.simplefilter("ignore")
+                with _hushed():
                     ref._recompute_answer(p.data)
             except (ValueError, RuntimeError):
                 # a node no model can be compiled from has no curve; the

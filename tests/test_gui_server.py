@@ -23,6 +23,8 @@ import re
 import shutil
 import threading
 import time
+import warnings
+from concurrent.futures import wait
 from http.client import HTTPConnection
 from pathlib import Path
 from types import SimpleNamespace
@@ -34,7 +36,7 @@ import pytest
 import rietx as rx
 from rietx.gui import ROUTES, UPLOAD_ROUTES, GuiSession, build_server
 from rietx.gui.imports import UPLOAD_DIR_PREFIX
-from rietx.gui.session import EXPORT_DEFAULTS, RESERVED_ROUTES, GuiError
+from rietx.gui.session import EXPORT_DEFAULTS, RESERVED_ROUTES, GuiError, _hushed, _warned
 from rietx.history.events import read_events
 from rietx.schemas.plan import CLOSING_WINDOW_TOL
 from rietx.viz import theme
@@ -5190,6 +5192,45 @@ def test_a_slow_curve_follows_the_project_it_belongs_to(closed_project, blank, s
     assert status == 200
     assert got["result"]["statistics"]["rwp"] == result["statistics"]["rwp"]
     assert client.get("/api/project")[1]["drawing"] is False
+
+
+def test_a_curve_that_ends_during_an_edit_loses_no_warning(closed_project, blank, slow_draw,
+                                                           monkeypatch):
+    """The two blocks used to restore each other's filters: the Console lost the edit's
+    sentence, and python ignored every later warning of the process (WP-2378)."""
+    monkeypatch.setattr("rietx.gui.session.OPEN_WAIT", 0.05)
+    session, client = blank
+    before = warnings.filters[:]
+    assert client.post("/api/project/open", {"path": str(closed_project[0])})[1]["drawing"] is True
+    drawing = session._drawing
+
+    def edit():  # begun while the curve is computed, and still going when it is done
+        slow_draw[1].set()
+        wait([drawing], 0.5)
+        warnings.warn("the glob matched no parameter", UserWarning, stacklevel=1)
+
+    assert _warned(edit)[1] == ["the glob matched no parameter"]
+    drawing.exception(timeout=30)
+    assert warnings.filters == before
+
+
+def test_curves_computed_together_leave_the_filters_as_they_were():
+    """The first one in may be the first one out, as in a window that only looks."""
+    before, begun, go_on = warnings.filters[:], threading.Event(), threading.Event()
+
+    def first():
+        with _hushed():
+            begun.set()
+            go_on.wait(30)
+
+    other = threading.Thread(target=first)
+    other.start()
+    assert begun.wait(30)
+    with _hushed():
+        go_on.set()
+        other.join()
+        assert warnings.filters[0][0] == "ignore"
+    assert warnings.filters == before
 
 
 @pytest.mark.parametrize("since", ["an edit", "another project", "a run"])
