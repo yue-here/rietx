@@ -410,8 +410,12 @@ def revision(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()[:12]
 
 
-def render(project) -> str:
-    """The whole project as text (see the module docstring for the grammar)."""
+def render(project, *, peaks: bool = True) -> str:
+    """The whole project as text (see the module docstring for the grammar).
+
+    ``peaks=False`` leaves the picked peaks out, which :func:`changes` reads as
+    no opinion on them.
+    """
     doc: ProjectDoc = project.doc
     ref = project.refinement
     data_ref = project.data_ref
@@ -458,9 +462,8 @@ def render(project) -> str:
             f"phases.{index}.", rows, phase)])
     lines.extend(["", *_render_block("instrument", "instrument.", rows,
                                      ref.instrument)])
-    peaks = _render_peaks(project)
-    if peaks:
-        lines.extend(["", *peaks])
+    if peaks and (rows := _render_peaks(project)):
+        lines.extend(["", *rows])
     return "\n".join(lines) + "\n"
 
 

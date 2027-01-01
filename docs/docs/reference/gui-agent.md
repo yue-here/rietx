@@ -3,7 +3,8 @@
 Your coding agent can work on the project you have open. It fits in a copy of its
 own and offers you the result. The `History` tab of the right panel holds both sides
 of that work, among the steps they made. This page is for the person at the window.
-{ref}`gui-attach` has the calls the agent makes.
+{ref}`gui-attach` has the calls the agent makes. {doc}`gui-claude-desktop` has the add-on
+for Claude Desktop.
 
 ## Working with your agent
 

@@ -2,7 +2,8 @@
 
 The chapters are `start/gui-quickstart.md`, `reference/gui-guide.md`,
 `reference/gui-menus.md`, `reference/gui-workflows.md`,
-`reference/gui-agent.md` and `reference/gui-power.md`, under `docs/docs/` since WP-1986, with their
+`reference/gui-agent.md`, `reference/gui-claude-desktop.md` and
+`reference/gui-power.md`, under `docs/docs/` since WP-1986, with their
 screenshots and the script that takes them beside the tree's pages.
 
 The Theory tab is guarded by injected constants, every page by name resolution
@@ -135,9 +136,9 @@ def test_the_gui_chapters_exist():
     names = {page.relative_to(DOCS_TREE).as_posix() for page in GUI_PAGES}
     assert names == {"start/gui-quickstart.md", "reference/gui-guide.md",
                      "reference/gui-menus.md", "reference/gui-workflows.md",
-                     "reference/gui-agent.md",
+                     "reference/gui-agent.md", "reference/gui-claude-desktop.md",
                      "reference/gui-power.md"}, (
-        f"GUI chapters are not the six this suite guards: {sorted(names)}"
+        f"GUI chapters are not the seven this suite guards: {sorted(names)}"
     )
 
 
