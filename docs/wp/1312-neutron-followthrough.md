@@ -157,6 +157,27 @@ curve (ratio at most 1.003), and the 840 cell and atom values compared agreed wi
 `instrument_calibrate` held a cell that was 0.1 % wrong, so those fits are poor from any start. BT-1's annealed CeO₂, the sharpest measured pattern (0.18°), ended alike
 from 0.18° and 0.5° in 24 of 24.
 
+*Measured after it: a plan that holds the instrument's widths.* The maintainer had not seen this when he ruled.
+`sample_refine` and `series_sample_refine` are for a calibrated instrument and never free W. On the 24 measured patterns,
+`sample_refine` with the right cell and two backgrounds lost 25 of 48 fits with the instrument left at 0.5°, against 13
+at 0.03° and 34 at the width of the narrowest strong line, each against the best fit of that pattern under it or
+`mccusker_default`. The phase's own broadening can widen a line and cannot sharpen one, so 0.5° is worse here than 0.03°
+for every line sharper than 0.5°: BT-1's annealed CeO₂ reads Rwp 0.69 against 0.31, where the best is 0.10. A flat width
+is wrong at some angle whatever its value, so none of the three is sound. The manual, the docstring and the skill say to
+load a calibrated profile for these plans. Nothing warns at the call, which is a question for the maintainer.
+
+*Indexing keeps what it did.* `seed_widths` gives a candidate's check the picked lines' measured width where the declared
+one is over three times off. At 0.03° that was every neutron pattern. 0.5° is within three times of any line from 0.17° to
+1.5°, so it would have stood, and `validate_by_pawley(freeze_profile=True)` read GoF 5 on the true cell of CeO₂
+(`/code-review` found it). A width nobody declared is now always replaced, and the same call reads 1.02.
+
+*Tests that moved.* Six, all in the fast tier, and each fits or computes a pattern at the constructor's own width. None has a
+measured reference value, so there is no side to report. Each now states 0.03° itself, and its number is unchanged: the
+parameter-table hash in `test_tof_refine.py`; two pinned moments in `test_magnetic_flat_hold_live_cell.py`; two intensity
+ratios in `test_projects_fullprof_overall_b.py`, where 0.5° lines overlap; and `test_magnetic.py`'s azimuth whose turn
+cannot be written, where from 0.2° the same flat rotation is reported as `MOMENT_ANGLE_FLAT_ROTATION` and the angle has no
+esd, in place of `FLAT_DIRECTION`.
+
 *Nothing else moves.* `read_gsas_prm`, `read_gsas2_instprm` and the `to_instrument` of the GSAS-II, FullProf and TOPAS
 readers gave the same instrument to the last digit with the constructor at 0.03° and at 0.5°, since each writes all five widths. The
 Jana and TOPAS structure code builds one only to read symmetry ties. A stored instrument carries its own widths. Picked peaks

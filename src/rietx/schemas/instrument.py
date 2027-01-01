@@ -2756,7 +2756,8 @@ BRAGG_BRENTANO_RADIUS_MM = 217.5
 #: 4554); ``lab_bragg_brentano`` refines it and ``mccusker_default`` holds it.
 KA2_RATIO = 0.5
 #: :meth:`Instrument.constant_wavelength_neutron`'s starting peak width, degrees
-#: FWHM: its docstring has the measurement.  A start, which the fit refines.
+#: FWHM: its docstring has the measurement.  A plan that holds the instrument's
+#: widths (``sample_refine``) keeps it, and then it is a wrong width, not a start.
 NEUTRON_FWHM_DEG = 0.5
 
 
@@ -2988,8 +2989,10 @@ class Instrument(_InheritsDeclaredDefaults):
         0.2-1.0° wide, where ~0.03° lost 94, 0.3° lost 17 and 2° lost 14
         (2027-01-01).  On calculated patterns of five compounds with a
         high-resolution instrument's width curve, 0.10° at its narrowest, all
-        144 fits from 0.5° ended where a start on the true curve did.  ``None``
-        is refused.
+        144 fits from 0.5° ended where a start on the true curve did.  A plan
+        that holds the instrument's widths, such as ``sample_refine``, keeps
+        0.5° as the instrument's width, so give it a calibrated profile.
+        ``None`` is refused.
 
         The seeded profile is a flat Gaussian of ``fwhm_deg`` at every angle,
         with ``x`` left at its negligible default: the width you pass is

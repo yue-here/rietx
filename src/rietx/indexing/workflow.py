@@ -439,6 +439,11 @@ def seed_widths(instrument: Instrument, peaks: PeakList) -> tuple[Instrument, bo
     line, which lands near a factor 13 on lab data) does not make every candidate
     validate badly for a reason that has nothing to do with its cell.
 
+    The width :meth:`Instrument.constant_wavelength_neutron` starts at when
+    none is given is no declaration, so the measured width replaces it whatever
+    the ratio: 0.5° is within the ratio of a neutron line from 0.17° to 1.5°,
+    and a validation that freezes the profile would keep it.
+
     ``w`` is a Gaussian *variance* in deg²(2θ), so the seed is the measured FWHM
     squared: with ``u = v = 0`` the Caglioti law gives Γ_G = √w.  It is a seed and
     the plan's first width stage refines it.
@@ -455,7 +460,12 @@ def seed_widths(instrument: Instrument, peaks: PeakList) -> tuple[Instrument, bo
     if predicted <= 0.0:
         return instrument, False
     ratio = measured / predicted
-    if 1.0 / WIDTH_MISMATCH_RATIO < ratio < WIDTH_MISMATCH_RATIO:
+    declared = True
+    if instrument.source.kind == "neutron_cw":
+        bare = Instrument.constant_wavelength_neutron(1.0).profile
+        declared = any(getattr(instrument.profile, k).value != getattr(bare, k).value
+                       for k in "uvwxy")
+    if declared and 1.0 / WIDTH_MISMATCH_RATIO < ratio < WIDTH_MISMATCH_RATIO:
         return instrument, False
     out = instrument.model_copy(deep=True)
     out.profile.w.value = float(measured ** 2)

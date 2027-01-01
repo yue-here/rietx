@@ -237,6 +237,9 @@ From 0.5° none of 384 test fits did, over 24 measured patterns whose narrowest 
 From about 0.03°, the width the X-ray constructors start at, 94 did, and 88 of those had `status` `converged` and `usable` true.
 No measured pattern with lines under 0.18° has been tried. On calculated patterns with 0.10° lines, every fit from 0.5° ended where one started at the true width did.
 
+`sample_refine` and `series_sample_refine` hold the instrument's widths.
+They would keep 0.5° and could not fit a sharper line, so give them a [calibrated profile](../guides/calibrate.md).
+
 The width bounds are an X-ray instrument's.
 No width has a chosen ceiling. Each stops at the width of the 2θ axis, 180° for `x` and `y` and 180² deg² for `u`, `v` and `w`, which no peak reaches.
 `u`, `v` and `y` have no chosen floor either, so a long-wavelength neutron line's model builds: on the ILL D1B Co₃O₄ set at λ = 2.52 Å the published model has V = −0.501.

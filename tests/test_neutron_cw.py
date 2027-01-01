@@ -629,6 +629,26 @@ def test_the_start_with_no_width_finds_sharp_and_broad_lines(case):
     assert abs(a.value - b.value) < 0.1 * b.stderr
 
 
+
+def test_a_candidate_check_reads_the_width_nobody_declared_off_the_peaks():
+    """The indexing check keeps a declared width that is near the picked lines'
+    and measures one that is not (``seed_widths``). The 0.5 deg start is near a
+    0.2 deg line and was never declared, and a check that freezes the profile
+    would hold it: on the true cell of CeO2 that read GoF 5, against 1."""
+    from rietx.indexing.workflow import seed_widths
+
+    made = rx.Instrument.constant_wavelength_neutron(1.594, fwhm_deg=0.2)
+    tt = np.arange(20.0, 120.0, 0.05)
+    counts = rx.Refinement(rx.Structure(phases=[corundum()]), made).predict(tt)
+    data = rx.PatternData(two_theta=tt, intensity=1e3 * counts / counts.max() + 20.0)
+    bare = rx.Instrument.constant_wavelength_neutron(1.594)
+    peaks = rx.pick_peaks(data, bare)
+    seeded, moved = seed_widths(bare, peaks)
+    assert moved and seeded.profile.w.value ** 0.5 == pytest.approx(0.2, rel=0.1)
+    near = rx.Instrument.constant_wavelength_neutron(1.594, fwhm_deg=0.3)
+    assert seed_widths(near, peaks) == (near, False)
+
+
 def _seeded_width(inst: rx.Instrument, fwhm_deg: float) -> rx.Instrument:
     """Same profile on both instruments, so only the amplitude differs.
 

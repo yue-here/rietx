@@ -14806,11 +14806,13 @@ ROWS: tuple[Row, ...] = (
                   "collimations: 144 of 144 fits from 0.5 end where a start on the true curve does, "
                   "840 cell and atom values within 0.04 esd (2027-01-01, "
                   "docs/wp/1312-neutron-followthrough.md); untested on a measured line under 0.18 "
-                  "deg; GSAS-II's default constant-wavelength neutron instrument is D1A, 0.31 deg at "
+                  "deg; fails under a plan that holds w: sample_refine lost 25 of 48 fits of the same "
+                  "patterns from 0.5 and 13 from 0.032, and is documented for a calibrated profile; "
+                  "GSAS-II's default constant-wavelength neutron instrument is D1A, 0.31 deg at "
                   "its narrowest, and FullProf takes the widths from the .pcr"),
         grounds=("A starting value the fit refines, and the caller's observed width replaces it. The "
                  "five diffractometers differ in the width of their lines, which is what the row "
-                 "depends on. It is wrong as a width where w stays fixed. The dissenter is a refiner "
+                 "depends on. It is wrong where w stays fixed. The dissenter is a refiner "
                  "with a resolution file, who would rather be asked for the width, as GSAS-II asks; "
                  "the maintainer was shown requiring it, a warning and no change, and chose the start "
                  "(docs/wp/1312-neutron-followthrough.md, 2027-01-01)."),
