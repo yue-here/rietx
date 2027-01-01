@@ -1374,10 +1374,9 @@ def test_negative_residual_peaks_cannot_serve_as_the_absent_detector(lab6_patter
     below the background, and 23 of the certified cell's 28 read under −5σ: that was
     the extraction's bias, and no more a detector.
     """
+    from rietx.indexing.workflow import validation_plan
     from rietx.refine import Refinement
     from rietx.report.layer0 import LAYER0_MATCH_TOL_DEG
-
-    from rietx.indexing.workflow import validation_plan
 
     def negative(a):
         """Reflections 5σ under the curve of the Le Bail fit of a cubic cell a."""

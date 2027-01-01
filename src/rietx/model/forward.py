@@ -1180,7 +1180,8 @@ LEBAIL_NEWTON_START_SHARE = 1e-3
 #: the minimiser it is the squared distance left in the intensities' esds, so
 #: 2e-9 is 4.5e-5 esd, under the arithmetic of a fit and far under its esds.
 #: *(Chosen: WP-2316, 2026-11-29 — the probe's value; bar 1 against a solve
-#: stopped on rounding alone is 1e-8 to 4e-6 σ on its six patterns.)*
+#: stopped on rounding alone is 1e-8 to 4e-6 σ on its six patterns, and 1e-9 to
+#: 6e-6 σ on the whole patterns' ratio, 2027-01-01.)*
 LEBAIL_NEWTON_DECREMENT = 2e-9
 #: how many Newton iterations running must predict that the misfit is within
 #: ``misfit_tol`` of its settled value before a partition stops there.  One is

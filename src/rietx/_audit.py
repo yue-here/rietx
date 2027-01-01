@@ -10597,7 +10597,9 @@ ROWS: tuple[Row, ...] = (
                   "and the third is a spare. An iteration costs 0.1-0.4 s at 2 900-4 000 "
                   "reflections. tests/test_lebail_cycles.py::"
                   "test_a_settled_misfit_stops_the_partition_after_a_streak checks the counting; "
-                  "no test holds a real dip (2026-12-23, Windows)"),
+                  "no test holds a real dip (2026-12-23, Windows). On eight traced again after "
+                  "#1552 (2027-01-01) one iteration ends up to 0.66 % off, two, three and ten "
+                  "0.20, 0.20 and 0.13 %"),
         grounds=("Arithmetic accuracy (DESIGN-RULES Rule 5): it guards LEBAIL_GAP_TOL's bound "
                  "against a prediction that reads low for one iteration. No dissenter found, "
                  "since more iterations only cost time. Settled by Claude (generality judge: "
@@ -10610,7 +10612,7 @@ ROWS: tuple[Row, ...] = (
                   "the data's variance per unit of intensity; "
                   "tests/test_lebail_cycles.py::test_the_tolerance_meets_its_bar compares each "
                   "fit's answer with a solve stopped on rounding alone (the constant at 0) on "
-                  "six patterns, 1e-8 to 4e-6 sigma against a bar of 0.1, and "
+                  "six patterns, 1e-9 to 6e-6 sigma against a bar of 0.1 (2027-01-01), and "
                   "test_the_answer_does_not_read_the_datas_units holds #740's pattern scaled "
                   "by 1e-9 to 1e-6 sigma")),
     Row("rietx.model.forward.LEBAIL_NEWTON_START_SHARE", "constant", tier="invariant",
@@ -13161,7 +13163,12 @@ ROWS: tuple[Row, ...] = (
                   "families. Re-run 2026-12-23, after WP-2316's Newton partition: the same reading, still "
                   "unreached (LaB6+cBN 13.633 to 13.670 %, cpd-1a 25.686 to 26.786 %, FAP 10.555 to "
                   "8.869 %), and lebail_tol at 1e-6 and 1e-9 is bit-identical to shipped on all three "
-                  "(docs/wp/2017-batch/group_q_20261223_summary.md)"),
+                  "(docs/wp/2017-batch/group_q_20261223_summary.md). After #1552's whole-pattern partition "
+                  "(2027-01-01, Windows, 26 development patterns, five starts, 130 fits at ten "
+                  "passes): 70 ended on this constant, 44 on a pass that raised Rwp, 9 above the "
+                  "background alone and 7 at the cap. At 1e-3 in Rwp, twice GSAS-II's, the kept "
+                  "Rwp would be at most 0.15 % higher on 129 of them and 13 % on corundum from a zero "
+                  "background"),
         grounds=("Stops the alternation, a default since 2026-12-26, once a pass no longer lowers "
                  "Rwp. Settled again that day by Claude under the 2026-12-12 delegation "
                  "(docs/rulings.md), checked blind: GSAS-II stops on a relative 1e-3 in chi2 and "
@@ -13717,7 +13724,10 @@ ROWS: tuple[Row, ...] = (
                   "it takes 26-39 % of the time of Stage.lebail_tol's stop (66 of 250 s, 73 of "
                   "187 s; loaded Windows PC, "
                   "2026-12-23). tests/test_fitreport_layers.py::"
-                  "test_the_gap_stops_within_its_bound_where_peaks_crowd"),
+                  "test_the_gap_stops_within_its_bound_where_peaks_crowd. After "
+                  "#1552's whole-pattern partition 13 were traced again (8 standards, simulated "
+                  "cells of 294 to 2 102 reflections; 2027-01-01): at most 0.20 % low, 0.26 % at "
+                  "0.002, after 38-53 % of the time above 1 000 reflections"),
         grounds=("Arithmetic accuracy (DESIGN-RULES Rule 5): the ratio is held as accurately as "
                  "it is read, and the report spends no wait past that. It moves no threshold, no "
                  "fit and no intensity. Dissent: a refiner who "
@@ -16082,7 +16092,11 @@ ROWS: tuple[Row, ...] = (
                   "ones with the cell 0.1 % off; SRM 660c's a moved from 0.1 to 2.0 esd "
                   "(5 ppm) off Pawley's, and one CuCr2O4 start's from 4.7 to 10. Le Bail's "
                   "settings are Claude's to settle (docs/rulings.md, 2026-12-12), checked "
-                  "blind. 1 until 2026-12-26")),
+                  "blind. 1 until 2026-12-26. Measured again on #1552's whole-pattern partition "
+                  "(2027-01-01, the same patterns, every start, 130 fits): 7 reached the cap and "
+                  "the median fit ran three passes; a more than 2 esd off in 41 at one pass and 30 "
+                  "at ten, Pawley's own 16; 18 lost at either cap, 11 of them from widths a third of the "
+                  "true ones, Pawley's own 12; 2.7x the time at the median, 9.8x at most")),
     Row("rietx.schemas.plan.PlanSpec:phase_support_sigma", "default", tier=3, ambiguity=1, value=3.0,
         evidence=("WP-1523: 3 sigma, = indexing ABSENT_SIGMA by test; 20 blank fits read 1 phase "
                   "seen, 9 at the old 1 sigma; fails on a real phase at ~1/16 000 of a strong "
@@ -16172,7 +16186,9 @@ ROWS: tuple[Row, ...] = (
                   "(LEBAIL_CYCLES_AT_CAP); the report's Le Bail gap has the same cap (WP-2004): "
                   "at most 362 cycles over 9 standards, 9 round-robin patterns and simulated "
                   "cells to 877 reflections (2026-12-23, Windows), and LeBailGap.settled says "
-                  "where it was met; "
+                  "where it was met; on #1552's whole-pattern partition (2027-01-01, Windows) the "
+                  "dearest ran 116 on LaMnO3, 39 on #740 at 2 % scale, 25 on FAP and 160 on "
+                  "bigcell-lebail's whole range, and the gap's at most 227 to 2 102 reflections; "
                   "GSAS-II's DoLeBail runs a fixed 10 (GSASIIstrMain.py:761, checked)"),
         grounds=("B11 (ruled 2026-10-19): repeat until the intensities stop changing, with a cap, "
                  "and a budget is treated as not affecting the answer once a test confirms its "
@@ -16196,7 +16212,11 @@ ROWS: tuple[Row, ...] = (
                   "LaB6+cBN 0.0002 plain esd and FAP 0.0095 and 0.0005, and cpd-1a 0.76 and "
                   "0.82 plain esd (corundum a), at 516 and 517 evaluations against 474; the report's "
                   "Le Bail gap reads an Rwp and no intensity, and stops earlier on "
-                  "report.schemas.LEBAIL_GAP_TOL in 344 of 504 partitions (WP-2004)"),
+                  "report.schemas.LEBAIL_GAP_TOL in 344 of 504 partitions (WP-2004); measured again "
+                  "on #1552's whole-pattern partition (2027-01-01, Windows): max|dy|/sigma 6e-6 on "
+                  "#740, 1e-8 at its 2 % scale, 3e-8 on corundum, 4e-8 on FAP, 8e-10 on NAC and "
+                  "2e-8 on LaMnO3, and whole fits at 1e-7 and 1e-12 differ by at most 9e-6 plain "
+                  "esd on those six"),
         grounds=("B11 (ruled 2026-10-19): repeat until the intensities stop changing, with a cap.  "
                  "The method, a Newton solve of the partition's fixed point, is the maintainer's "
                  "ruling of 2026-11-29 (WP-2316 angle 5), the date below; he approved 1e-7 "
