@@ -1,6 +1,6 @@
 # WP-2005 — `refine.py`'s codes and its inline literals
 
-Milestone: generality · Status: 🔄 2027-01-01 — #1830 needs a field name from the maintainer; 2026-12-23: rulings dated, 6 codes removed here and 2 by PR #2312, 4 to info; 2026-12-24: 6 more removed, 13 names left, 4 of them codes, listed in the handover entries
+Milestone: generality · Status: 🔄 2027-01-01 — #1830's part is done: the stop message prints every pass's Rwp and no field is added; 2026-12-23: rulings dated, 6 codes removed here and 2 by PR #2312, 4 to info; 2026-12-24: 6 more removed, 13 names left, 4 of them codes, listed in the handover entries
 Track: The audits
 Depends on: 2002
 Priority: P3 2026-10-23 — 2002 closed, its last item touching no code here; codes, not actions; a verdict here is a flag the caller reads, and the workaround is to read past it
@@ -274,6 +274,11 @@ its tier.
 - `docs/milestones/generality.md`; WP-1985; WP-1076 (a declared name is a claim).
 
 ## Handover log
+
+- **2027-01-01, later** — #1830's part is closed with no new field (ghostshift runner, branch `issue1552-lebail-clip`). The stop message already
+  prints every pass's Rwp, the rejected one included, and `value` holds the kept one. Settled by Claude under the maintainer's 2026-12-12 delegation on Le Bail,
+  in place of the 2026-11-25 wording "as numbers". A public field for one caller's gate is not worth its name. The entry below asked the maintainer for that
+  name, and nothing waits on them now. #1830 itself is still open on GitHub.
 
 - **2027-01-01** — #1830's record, read again on branch `issue1552-lebail-clip` (ghostshift runner). No code changed. A person who reads
   the Le Bail stop message sees every pass's Rwp, the rejected one included. A program still cannot read the rejected one without
