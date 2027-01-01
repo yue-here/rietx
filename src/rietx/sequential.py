@@ -3073,7 +3073,8 @@ class SequentialRefinement:
             _into_series_numbering(entry, moves)
             entry.floored = [renumber_path(p, moves) or p for p in best_ref._floored]
             entry.held_values = _held_values(best_ref, moves)
-            entry.dropped = [*best_ref._dropped, *best_ref._ties_not_applied()]
+            entry.ties_and_restraints_dropped = [*best_ref._dropped,
+                                                 *best_ref._ties_not_applied()]
             entry.held_shift_over_esd = _held_shift_over_esd(best_ref, data, moves)
             if len(tried) > 1:
                 entry.rwp_warm = rwp_of.get(tried[0])

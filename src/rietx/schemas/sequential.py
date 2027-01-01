@@ -378,11 +378,10 @@ class SeriesEntry(Base):
     #: instrument.background.c3 = 1·instrument.background.c1"``.  A tie is named
     #: as declared.  A tie whose target symmetry fixes or ties on this pattern
     #: is here too, a coordinate on a special position among them.  One the
-    #: caller's own ``constrain`` took off with ``untie`` is not here.  Named as
-    #: ``BodyMisfitRow.dropped`` is.  Empty where none was dropped; ``None`` in a
-    #: document written before the field.  Written by
-    #: ``SequentialRefinement._chain``.
-    dropped: list[str] | None = None
+    #: caller's own ``constrain`` took off with ``untie`` is not here.  Empty
+    #: where none was dropped; ``None`` in a document written before the field.
+    #: Written by ``SequentialRefinement._chain``.
+    ties_and_restraints_dropped: list[str] | None = None
     #: This pattern's own dot-path for each path of the entry that the series
     #: numbering names differently, keyed by the series path (WP-1991).  Every
     #: path of the entry reads the series numbering

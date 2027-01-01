@@ -262,7 +262,7 @@ In one in-situ run, 425 `BOUND_HIT` findings went unread across 68 patterns, and
 | `SeriesEntry.floored` | the moment modulus paths that reached the kept attempt at their floor, because the pattern it warm-started from did not support them; empty when the kept attempt started cold |
 | `SeriesEntry.held_values` | each path `declare` or the `constrain` hook held on this pattern, with its value, site coordinate DOFs left out; `None` where nothing was held |
 | `SeriesEntry.held_shift_over_esd` | per held path, how many esds this pattern's data would move it if freed alone, signed, with no threshold; `None` where nothing was held, or for a path no fit could free or the data cannot see |
-| `SeriesEntry.dropped` | each tie and restraint this pattern was fitted without, its target gone or set by symmetry |
+| `SeriesEntry.ties_and_restraints_dropped` | each tie and restraint this pattern was fitted without, its target gone or set by symmetry |
 | `SeriesEntry.pattern_paths` | this pattern's own path, where it differs |
 | `SeriesEntry.node_id`, `SeriesEntry.tree_id` | where this pattern's history lives |
 

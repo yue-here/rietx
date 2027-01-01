@@ -8855,8 +8855,8 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
             "itself failed."
         ),
     ),
-    "SeriesEntry.dropped": HelpEntry(
-        title="Constraints dropped",
+    "SeriesEntry.ties_and_restraints_dropped": HelpEntry(
+        title="Ties and restraints dropped",
         description=(
             "Each tie and restraint this pattern was fitted without, because `prepare` or "
             "`constrain` removed the background term, atom or phase it named, or because "

@@ -421,7 +421,7 @@ def test_a_series_drops_what_named_a_background_it_replaces(kind):
         series = _series(ref, lambda index, instrument: _put(_spline)(instrument), seen)
     assert [named for named, _ in seen] == [set(), set()]
     for entry in series.result_.entries:
-        (said,) = entry.dropped
+        (said,) = entry.ties_and_restraints_dropped
         assert C.format(3) in said
 
 
@@ -434,7 +434,7 @@ def test_a_series_says_which_pattern_lost_its_constraint():
     with pytest.warns(UserWarning, match="were dropped"):
         series = _series(ref, prepare, [], n=3)
     saved = type(series.result_).model_validate_json(series.result_.model_dump_json())
-    assert [e.dropped for e in saved.entries] == [[], [f"the tie {C.format(3)} = 1·{C.format(1)}"],
+    assert [e.ties_and_restraints_dropped for e in saved.entries] == [[], [f"the tie {C.format(3)} = 1·{C.format(1)}"],
                                                   []]
 
 
@@ -447,7 +447,7 @@ def test_a_series_entry_lists_what_constrain_dropped_and_not_what_it_took_off():
     ref = _model(_chebyshev(), "tie", C.format(3), C.format(1))
     series = rx.SequentialRefinement(ref)
     series.fit([_pattern(ref)] * 2, plan=PLAN, constrain=constrain)
-    assert [len(e.dropped) for e in series.result_.entries] == [0, 1]
+    assert [len(e.ties_and_restraints_dropped) for e in series.result_.entries] == [0, 1]
 
 
 def test_a_series_entry_names_a_dropped_tie_as_it_was_declared():
@@ -460,7 +460,7 @@ def test_a_series_entry_names_a_dropped_tie_as_it_was_declared():
     series = rx.SequentialRefinement(ref)
     with pytest.warns(UserWarning, match="were dropped"):
         series.fit([_pattern(ref)], plan=PLAN, prepare=prepare)
-    assert series.result_.entries[0].dropped == [f"the tie phases.0.lor_size = 1·{C.format(1)}"]
+    assert series.result_.entries[0].ties_and_restraints_dropped == [f"the tie phases.0.lor_size = 1·{C.format(1)}"]
 
 
 def _extra_in_front(structure):
@@ -474,7 +474,7 @@ def test_a_series_entry_names_a_tie_as_declared_where_constrain_drops_it():
     series.fit([_pattern(ref)], plan=PLAN,
                prepare=lambda index, data, structure, instrument: _extra_in_front(structure),
                constrain=lambda index, member: _edit(member, _put(_spline)))
-    assert series.result_.entries[0].dropped == [f"the tie phases.0.lor_size = 1·{C.format(1)}"]
+    assert series.result_.entries[0].ties_and_restraints_dropped == [f"the tie phases.0.lor_size = 1·{C.format(1)}"]
 
 
 def test_a_series_entry_names_a_tie_as_declared_where_its_block_goes():
@@ -491,7 +491,7 @@ def test_a_series_entry_names_a_tie_as_declared_where_its_block_goes():
     series = rx.SequentialRefinement(ref)
     with pytest.warns(UserWarning, match="no longer apply"):
         series.fit([_pattern(ref)], plan=PLAN, prepare=prepare)
-    assert series.result_.entries[0].dropped == [f"the tie {r} = 1·{C.format(1)}"]
+    assert series.result_.entries[0].ties_and_restraints_dropped == [f"the tie {r} = 1·{C.format(1)}"]
 
 
 def test_a_series_entry_lists_a_tie_on_a_coordinate_its_position_fixes():
@@ -502,7 +502,7 @@ def test_a_series_entry_lists_a_tie_on_a_coordinate_its_position_fixes():
     ref = _model(_chebyshev(), "tie", dof, "phases.0.lor_size")
     series = rx.SequentialRefinement(ref)
     series.fit([_pattern(ref)] * 2, plan=PLAN, prepare=prepare)
-    assert [e.dropped for e in series.result_.entries] == [
+    assert [e.ties_and_restraints_dropped for e in series.result_.entries] == [
         [], [f"the tie {dof} = 1·phases.0.lor_size"]]
 
 

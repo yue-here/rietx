@@ -96,10 +96,11 @@ Two more, settled on 2027-01-01 (shift calls F4 and F5) and built that day.
    - The GUI's instrument route fixes the new terms its caller left unset, all of them. It would have fixed only
      those the old background had a name for.
    Alternative: drop the old terms from the free set, which leaves the next run with a fixed background.
-7. **A series records each constraint it dropped**, as `SeriesEntry.dropped`. Ground: Design Rule 1, every action is
-   recorded. The name is `BodyMisfitRow.dropped`'s, which holds the same fact, under Rule 5 *Convention*. Alternatives:
-   `constraints_dropped`, `dropped_constraints`. No diagnostic code. The blind check leans to `constraints_dropped`,
-   and a new API name is the maintainer's, so **the name waits on Yue**.
+7. **A series records each constraint it dropped**, as `SeriesEntry.ties_and_restraints_dropped`. Ground: Design
+   Rule 1, every action is recorded. No diagnostic code.
+   **The name is Yue's ruling of 2027-01-01**, over `constraints_dropped` and `dropped`. Crystallography separates
+   constraints from restraints and the list holds both. `dropped` on a pattern's entry could read as the pattern
+   being dropped.
 
 ## Tasks
 
@@ -145,13 +146,15 @@ Two more, settled on 2027-01-01 (shift calls F4 and F5) and built that day.
   frees the scale. Rwp went from 14.043 % on main to 13.854 %. The cell moved by 0.003 esd and the scale by 0.04 esd.
 
   *Review.* `/code-review` at high found seven points, and all are fixed. The main ones: a free term that went is named again on a
-  checkout, a fixed P-spline coefficient follows its knots, and `dropped` lists a tie that a special position took. The
+  checkout, a fixed P-spline coefficient follows its knots, and the series field lists a tie that a special position took. The
   seventh was the GUI route in § Settled, 6.
 
-  *Generality*, by the `generality-review` agent. `SeriesEntry.dropped` and the merge warning hold. The free block was weak on a measured
+  *Generality*, by the `generality-review` agent. The series field and the merge warning hold. The free block was weak on a measured
   blank's scale, which is now left out of it.
 
-  *Next.* Yue picks the field's name (§ Settled, 7). One proposal also waits on the maintainer: whether a list changed in place is recorded as its
+  *Ruled.* Yue named the series field (§ Settled, 7).
+
+  *Next.* Nothing in this WP. One proposal waits on the maintainer: whether a list changed in place is recorded as its
   own history step.
 
 - **2027-01-01** — a tie or a restraint on a background term or an extra component now stays on the one it was given

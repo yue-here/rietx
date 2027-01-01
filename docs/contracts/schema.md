@@ -1598,6 +1598,6 @@ way.  A history keeps a number that fits two images as both codes joined by ``|`
 ``HISTORY_RESTRAINT_IMAGE_UNSTATED`` names it; a ``Structure`` dump alone opens on the image
 release 1.15 fitted, with a Python warning.  An older build refuses a restraint holding the new fields.
 
-Also in 0.65 (WP-2439): ``SeriesEntry.dropped``, each tie and restraint a pattern was fitted
-without because ``prepare`` or ``constrain`` took away what it named.  Empty where none was,
-``None`` in a document stored before the field.  An older build refuses a series holding the key.
+Also in 0.65 (WP-2439): ``SeriesEntry.ties_and_restraints_dropped``, each tie and restraint a
+pattern was fitted without because ``prepare`` or ``constrain`` took away what it named, or because
+symmetry sets the tied parameter there.  Empty where none was, ``None`` in a document stored before the field.  An older build refuses a series holding the key.

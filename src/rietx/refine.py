@@ -4525,7 +4525,8 @@ class Refinement:
         #: top of it by every table build, and one set ``False`` is held.
         self._free_paths: list[str] = []
         #: each tie and restraint a change of the model dropped, in the words of
-        #: the warning that said so.  A series reads it (``SeriesEntry.dropped``)
+        #: the warning that said so.  A series reads it
+        #: (``SeriesEntry.ties_and_restraints_dropped``)
         self._dropped: list[str] = []
         #: ``instrument.profile.y`` as the last stage that refined it left it,
         #: ``None`` until one has.  Compared with the Y a report reads
