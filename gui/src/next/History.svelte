@@ -491,9 +491,9 @@
   function follow(run: Live | null) {
     const was = live, end = nearEnd();
     if (run?.curve) {
-      const { two_theta, y_calc, delta } = run.curve;
+      const { two_theta, y_calc, y_background, delta } = run.curve;
       onlive({ id: run.id, label: "Agent's fit", tt: Float64Array.from(two_theta), y: Float64Array.from(y_calc),
-               delta: Float64Array.from(delta, (d) => d ?? NaN) });
+               bkg: Float64Array.from(y_background, (b) => b ?? NaN), delta: Float64Array.from(delta, (d) => d ?? NaN) });
     } else if (was?.written != null && (!run || run.written == null)) onlive(null);
     live = run;
     if (!was && run && end) void tick().then(() => land(true, false));

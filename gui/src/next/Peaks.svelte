@@ -388,6 +388,11 @@
     return pv ? netCurve(pv.y_calc, pv.y_background) : null;
   });
 
+  /** The fits drawn over the last one as this view draws the last: whole, or
+   *  over their own backgrounds. */
+  const others = $derived(overlays.map(({ drawn: { tt, y, bkg }, dashed }) =>
+    ({ tt, y: draws === "data" ? y : netCurve(y, bkg), dashed })));
+
   const previewing = $derived(!!preview && windows.length > 0);
   const pct = (x: number | null | undefined) => (x == null ? "" : `${(x * 100).toFixed(2)} %`);
   const titleTip = $derived(previewing ? "Preview, not refined"
@@ -402,7 +407,7 @@
     void height;
     void wins;
     void preview;
-    void overlays;
+    void others;
     void draws;
     // one microtask: the shell stamps the theme in an effect of the same flush
     void Promise.resolve().then(() => canvases.forEach((cv, i) => cv && draw(cv, wins[i])));
@@ -439,8 +444,8 @@
     // the y range is the last fit's and the fits' drawn over it, so a preview
     // never rescales it
     const [y0, y1] = data
-      ? windowRange(tt, obs, lastFit.on, w.lo, w.hi, overlays.map((o) => o.drawn))
-      : fitTT && lastFit.net ? shapeRange(fitTT, lastFit.net, w.lo, w.hi) : [0, 1];
+      ? windowRange(tt, obs, lastFit.on, w.lo, w.hi, others)
+      : fitTT && lastFit.net ? shapeRange(fitTT, lastFit.net, w.lo, w.hi, others) : [0, 1];
     const py = (y: number) => T + ((y1 - y) / (y1 - y0)) * ph;
     ctx.save();
     ctx.beginPath();
@@ -478,8 +483,7 @@
     const fitY = data ? calc : lastFit.net;
     if (fitTT && fitY) line(fitTT, fitY, pv ? c.last : c.calc, pv ? 1.2 : 1.3);
     if (pv) line(pv.two_theta, data ? pv.y_calc : previewNet ?? pv.y_calc, c.calc, 1.5);
-    // an overlay carries no background of its own, so it needs the data's axis
-    if (data) for (const o of overlays) line(o.drawn.tt, o.drawn.y, c.compare, 1.4, o.dashed ? [4, 3] : []);
+    for (const o of others) line(o.tt, o.y, c.compare, 1.4, o.dashed ? [4, 3] : []);
     ctx.setLineDash([]);
     ctx.restore();
     if (data) {
