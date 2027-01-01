@@ -505,7 +505,9 @@ def test_an_edit_that_trades_a_component_for_two_keeps_no_value_of_it():
             slice(1, 2), [_hump(25.0, 4.0), _hump(12.0, 3.0)]))
     ref, other = _branched(_start(_chebyshev(), (_hump(20.0, 5.0), _hump(35.0, 9.0))),
                            traded, lambda ref: ref.set_values({X.format(1): 8.0}))
-    ref.merge(other, prefer="ours")
+    with pytest.warns(UserWarning, match=r"has no such parameter: instrument\.extra_components\.1"
+                                         r"\.height\. The paths are"):
+        ref.merge(other, prefer="ours")
     assert [c.height.value for c in ref.instrument.extra_components] == [5.0, 4.0, 3.0]
 
 
@@ -515,8 +517,21 @@ def test_a_merge_gives_a_new_background_none_of_the_old_ones_values():
         _start(rx.BackgroundChebyshev.with_terms(5)),
         lambda ref: ref.set_values({C.format(0): 90.0}),
         lambda ref: _edit(ref, _put(lambda: BackgroundPSpline.for_range(5.0, 45.0))))
-    ref.merge(other, prefer="theirs")
+    with pytest.warns(UserWarning, match=r"no such parameter: instrument\.background\.c0\."):
+        ref.merge(other, prefer="theirs")
     assert {c.value for c in ref.instrument.background.coefficients} == {0.0}
+
+
+def test_a_merge_that_leaves_nothing_out_says_nothing():
+    """A background only one side changed, and a component gone that nobody moved."""
+    ref, other = _branched(
+        _start(_chebyshev(), (_hump(20.0, 5.0), _hump(35.0, 9.0))),
+        lambda ref: _edit(ref, lambda instrument: instrument.extra_components.pop()),
+        lambda ref: ref.set_values({X.format(0): 8.0, C.format(2): 7.0}))
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", UserWarning)
+        ref.merge(other, prefer="ours")
+    assert [c.height.value for c in ref.instrument.extra_components] == [8.0]
 
 
 def test_a_picked_step_frees_its_own_entry():

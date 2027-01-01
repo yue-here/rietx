@@ -409,8 +409,23 @@ def test_a_merge_reads_a_value_onto_its_own_phase(change, name):
 
 def test_a_merge_gives_a_new_phase_nothing():
     ref, _, other = _branched(_replace)
-    ref.merge(other, prefer="ours")
+    with pytest.warns(UserWarning, match=r"left out values .* phases\.1\.lor_size"):
+        ref.merge(other, prefer="ours")
     assert _sizes(ref) == {"A": 0.0, "C": 0.0}
+
+
+def test_a_merge_names_a_phase_only_the_other_side_has():
+    ref = _model(history=True)
+    data = _pattern(ref)
+    ref.run_stage(data, SCALES)
+    shared = ref._head_id
+    _edit(ref, lambda phases: phases.append(_c()))
+    other = ref._head_id
+    ref.checkout(shared)
+    ref.set_values({SIZE: 0.25})
+    with pytest.warns(UserWarning, match=r"no such parameter: phases\.2\.\*\. The paths are"):
+        ref.merge(other, prefer="ours")
+    assert [p.name for p in ref.structure.phases] == ["A", "B"]
 
 
 def test_a_step_picked_from_another_branch_frees_its_own_phase():
@@ -501,7 +516,9 @@ def test_a_phase_whose_restraint_the_renaming_edit_rewrote_is_followed(verb, cha
     _edit(ref, change)
     ref.run_stage(data, SCALES)
     if verb == "merge":
-        ref.merge(other, prefer="ours")
+        with warnings.catch_warnings():     # A's scale goes with A, where the edit took it out
+            warnings.filterwarnings("ignore", "the merge left out values .* phases.0.scale")
+            ref.merge(other, prefer="ours")
         assert _sizes(ref)["X"] == 0.25
     else:
         ref.cherry_pick(picked, data)

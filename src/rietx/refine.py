@@ -4152,6 +4152,19 @@ def _name_paths(paths: list[str], at_most: int = 3) -> str:
     return shown if rest <= 0 else f"{shown} and {rest} more"
 
 
+def _whole_phases(paths: Sequence[str], every: Iterable[str]) -> list[str]:
+    """``paths`` with a phase of which all of ``every``'s paths are among them as one
+    ``phases.N.*``, since a phase has a row per cell length and per coordinate."""
+    def phase(path: str) -> str:
+        return ".".join(path.split(".")[:2])
+
+    named = set(paths)
+    part = {phase(p) for p in every if p not in named}
+    return list(dict.fromkeys(
+        p if not p.startswith("phases.") or phase(p) in part else f"{phase(p)}.*"
+        for p in paths))
+
+
 def _judge_magnetic_groups(structure: Structure) -> None:
     """Judge every phase's magnetic group against its structure (issue #597).
 
@@ -8449,8 +8462,9 @@ class Refinement:
         Only parameter values merge; the model *composition* (which phases,
         background type, free set, mode) comes from ``prefer``'s side whole —
         merging a phase-added branch into a phase-removed one path-by-path is
-        not meaningful.  A value on an atom or phase that side does not have is
-        left out.  Returns the merge node's id.
+        not meaningful.  A value the other side changed or added, on a parameter
+        that side does not have, is left out, and a ``UserWarning`` names its path.
+        Returns the merge node's id.
         """
         self._before_write()
         self._settle_phases()
@@ -8464,18 +8478,28 @@ class Refinement:
         if base is None:
             raise ValueError(f"{ours_id} and {theirs_id} share no ancestor")
 
-        kept = ours_id if prefer == "ours" else theirs_id
+        kept, other_id = ((ours_id, theirs_id) if prefer == "ours"
+                          else (theirs_id, ours_id))
+        recorded = {i: tree._values(tree[i]) for i in {base, ours_id, theirs_id}}
 
-        def values_of(node_id: str) -> dict[str, float]:
-            """The step's values under the kept side's paths, since a phase
+        def onto(node_id: str, end: str) -> dict[str, str | None]:
+            """Each path of the step under the paths of step ``end``, since a phase
             number may be another phase there, and a list entry's another entry
             (WP-2429, WP-2439)."""
-            moves = _paths_since(tree, node_id, kept, tree[kept].state.structure)
-            entries = _entries_since(tree, node_id, kept, tree[kept].state.instrument)
-            return {now: v for p, v in tree._values(tree[node_id]).items()
-                    if (now := through_entries(renumber_path(p, moves), entries)) is not None}
+            moves = _paths_since(tree, node_id, end, tree[end].state.structure)
+            entries = _entries_since(tree, node_id, end, tree[end].state.instrument)
+            return {p: through_entries(renumber_path(p, moves), entries)
+                    for p in recorded[node_id]}
+
+        def values_of(node_id: str) -> dict[str, float]:
+            return {now: recorded[node_id][p] for p, now in onto(node_id, kept).items()
+                    if now is not None}
 
         values_base, values_ours, values_theirs = map(values_of, (base, ours_id, theirs_id))
+        began = {now: recorded[base][p] for p, now in onto(base, other_id).items()
+                 if now is not None}
+        left_out = [p for p, now in onto(other_id, kept).items()
+                    if now not in recorded[kept] and began.get(p) != recorded[other_id][p]]
 
         # composition from the preferred side
         if prefer == "theirs":
@@ -8503,6 +8527,13 @@ class Refinement:
                               name=label or f"merge {theirs_id} (prefer {prefer})"),
             state=self._edit_state(), label=label)
         self._head_id = node.id
+        if left_out:
+            warnings.warn(
+                f"the merge left out values that {other_id} changed or added since "
+                f"{base}, because {kept}, the side it prefers, has no such parameter: "
+                f"{_name_paths(_whole_phases(left_out, recorded[other_id]), 10)}. "
+                f"The paths are {other_id}'s.",
+                UserWarning, stacklevel=2)
         return node.id
 
     def cherry_pick(self, node_id: str, data: PatternData) -> RefinementResult:
