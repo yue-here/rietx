@@ -3267,7 +3267,7 @@ class SequentialRefinement:
             carry_displacement_fix(warm, structure, hooked)
             entries = HookedEntries(entry_moves(
                 warm, structure, warm_instrument, instrument, handed=lists)
-                ).then(lists, instrument_lists(instrument))
+                ).then(lists, instrument_lists(instrument), replaced=True)
             try:
                 unplaced = unplaced_items(warm, structure) if self._told_ties else {}
                 for path, spec in self._told_ties.items():

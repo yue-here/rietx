@@ -1167,7 +1167,7 @@ def instrument_lists(instrument) -> InstrumentLists:
 
 
 def instrument_moves(was: InstrumentLists, now: InstrumentLists, *,
-                     refitted: bool = False) -> EntryMoves:
+                     refitted: bool = False, replaced: bool = False) -> EntryMoves:
     """:func:`entry_moves` for the instrument's own lists.
 
     A component and an emission line are the same object first, since a hook or a
@@ -1176,13 +1176,16 @@ def instrument_moves(was: InstrumentLists, now: InstrumentLists, *,
     ``refitted`` says the change is one recorded step that moved values too, as a fit
     after a component was appended in place does.  An entry whose content is then
     nowhere keeps its number, where the entry there is as unknown.
+
+    ``replaced`` says that a new component or line of other content replaces the one
+    it stands for, as in a hook handed the objects themselves, so no value goes to it.
     """
     out = EntryMoves()
 
     def carry(old_keys, new_keys, path: str, unsure=out.unsure) -> None:
         out.update(item_moves(old_keys, new_keys, path.format, unsure=unsure))
 
-    def told(before, after) -> tuple[list, list]:
+    def told(before, after, path: str, first: tuple[str, ...] = ()) -> None:
         at = {id(x): j for j, x in enumerate(before)}
         same = [at.get(id(x)) for x in after]
         lo = [j if j in same else contents(x) for j, x in enumerate(before)]
@@ -1192,7 +1195,10 @@ def instrument_moves(was: InstrumentLists, now: InstrumentLists, *,
                        if a not in ln and b not in lo]
             for j in unknown:
                 lo[j] = ln[j] = ("where it stood", j)
-        return lo, ln
+        lo, ln = [*first, *lo], [*first, *ln]
+        carry(lo, ln, path)
+        if replaced:
+            out.update({path.format(j): None for j, k in enumerate(lo) if k not in ln})
 
     if was.background != now.background:
         # every term went, whatever number the new ones start at (WP-2439)
@@ -1204,11 +1210,10 @@ def instrument_moves(was: InstrumentLists, now: InstrumentLists, *,
         carry(was.terms, now.terms, "instrument.background.c{}", None)
         if was.air and not now.air:
             out["instrument.background.air"] = None
-    carry(*told(was.components, now.components), "instrument.extra_components.{}")
+    told(was.components, now.components, "instrument.extra_components.{}")
     carry(was.targets, now.targets, "instrument.peak_equations.{}")
     if was.lines and now.lines:
-        lo, ln = told(was.lines[1:], now.lines[1:])
-        carry(["the primary", *lo], ["the primary", *ln], "instrument.source.lines.{}")
+        told(was.lines[1:], now.lines[1:], "instrument.source.lines.{}", ("the primary",))
     return out
 
 
@@ -1325,10 +1330,12 @@ class HookedEntries(NamedTuple):
     there: tuple[EntryMoves, ...] = ()
     back: tuple[EntryMoves, ...] = ()
 
-    def then(self, was: InstrumentLists, now: InstrumentLists) -> HookedEntries:
+    def then(self, was: InstrumentLists, now: InstrumentLists, *,
+             replaced: bool = False) -> HookedEntries:
         """These, and after them the change from ``was`` to ``now``."""
-        return self._replace(there=(*self.there, instrument_moves(was, now)),
-                             back=(instrument_moves(now, was), *self.back))
+        there, back = (instrument_moves(a, b, replaced=replaced)
+                       for a, b in ((was, now), (now, was)))
+        return self._replace(there=(*self.there, there), back=(back, *self.back))
 
 
 def through_entries(path: str | None, moves: Iterable[Mapping[str, str | None]]) -> str | None:

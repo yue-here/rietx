@@ -390,6 +390,21 @@ def test_a_series_carries_a_component_the_hook_changed_where_it_stands():
     assert seen == [5.0, fitted] and fitted != 5.0
 
 
+def test_a_series_gives_a_component_nothing_of_the_one_prepare_put_in_its_place():
+    """One pattern has another hump, so the next one starts at the declared values."""
+    def prepare(index, data, structure, instrument):
+        if index == 1:
+            instrument.extra_components[0] = _hump(12.0, 3.0)
+    ref = _model(_chebyshev(), humps=(_hump(20.0, 5.0), _hump(35.0, 9.0)))
+    data, seen = _pattern(ref), []
+    rx.SequentialRefinement(ref.structure, ref.instrument).fit(
+        [data] * 3, prepare=prepare,
+        plan=rx.RefinementPlan(stages=[rx.Stage("scale", ["phases.*.scale"])]),
+        constrain=lambda index, member: seen.append(
+            [c.position.value for c in member.instrument.extra_components]))
+    assert seen == [[20.0, 35.0], [12.0, 35.0], [20.0, 35.0]]
+
+
 W = "instrument.source.lines.{}.weight"
 
 

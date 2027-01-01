@@ -21090,7 +21090,7 @@ def _entries_since(tree: RefinementTree, start: str, end: str,
         # the walk goes up from a step to its parent, and down the other way
         step, before, later = (b, was, after) if a.id in b.parents else (a, after, was)
         out.append(instrument_moves(was, after, refitted=(
-            step.action.kind != "edit_model"
+            step.action.kind not in ("edit_model", "merge")
             and len(later.components) >= len(before.components)
             and len(later.lines) >= len(before.lines))))
     return [*out, instrument_moves(lists[-1], instrument_lists(now))]
