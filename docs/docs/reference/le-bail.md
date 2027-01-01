@@ -74,14 +74,15 @@ The lowest Pawley Rwp of a pattern is its reference.
 
 | Start | Pawley | Le Bail, one pass | Le Bail, ten passes |
 |---|---|---|---|
-| preset widths | 2 lost, 1 off | 2 lost, 6 off | 2 lost, 2 off |
-| widths three times too broad | 0 lost, 1 off | 1 lost, 4 off | 1 lost, 2 off |
-| background from zero | 3 lost, 1 off | 2 lost, 5 off | 2 lost, 3 off |
-| widths three times too sharp | 4 lost, 0 off | 11 lost, 3 off | 11 lost, 2 off |
-| cell 0.3 % long | 3 lost, 1 off | 2 lost, 5 off | 2 lost, 3 off |
+| preset widths | 2 lost, 0 off | 2 lost, 6 off | 2 lost, 1 off |
+| widths three times too broad | 0 lost, 0 off | 1 lost, 4 off | 1 lost, 2 off |
+| background from zero | 3 lost, 0 off | 2 lost, 5 off | 2 lost, 2 off |
+| widths three times too sharp | 4 lost, 0 off | 11 lost, 3 off | 11 lost, 1 off |
+| cell 0.3 % long | 3 lost, 0 off | 2 lost, 5 off | 2 lost, 1 off |
 
 A fit is lost when its Rwp is over three times the reference.
 It is off when it is not lost and its a differs from the reference's by more than two of the reference's esds.
+Six of the patterns are orthorhombic cells that start with a equal to b, so a fit may exchange the two axes, and they are matched before the comparison.
 Measured on Windows x86-64 with the `[dev]` install, 2027-01-01.
 
 The start that fails most often has peaks a third of their true width with the cell 0.1 % long.

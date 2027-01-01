@@ -866,13 +866,14 @@ green, and no ranking or class decision on the acceptance suites lost.
 The change of the 22nd session now has its tests, its manual texts and its audit numbers, and the PR can be judged whole. A Le Bail
 fit on 26 patterns ends within half a percent of Pawley's Rwp at the median, where it ended 8 % above. One start that worked no longer
 does: 11-BM LaB₆ + cBN with both cells 1 % short. A Le Bail step stored by an older release
-still draws the curve it was fitted with. On the way, `main` was found to lose Pawley on three patterns since 1.15, by a change that is not this one.
+still draws the curve it was fitted with. Some Pawley fits of the bench are lost because the bench starts its peaks too narrow, which is not this change.
 
 A ghostshift runner, branch `issue1552-lebail-clip`, PR #2774, kept a draft. Windows x86-64, `[dev]`, compiled tier on, a loaded machine.
 
 *Settled by Claude, checked blind twice before this session*: the whole-pattern ratio for the extraction (the delegation of 2026-12-12
 on Le Bail alone), and the signed net for R_Bragg, R_F and the Fourier amplitudes (the delegation of 2026-11-22 on what a reader receives),
-both on Rule 5. The maintainer has not ruled on either. The lost start was weighed in that decision and did not stop it.
+both on Rule 5. The choice between the rules is Claude's. The maintainer approved merging #2774 on 2027-01-01, once the full suite passes, as relayed by
+the shift's lead session. The lost start was weighed in that decision and did not stop it.
 
 *Settled here by Claude, under the same two delegations and `tests/CLAUDE.md` § Budgets, checked blind.* The checker changed the first from a release note to what is
 built, and agreed on the other two.
@@ -911,7 +912,7 @@ The SRM row is a rounding check. A λ scaled by 1 + 1e-9 alone moves the cell by
 The runaway guard's test starts with b 2 % long, which reaches the guard at five nudges of five.
 
 *The manual.* `reference/le-bail.md` has both tables again. 130 fits, lost over three times the best Pawley Rwp: Pawley 12, one pass 18, ten passes 18,
-11 of them from widths a third of the true ones. a off by over 2 esd, lost fits included: 16, 41, 30. The steer to Pawley stands as ruled on
+11 of them from widths a third of the true ones. a off by over 2 esd, lost fits included: 12, 41, 25. The steer to Pawley stands as ruled on
 2026-12-11. SKILL.md needed no edit: its reason, that Le Bail needs widths near the answer and stops far off while `usable` is True, is still true.
 The page's claim that a measured SRM 660c pattern stalls at 6 and 9 times is cut, since its data is not on this machine and the synthetic stall is gone.
 
@@ -922,19 +923,39 @@ negative `I_obs`, `structure_r_factors` and `solve/fourier.py`, already put |F_o
 *The indexing extinction screen* does not use this extraction. The screen and its prefit are both Pawley (`SCREEN_MODE`), so line 347's note is
 out of date and no answer of Mike's moves. `validate_by_pawley(mode="lebail")` is the one route left, on request.
 
-*Found, not fixed: a start in 1.15.0 loses Pawley fits on three patterns.* `324c4486e7` (WP-2012, 2026-12-26) starts a tied axial pair at 0.01
-where it started at 0.02. On this WP's bench those fits are still far off when the axial stage begins, and 0.02 pulled them in.
-`RefinementResult.usable` is True on every row. Cell 0.1 % long:
+*a and b of CuCr₂O₄ matched, a correction.* The six CuCr₂O₄ cells are `F d d d` and start with a = b, so a fit may name the two axes either way round.
+The bench compared a with a. Frame 00 ends at a 8.5425, b 8.5367 Å by Le Bail where its best Pawley fit has 8.5426(4), 8.5368(4), and a Pawley fit from broad widths has the
+same pair exchanged. Read by name, that was "15 esd off". Another session of this shift found it. Recounted from the stored rows, with the axes matched:
 
-| Pawley Rwp | Its parent | `324c4486e7` |
-|---|---|---|
-| YIG, preset widths | 4.9 % | 49.1 % |
-| CuCr₂O₄ frame 00, preset and sharp widths | 14.0 % | 59.2 % |
-| Co₃O₄ (D1B), sharp widths | 2.5 % | 29.4 % |
-| Co₃O₄ (D1B), background from zero | 32.7 % | 2.6 % |
+| a off by over 2 esd, lost fits included | Pawley | Le Bail, one pass | up to ten |
+|---|---|---|---|
+| this session, 130 fits, as named | 16 | 41 | 30 |
+| matched | 12 | 41 | 25 |
+| the 21st session, 112 fits, as named | 3 | 37 | 28 |
+| matched | 2 | 37 | 27 |
 
-The last row goes the other way, and the smaller start was chosen for a scan that 0.02 broke. So neither number is safe, and the stages before it are what
-fail. It is part of why Pawley loses 12 of 130 here, where the 21st session counted 2 of 112.
+- No Pawley fit that is not lost is off. At ten passes seven Le Bail fits are: SRM 660c from all five starts (2.1 esd), corundum from a zero background (2.5), and the
+  calculated capillary from broad widths, whose cell ran away.
+- One pass leaves frame 00 with a and b 0.0002 Å apart, 7 esd from Pawley's. Further passes separate them. So the passes help there, where the 21st session read the reverse.
+- The 22nd session's "a off" rows become 9, 27, 22 and 11, 27, 13, against the best Pawley fit of any start. The second row's whole-pattern fits are an earlier draft of the step.
+- That draft lost 20 of the 130 at ten passes, as the clipped rule does. The step as built loses 18: it finds CuCr₂O₄ frames 00 and 30 from broad widths, where the draft stopped
+  at 79 and 86 %.
+
+*Found, not fixed: the bench starts Pawley too narrow.* Its W is 0.001 (0.03° FWHM), or a ninth of that from sharp widths. YIG and Co₃O₄ are stepped at 0.1° and have
+lines of 0.3° and more. Frame 00 is synchrotron data and is found from 0.05°. YIG and frame 00 stand at 51 and 68 % after the first stage and hardly move, before any axial stage. `RefinementResult.usable` is True on
+every lost row. The other session ran 1.14.0 and `main`. 1.15.0 itself was not run:
+
+| Pawley Rwp | `pawley_default`, 1.14.0 and `main` | with the bench's axial stage, 1.14.0 | the same, `main` `a1199a40b7` |
+|---|---|---|---|
+| YIG, preset widths | 49.2 %, 49.2 % | 49.1 % | 49.1 % |
+| CuCr₂O₄ frame 00, preset widths | 59.3 %, 59.3 % | 59.2 % | 59.2 % |
+| Co₃O₄ (D1B), sharp widths | 29.4 %, 29.4 % | 2.4 % | 29.4 % |
+| Co₃O₄ (D1B), background from zero | 2.5 %, 2.6 % | 2.5 % | 32.7 % |
+
+Started at 0.1 to 0.45° (0.05 to 0.15° for frame 00), `main` finds all four, with the axial stage and without. An axial start of 0.02 that is not scaled to the widths also
+finds all four, and does nothing about the widths. This entry first blamed `324c4486e7` (WP-2012, 2026-12-26, the axial start 0.02 → 0.01) for three patterns. YIG at 4.9 % and
+frame 00 at 14.0 % existed only on `main` between the releases, so nothing a user had was lost there. Co₃O₄ from sharp widths did go from 2.5 to 29.4 % at that commit.
+The 21st session ran one of those trees, so its 2 lost Pawley fits of 112 do not compare with the 12 of 130 here.
 
 *Gates.* The fast suite on `main` at `a1199a40b7` merged in, alone on the machine as far as the suite lock sees: 30 123 passed, 668 skipped, 31 xfailed, 1 failed.
 The failure was the quoted R_Bragg of `guides/qpa.md`, six values that moved by 0.005 at most. The page is updated and its test passes. Ten added tests take 12 s in all,
@@ -956,11 +977,11 @@ Nothing fails and no tier changes. The full report is long, so this is its summa
 - It called the zero amplitude of a negative `I_obs` `weak`. Measured after, on simulated LaB₆ of 2 000 counts over 200 at the true model:
   R_F 26 → 11 %, with 2.6 % of reflections at zero. At ten times the counts, 3.7 → 1.2 % and none.
 - It asked for a test of the signed sum. `test_the_observed_intensities_are_unbiased_at_low_counts` is that: Σ I_obs over Σ I_calc 0.98 ± 0.01, where it was 1.75.
-- The passes' cost on a cell, from the widths preset: SRM 660c 0.1 to 2.1 esd off Pawley's, CuCr₂O₄ frame 00 8.7 to 15 (0.8 under the old rule).
+- The passes' cost on a cell, from the widths preset: SRM 660c 0.1 to 2.1 esd off Pawley's, CuCr₂O₄ frame 00 7.1 to 0.3 with its a and b matched (0.3 under the old rule).
 
 *Next.*
-1. Whether #2774 merges, with the one lost start known.
-2. The axial start above needs an owner. WP-2012, which chose it, is closed.
+1. Merging #2774 once the full suite passes, with the one lost start known.
+2. The narrow start above is with another session (branch `axial-start`), which found it.
 3. What the slow suite linked from PR #2774 finds. A further lost start there reopens the choice of extraction.
 
 ### 2027-01-01 (22nd session) — the extraction stops dropping the counts below the background
@@ -991,7 +1012,7 @@ R_Bragg at the true model, 20 seeds: 8.5 → 1.5 %, 51 → 14 %, 24 → 5 %, 2.9
 ΣI_obs is unbiased within two standard errors on each.
 
 *Measured, 26 patterns* (up to ten passes). Lost is Rwp over three times the best Pawley fit's; a off is over 2 esd from its a, lost
-fits included.
+fits included. (The a off rows name a and b as each fit did. The 23rd session matches them.)
 
 | Starts | | Pawley | Clipped | Whole patterns |
 |---|---|---|---|---|
@@ -1083,12 +1104,12 @@ three times the best Pawley fit's; "a off" is over 2 esd from its a, lost fits i
   | | Pawley | Le Bail, one pass | up to ten |
   |---|---|---|---|
   | lost | 2 | 17 | 17 |
-  | a off | 3 | 37 | 28 |
+  | a off (2, 37 and 27 with CuCr₂O₄'s a and b matched, 23rd session) | 3 | 37 | 28 |
   | Rwp > 1.1 × Pawley's | 4 | 66 | 58 |
 
 Ten passes cost 1.8 times one at the median and 6.7 at most, and 1.2 times Pawley. Of the 17 lost
 Le Bail fits 10 start from widths a third of the true ones. SRM 660c's a moved from 0.1 to 2.0 esd
-(5 ppm) with the extra passes, and one CuCr₂O₄ start's from 4.7 to 10. The planted cells: Pawley
+(5 ppm) with the extra passes, and one CuCr₂O₄ start's from 4.7 to 10 (its a and b exchanged: 4.1 to 0.5 matched, 23rd session). The planted cells: Pawley
 lands within 1 esd on the corundum and the capillary, and 9 ppm (0.3 esd) off on fluorapatite once
 its 60 ppm wavelength difference is taken out. Le Bail lost the first from sharp widths and ran
 the capillary's cell away from a zero background.
