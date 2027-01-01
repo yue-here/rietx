@@ -23,7 +23,12 @@ from rietx.schemas.instrument import (
     NeutronSource,
 )
 from rietx.schemas.pattern import PatternData
-from rietx.schemas.structure import ExpressionRestraint, LinearRestraint, ValueRestraint
+from rietx.schemas.structure import (
+    ExpressionRestraint,
+    LinearRestraint,
+    PreferredOrientation,
+    ValueRestraint,
+)
 from tests.test_schemas import make_lab6
 
 C = "instrument.background.c{}"
@@ -212,7 +217,9 @@ def test_a_background_that_replaces_another_is_free_as_one_block(old, new, repla
                      if r.path.startswith("instrument.background.")])
     assert not _background_rows(ref, free=False)
     replace(ref, new)
-    assert _background_rows(ref, free=True) and not _background_rows(ref, free=False)
+    # a measured blank keeps its scale until a stage frees it
+    assert _background_rows(ref, free=True)
+    assert _background_rows(ref, free=False) == ({"scale"} if new is _blank else set())
 
 
 @pytest.mark.parametrize("new", [_spline, lambda: _chebyshev(7)], ids=["kind", "order"])
@@ -235,6 +242,28 @@ def test_a_term_fixed_or_tied_stays_so_beside_the_block():
     assert _background_rows(ref, free=False) == {"c3", "c4"}
 
 
+@pytest.mark.parametrize("held", ["tie", "fixed"])
+def test_a_knot_added_below_a_held_cubic_leaves_that_cubic_held_alone(held):
+    """The held cubic was told by its old number, so the one that took it stayed fixed."""
+    ref = _model(_spline(), *(("tie", C.format(5), C.format(6)) if held == "tie" else ()))
+    if held == "fixed":
+        ref.set_vary(C.format(5), False)
+    ref._free_again([C.format(k) for k in (0, 1, 2, 3, 4, 6)])
+    _edit(ref, _put(lambda: _spline((5.0, 10.0, *KNOTS[1:]))))
+    assert _background_rows(ref, free=False) == {"c6"}
+
+
+def test_a_free_air_term_does_not_free_the_terms_added_to_a_fixed_curve():
+    def longer():
+        return _spline((5.0, 10.0, *KNOTS[1:])).model_copy(
+            update={"air_scatter": Parameter(value=1e-3, min=0.0)})
+    ref = _model(_with_air())
+    ref.set_vary("instrument.background.c*", False)
+    ref._free_again(["instrument.background.air"])
+    _edit(ref, _put(longer))
+    assert _background_rows(ref, free=True) == {"air"}
+
+
 def test_a_term_freed_alone_stays_alone_where_terms_are_added():
     ref = _model(_chebyshev())
     ref._free_again([C.format(0)])
@@ -249,6 +278,16 @@ def test_a_stage_after_the_swap_refines_every_term():
     _edit(ref, _put(_spline))
     result = ref.run_stage(data, rx.Stage("zero", ["instrument.zero_shift"]))
     assert {C.format(k) for k in range(7)} <= {p.path for p in result.parameters}
+
+
+def test_a_branch_frees_the_terms_added_in_place_as_its_parent_does():
+    ref = _model(_chebyshev(), history=True)
+    data = _pattern(ref)
+    ref.run_stage(data, rx.Stage("background", ["phases.*.scale", "instrument.background.*"]))
+    ref.instrument.background = _chebyshev(7)
+    for tree in (ref.branch(), ref):
+        tree.run_stage(data, rx.Stage("zero", ["instrument.zero_shift"]))
+        assert not _background_rows(tree, free=False)
 
 
 # --- changed in place ---------------------------------------------------------
@@ -422,6 +461,49 @@ def test_a_series_entry_names_a_dropped_tie_as_it_was_declared():
     with pytest.warns(UserWarning, match="were dropped"):
         series.fit([_pattern(ref)], plan=PLAN, prepare=prepare)
     assert series.result_.entries[0].dropped == [f"the tie phases.0.lor_size = 1·{C.format(1)}"]
+
+
+def _extra_in_front(structure):
+    structure.phases.insert(0, structure.phases[0].model_copy(
+        deep=True, update={"name": "extra"}))
+
+
+def test_a_series_entry_names_a_tie_as_declared_where_constrain_drops_it():
+    ref = _model(_chebyshev(), "tie", "phases.0.lor_size", C.format(1))
+    series = rx.SequentialRefinement(ref)
+    series.fit([_pattern(ref)], plan=PLAN,
+               prepare=lambda index, data, structure, instrument: _extra_in_front(structure),
+               constrain=lambda index, member: _edit(member, _put(_spline)))
+    assert series.result_.entries[0].dropped == [f"the tie phases.0.lor_size = 1·{C.format(1)}"]
+
+
+def test_a_series_entry_names_a_tie_as_declared_where_its_block_goes():
+    """No list entry goes with the block, so the tie is dropped as the table is built."""
+    def prepare(index, data, structure, instrument):
+        structure.phases[0].preferred_orientation = None
+        _extra_in_front(structure)
+    r = "phases.0.preferred_orientation.r"
+    ref = _model(_chebyshev())
+    structure = ref.structure.model_copy(deep=True)
+    structure.phases[0].preferred_orientation = PreferredOrientation(axis=(0, 0, 1))
+    ref.edit(structure=structure)
+    ref.tie(r, C.format(1))
+    series = rx.SequentialRefinement(ref)
+    with pytest.warns(UserWarning, match="no longer apply"):
+        series.fit([_pattern(ref)], plan=PLAN, prepare=prepare)
+    assert series.result_.entries[0].dropped == [f"the tie {r} = 1·{C.format(1)}"]
+
+
+def test_a_series_entry_lists_a_tie_on_a_coordinate_its_position_fixes():
+    def prepare(index, data, structure, instrument):
+        if index == 1:
+            structure.phases[0].atoms[1].x.value = 0.5
+    dof = "phases.0.atoms.B.dof.0"
+    ref = _model(_chebyshev(), "tie", dof, "phases.0.lor_size")
+    series = rx.SequentialRefinement(ref)
+    series.fit([_pattern(ref)] * 2, plan=PLAN, prepare=prepare)
+    assert [e.dropped for e in series.result_.entries] == [
+        [], [f"the tie {dof} = 1·phases.0.lor_size"]]
 
 
 @pytest.mark.parametrize("kind", ["tie", "value"])

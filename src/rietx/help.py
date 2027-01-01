@@ -8859,10 +8859,10 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
         title="Constraints dropped",
         description=(
             "Each tie and restraint this pattern was fitted without, because `prepare` or "
-            "`constrain` removed the background term, atom or phase it named. The fit refined "
-            "those parameters without the constraint, so compare this pattern with its "
-            "neighbours only after reading this list. Empty where none was dropped. `None` in a "
-            "series saved before the field."
+            "`constrain` removed the background term, atom or phase it named, or because "
+            "symmetry fixes or ties the tied parameter on this pattern. Its values come from "
+            "another model than its neighbours', so read this list before comparing them. "
+            "Empty where none was dropped. `None` in a series saved before the field."
         ),
     ),
     "SeriesEntry.pattern_paths": HelpEntry(

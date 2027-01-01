@@ -376,9 +376,11 @@ class SeriesEntry(Base):
     #: ``prepare`` or ``constrain`` took away what it named, in the words of the
     #: Python warning that says so (WP-2439): ``"the tie
     #: instrument.background.c3 = 1·instrument.background.c1"``.  A tie is named
-    #: as declared.  One the caller's own ``constrain`` took off with ``untie``
-    #: is not here.  Named as ``BodyMisfitRow.dropped`` is.  Empty where none
-    #: was dropped; ``None`` in a document written before the field.  Written by
+    #: as declared.  A tie whose target symmetry fixes or ties on this pattern
+    #: is here too, a coordinate on a special position among them.  One the
+    #: caller's own ``constrain`` took off with ``untie`` is not here.  Named as
+    #: ``BodyMisfitRow.dropped`` is.  Empty where none was dropped; ``None`` in a
+    #: document written before the field.  Written by
     #: ``SequentialRefinement._chain``.
     dropped: list[str] | None = None
     #: This pattern's own dot-path for each path of the entry that the series

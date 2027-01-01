@@ -1157,7 +1157,7 @@ def _constrain_in_declared_numbering(ref: Refinement, declared: Structure,
         if notes:
             said[site] = notes
     ref.structure = _with_site_fields(hooked, back)
-    ref._carry_twin_moves(numbering_moves(hooked, ref.structure), ref._twin_findings)
+    ref._carry_twin_moves(numbering_moves(hooked, ref.structure), ref._twin_findings, {})
     for site, notes in said.items():
         ref._say_on_site(site, notes, ref._twin_findings)
 
@@ -1915,12 +1915,12 @@ def _constraints_of(ref: Refinement) -> Callable[[int, Refinement], None] | None
                                 through=member._from_declared[0])
         member._variables = {n: v.model_copy(deep=True) for n, v in variables.items()}
         member._ties = {p: t.model_copy(deep=True) for p, t in ties.items()}
-        as_declared: dict[str, str] = {}
-        member._carry_twin_moves(moves, member._twin_findings, as_declared)
+        for p, t in member._ties.items():
+            t._declared = f"the tie {p} = {t.describe()}"
+        member._carry_twin_moves(moves, member._twin_findings, {})
         entries = member._entries_from_declared.named
         if entries:
-            member._renumber_registers(lambda p: renumber_entry(p, entries), _NO_ENTRY,
-                                       followed=as_declared)
+            member._renumber_registers(lambda p: renumber_entry(p, entries), _NO_ENTRY)
         if counts:
             if member._answer_split is None:    # a warm start brings its own
                 member._answer_split = {now: at for p, at in counts.items()

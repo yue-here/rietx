@@ -4155,17 +4155,19 @@ def _name_paths(paths: list[str], at_most: int = 3) -> str:
     return shown if rest <= 0 else f"{shown} and {rest} more"
 
 
-def _whole_phases(paths: Sequence[str], every: Iterable[str]) -> list[str]:
+def _whole_phases(paths: Sequence[str], every: Iterable[str], structure: Structure
+                  ) -> list[str]:
     """``paths`` with a phase of which all of ``every``'s paths are among them as one
-    ``phases.N.*``, since a phase has a row per cell length and per coordinate."""
+    ``phases.N.*`` and its name in ``structure``, since a phase has a row per cell
+    length and per coordinate."""
     def phase(path: str) -> str:
         return ".".join(path.split(".")[:2])
 
     named = set(paths)
     part = {phase(p) for p in every if p not in named}
     return list(dict.fromkeys(
-        p if not p.startswith("phases.") or phase(p) in part else f"{phase(p)}.*"
-        for p in paths))
+        p if not p.startswith("phases.") or phase(p) in part else
+        f"{phase(p)}.* ({structure.phases[int(p.split('.')[1])].name!r})" for p in paths))
 
 
 def _judge_magnetic_groups(structure: Structure) -> None:
@@ -4213,7 +4215,8 @@ def _free_entry(path: str, entries: EntryMoves) -> str | None:
 
 
 def _free_background(free: Sequence[str], ties: Iterable[str], was: InstrumentLists,
-                     old: Background, new: Background) -> list[str] | None:
+                     old: Background, new: Background,
+                     entries: EntryMoves) -> list[str] | None:
     """The background rows a run goes on with after ``new`` replaced the background of
     ``was``, or ``None`` where ``free`` names them as it should already (WP-2439).
 
@@ -4221,9 +4224,11 @@ def _free_background(free: Sequence[str], ties: Iterable[str], was: InstrumentLi
     seven-term spline left the last two fixed.  A background refines as one curve,
     so it is free whole or not at all.  Of another kind, it is free where any row
     of the old one was.  A Chebyshev or a P-spline that became another of its kind
-    gains its new terms where every old one was free, a fixed or a tied one aside.
+    gains its new terms where every old one was free, a fixed or a tied one aside,
+    which is told by its cubic's knots and not by its number (``entries``).
     Placed points are told apart, and a new one is the plan's to free (WP-2382).
-    A row fixed by its own setting is left out.
+    A row fixed by its own setting is left out, and so is the scale of a measured
+    blank, which multiplies a measurement and is no term of the curve.
 
     ``old`` says which old terms were fixed by their setting.  After a change in
     place only ``new`` is left to ask.
@@ -4234,13 +4239,25 @@ def _free_background(free: Sequence[str], ties: Iterable[str], was: InstrumentLi
         return None
     rows = [(stem + sub, q.vary is not False) for sub, q in background_parameters(new)]
     if was.background != new.kind:
-        return [p for p, may in rows if may]
-    bound = {*ties, *(stem + sub for sub, q in background_parameters(old) if q.vary is False)}
+        scale = f"{stem}scale"
+        return [p for p, may in rows if may and p != scale] if had - {scale} else None
+    tied = {p for p in ties if p.startswith(stem)} - had
+    fixed = {stem + sub for sub, q in background_parameters(old) if q.vary is False} - had
     terms = {f"{stem}c{k}" for k in range(len(was.terms))}
-    if not terms <= had | bound:
+    if not terms & had or not terms <= had | tied | fixed:
         return None
-    return [p for p, may in rows if p in had or (may and p not in terms
-                                                 and p.startswith(stem + "c"))]
+    # changed in place, ``fixed`` is in the new numbering and ``may`` leaves it out
+    stays = {renumber_entry(p, entries) for p in (tied if old is new else tied | fixed)}
+    # a free term ``new`` has no row for stays named, so the next table says it went
+    gone = had - {p for p, _ in rows}
+    return [*(p for p, may in rows if p not in stays
+              and (p in had or (may and p.startswith(stem + "c")))),
+            *(p for p in free if p in gone)]
+
+
+def _tie_said(path: str, spec: TieSpec) -> str:
+    """A dropped tie in words, as the series it is from declared it where one did."""
+    return spec._declared or f"the tie {path} = {spec.describe()}"
 
 
 def _declared_anew(old: Structure, new: Structure, moves: NumberingMoves) -> tuple[str, ...]:
@@ -5214,7 +5231,9 @@ class Refinement:
         constraint on an atom the new structure no longer has is dropped and
         named in a warning (#1264).  Without it a hold on the atom after a
         removed one held its neighbour.  ``followed`` collects the ties whose
-        paths changed (:meth:`_renumber_registers`).
+        paths changed (:meth:`_renumber_registers`).  Where it is given the change
+        is the model's and not a solve's, so a tie whose direction went is in
+        ``_dropped`` too.
         """
         if "_ties" not in self.__dict__:
             return            # construction: no constraint has been declared yet
@@ -5227,6 +5246,11 @@ class Refinement:
             _, ties, free, notes = carry_constraints(
                 site_moves, holds=[], ties=self._ties,
                 free_paths=self._free_paths)
+            if followed is not None:
+                self._dropped += [
+                    s._declared or followed.get(p) or _tie_said(p, s)
+                    for p, s in self._ties.items()
+                    if not carry_constraints(site_moves, ties={p: s})[1]]
             self._ties = ties
             self._free_paths = free
             self._held = [new for p in self._held
@@ -5293,7 +5317,8 @@ class Refinement:
             terms = [(renumber(p), c) for p, c in spec.terms]
             if new_target is None or any(p is None for p, _ in terms):
                 # as it was declared, where an earlier pass moved it
-                dropped.append(named.pop(target, f"the tie {target} = {spec.describe()}"))
+                was = named.pop(target, None)
+                dropped.append(spec._declared or was or _tie_said(target, spec))
                 continue
             ties[new_target] = spec.model_copy(update={"terms": terms})
             if (new_target, terms) != (target, list(spec.terms)):
@@ -5580,6 +5605,9 @@ class Refinement:
                 components=tuple(at.get(id(x), x) for x in known.components),
                 lines=tuple(at.get(id(x), x) for x in known.lines))
             moved = True
+        else:       # terms added in place move no entry, and free the new ones
+            ref._lists_known = ref._lists_known._replace(
+                background=known.background, terms=known.terms, air=known.air)
         if moved:
             ref._rows_known = list(self._rows_known)
         # and the settings the last fit ran under, so a trial's refits hold
@@ -5839,7 +5867,7 @@ class Refinement:
         origin_before = self._origin_held_now(moves, candidate)
         background = None if instrument is None else _free_background(
             self._free_paths, self._ties, instrument_lists(self.instrument),
-            self.instrument.background, instrument.background)
+            self.instrument.background, instrument.background, entries)
         # the registers the reconciliation below rewrites, put back if the
         # proposed model is refused once the constraints are on its table
         registers = {k: type(self.__dict__[k])(self.__dict__[k]) for k in
@@ -5856,7 +5884,7 @@ class Refinement:
         with warnings.catch_warnings(record=True) as said:
             if ties_lost:
                 self._ties = {p: s for p, s in self._ties.items() if p not in ties_lost}
-                lost = [f"the tie {p} = {s.describe()}" for p, s in ties_lost.items()]
+                lost = [_tie_said(p, s) for p, s in ties_lost.items()]
                 self._dropped += lost
                 warnings.warn(_ties_dropped_message(lost, _NO_ATOM), UserWarning, stacklevel=2)
             if rows is not None:
@@ -6013,7 +6041,8 @@ class Refinement:
         moved = self._phases_moved()
         entries = instrument_moves(self._lists_known, instrument_lists(self.instrument))
         background = _free_background(self._free_paths, self._ties, self._lists_known,
-                                      self.instrument.background, self.instrument.background)
+                                      self.instrument.background, self.instrument.background,
+                                      entries)
         if moved or entries or entries.unsure:
             def elsewhere(path: str) -> bool:
                 return (".".join(path.split(".")[:2]) in moved
@@ -7019,7 +7048,7 @@ class Refinement:
 
     def _ties_not_applied(self) -> list[str]:
         """Each tie the last table built could not take, in the words of a dropped one."""
-        return [f"the tie {p} = {s.describe()}" for p, s in self._ties.items()
+        return [_tie_said(p, s) for p, s in self._ties.items()
                 if p not in self._applied_ties]
 
     def _tie_entry(self, table: ParameterTable, path: str, *, role: str):
@@ -8589,8 +8618,9 @@ class Refinement:
             warnings.warn(
                 f"the merge left out values that {other_id} changed or added since "
                 f"{base}, because {kept}, the side it prefers, has no such parameter: "
-                f"{_name_paths(_whole_phases(left_out, recorded[other_id]), 10)}. "
-                f"The paths are {other_id}'s.",
+                + _name_paths(_whole_phases(left_out, recorded[other_id],
+                                            tree[other_id].state.structure), 10)
+                + f". The paths are {other_id}'s.",
                 UserWarning, stacklevel=2)
         return node.id
 

@@ -423,7 +423,7 @@ def test_a_merge_names_a_phase_only_the_other_side_has():
     other = ref._head_id
     ref.checkout(shared)
     ref.set_values({SIZE: 0.25})
-    with pytest.warns(UserWarning, match=r"no such parameter: phases\.2\.\*\. The paths are"):
+    with pytest.warns(UserWarning, match=r"no such parameter: phases\.2\.\* \('C'\)\. The"):
         ref.merge(other, prefer="ours")
     assert [p.name for p in ref.structure.phases] == ["A", "B"]
 

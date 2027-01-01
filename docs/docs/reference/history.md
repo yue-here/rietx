@@ -460,7 +460,7 @@ The merge node records both parents and has no metrics.
 `Refinement.merge` raises `RuntimeError` when this refinement has committed nothing, and `ValueError` when the two nodes share no ancestor or `prefer` is neither word.
 
 Only values merge, so a merge across a model edit can drop a phase without raising.
-Where the other side changed or added a value that the preferred side has no parameter for, a `UserWarning` names its path, and a whole phase as `phases.1.*`.
+Where the other side changed or added a value that the preferred side has no parameter for, a `UserWarning` names its path, and a whole phase as `phases.1.* ('Si')`.
 In the walkthrough the CaF₂ impurity arrives in a model edit, and merging the Pawley node into the last one with `prefer="theirs"` returns a one-phase model.
 Read `Refinement.structure` back after any merge that crosses a model edit.
 
