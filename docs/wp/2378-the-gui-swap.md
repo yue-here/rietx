@@ -143,9 +143,8 @@ No flag, threshold or automatic action. The inventory walk is a test.
   the whole process. Where one of them overlaps an edit on another thread, the filters are left
   changed. The handover entry of 2027-01-01 has the rate. Python 3.14 can keep the filters to one thread
   (`-X context_aware_warnings`). Before that, the four calls would have to avoid the warning itself.
-- **An agent's running fit lies over the last fit on the Peaks graph (2027-01-01).** `gui/STYLE.md`
-  § Plots has it lie under, as the Pattern graph draws it. Both of the Peaks graph's views draw it
-  over, the first since WP-2398. Drawing the dashed line first would follow the rule.
+- **An agent's running fit lay over the last fit on the Peaks graph (2027-01-01). Built the same
+  day** (branch `live-fit-under-0101`): it is drawn first, as on the Pattern graph.
 - **The instrument menu is built (2026-12-30, PR #2746).** The instrument band's `⋯` gives surface
   roughness, a broad background peak and an extra peak. The handover entry of that day has where it
   differs from the drawing.
@@ -722,6 +721,38 @@ npm --prefix gui test && npm --prefix gui run check
 - Issue #1667 item 1.
 
 ## Handover log
+
+- **2027-01-01** (ghostshift runner, branch `live-fit-under-0101`) — On the Peaks graph, an agent's
+  running fit is now drawn under the last fit, as it already was on the Pattern graph. Both of the graph's
+  views drew it over.
+
+  *Done.* `Peaks.svelte` has one drawing function for both views. It draws the dashed fit before the
+  observed points, and its residual before the last fit's. A compared step is still drawn last. The
+  manual already said "drawn under yours", so no page changed.
+
+  *Measured.* A browser test follows a real fit in an agent's copy with a step compared at the same
+  time, and reads the order of the strokes on each canvas. On main it passes on the Pattern graph and
+  fails on the Peaks graph. It passes on both now. A vitest holds the same order in both views.
+
+  *Settled by Claude* under `gui/STYLE.md` § Plots, checked blind by `decision-check`: the running fit
+  lies under. That check did not ask about the observed points. It lies under them too, because the
+  Pattern graph draws it there.
+
+  *Left alone.* With a preview and a compared step both drawn, the Peaks graph puts the compared step
+  on top and the Pattern graph puts the preview on top. The rule does not say which. A person's own
+  running fit is not drawn live on any graph (WP-2434).
+
+  *Review.* `/code-review medium` found nothing. *Generality.* No heuristic was added and `_audit.py` is
+  unchanged.
+
+  *Gates.* Windows 11, Python 3.12, `[dev]` with playwright, four workers. The GUI, browser, manual and
+  docs test files give 1895 passed, 1 failed and 11 skipped. The failure was
+  `test_refused_occlusion_maps_are_said_and_asked_for_again`, which compares two pictures of the 3D
+  viewer byte for byte. It passed alone, and this change does not touch the viewer. The full suite did
+  not run, since only the page changed. Vitest gives 1549 passed. Svelte-check, ruff and Vale report no
+  errors. The new browser test takes about 14 s with its fixture.
+
+  *Next.* Nothing from this entry.
 
 - **2027-01-01** (ghostshift runner, branch `wp2378-peaks-compared-fit`) — On the Peaks graph,
   `Peak shape alone` now draws a compared step beside the last fit, each over its own background.
