@@ -120,7 +120,9 @@ same on calls 1, 2, 3 and 5. Call 4 changed after it. Most important first.
   that moved a constrained entry is refused. The work is closed (PR #2771).
 
   *Measured* (Windows 11, `[dev]`, Python 3.12, no jax). 79 of the 102 cases in the new test file fail on `67e44106ab`, and
-  all pass here. FASTCOUNT
+  all pass here. Fast suite, with main at `9b475d1c1b` merged in: 30116 passed, 668 skipped, 30 xfailed, 1 failed in 19 min. The failure is `test_gui_server.py::test_no_frame_names_an_opened_project_before_its_curve`. It passes alone, five runs of five, and on main. It waits on
+  `OPEN_WAIT`, a wall-clock limit, so a loaded machine can fail it. The 102 cases took 16 s in that run. `tests.reader_output`:
+  unchanged, exit 0. Slow rows were not run here. The full slow suite is started on the branch after the last push.
 
   *Review.* `/code-review high --fix` found five defects. It fixed three. A glob over the background was dropped from a picked step. A
   Chebyshev term or the air term taken out in place passed without a word. A neutron source builds its lines afresh, so a
