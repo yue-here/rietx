@@ -17,6 +17,7 @@ rietx runs it in three steps:
 
 Pass `plan="mccusker_default"` instead when the setup may have changed during the series.
 It refines the profile terms on every pattern too, with the specimen displacement on a flat plate and the zero shift otherwise.
+Give an instrument read from a file back to the plan first, because its calibration loads fixed ([When the instrument cannot be held](../guides/series.md#when-the-instrument-cannot-be-held)).
 
 ## What is different
 
@@ -39,6 +40,7 @@ A held parameter keeps your value on every one of these attempts.
 A series fits each pattern alone, so it cannot refine one zero shift for all the patterns.
 `rx.refine_joint` fits the patterns together and takes the same `Declaration`, with `shared=` for a common value and `parametric=` for an equation in temperature.
 The series call refuses both and names the joint call.
+A term that is fixed on your models stays fixed under `shared=`, and an instrument read from a file loads that way.
 
 ### The esds are conditional on what is held
 
