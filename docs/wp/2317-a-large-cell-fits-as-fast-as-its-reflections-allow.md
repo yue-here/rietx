@@ -1,6 +1,6 @@
 # WP-2317 — a large cell fits as fast as its reflections allow: the case, the bar, and the rulings in the way
 
-Milestone: unscheduled · Status: 🔄 2027-01-01 — a last stage does not stop while its next step would lower χ² by over 1 % (#2721, PR #PRNUM, a draft: settled by Claude, and the maintainer has not approved it). 2026-12-28: R11 marks a joint fit's strain esds too (PR #2670). 2026-12-22: R7 amended, the merge is the maintainer's: a Rietveld stage whose sized windows cut off its walk starts over on 0.3°. Loose ends (PR #2410): a stage records its shift test's reading (`StageResult.shift_over_esd`), the shift test's audit rows carry the one fit it stops 1.08 esd short and the settlement that kept 0.1, R10's two loose ends kept with their reasons, the series result fields on their own manual page; open: R10 at overlap weight 0 (measure on the user's data, then the maintainer's call), the joint re-solve (measured 2026-12-28: three synthetic joint fits need it, no measured one does), Mike's #1730 questions on R6; R0-R7 and R9-R11 ruled, R4 settled by Claude
+Milestone: unscheduled · Status: 🔄 2027-01-01 — a last stage does not stop while its next step would lower χ² by over 1 % (#2721, PR #2775, a draft: settled by Claude, and the maintainer has not approved it). 2026-12-28: R11 marks a joint fit's strain esds too (PR #2670). 2026-12-22: R7 amended, the merge is the maintainer's: a Rietveld stage whose sized windows cut off its walk starts over on 0.3°. Loose ends (PR #2410): a stage records its shift test's reading (`StageResult.shift_over_esd`), the shift test's audit rows carry the one fit it stops 1.08 esd short and the settlement that kept 0.1, R10's two loose ends kept with their reasons, the series result fields on their own manual page; open: R10 at overlap weight 0 (measure on the user's data, then the maintainer's call), the joint re-solve (measured 2026-12-28: three synthetic joint fits need it, no measured one does), Mike's #1730 questions on R6; R0-R7 and R9-R11 ruled, R4 settled by Claude
 Track: A large cell
 Depends on: —
 Priority: P2 2026-11-27 — the scoping WP of a track the maintainer opened for a user at the wall (slowdowns on a large cell); 2314, 2315 and 2316 read its case, its bar and its rulings
@@ -1058,6 +1058,148 @@ what it costs here.
 - `docs/practice.md` § Structure-free fitting, § When a fit stops, § Peak-width limits.
 
 ## Handover log
+
+### 2027-01-01 — a last stage no longer stops while its next step would lower χ² by over 1 % (#2721; stop-build runner; PR #2775)
+
+The last stage of a fit could stop, and report `converged`, with a large improvement still one step
+away. It no longer does. On #2721's two simulated peaks the fit now reaches the lower χ², and its error
+bars are no longer 45 % too wide. The result also says how much was predicted to be left. Every bench
+fit and series came out identical to the last bit, so an ordinary user sees no change.
+
+**Settled by Claude under R0 clarified (2026-11-27)**, which leaves the details of a speed and accuracy
+trade to Claude. *The maintainer has not approved this rule or its number.* The 2026-12-30 triage note
+and the 2026-12-31 entry left the choice with him, and this entry withdraws that for the rule and the
+number. Two blind checks were made. The first leaned to a limit of 0.1 %, GSAS-II's number, and the
+second to 1 %. MINUIT supplies the form, a stop on the predicted fall, and not the number.
+
+**The ground for 1 % was wrong as first written, and was replaced.** It said an esd grows as √χ², so 1 %
+left widens it by 0.5 %. That holds for the plain esd. The one a user reads also carries the factor for
+serially correlated residuals, which a leftover misfit raises. Measured on #2721's fit
+(`joint_shift/esd_left.py`): 1 % left makes the reported esds 1.0-1.3 % too wide, 2 % left about 3 %,
+5 % left 8-11 %. So 1 % is worth about one in the second printed digit, and the number stands.
+
+**Done.**
+- `lm.minimize(fall_tol=)`: the shift test does not end a run while the same undamped step is predicted
+  to lower S by more than `fall_tol` of it. It can delay a stop and never cause one.
+- `schemas.plan.PREDICTED_CHI2_FALL_TOL` = 0.01, wherever the shift test runs, a joint fit included
+  (read on the stacked χ²). `solver="trf"` has no shift test, so neither check runs there.
+- `StageResult.predicted_chi2_fall`, the reading, as a fraction of χ²; `None` where no shift test ran.
+- `NodeAction.predicted_chi2_fall_tol` and the `run_stage` keyword of the same name. A node written
+  before this has `None`, and its `cherry_pick`, its report trials and its printed line stop on the
+  shifts alone, as it did.
+- *No plan field.* The keyword exists because a recorded stage must be repeatable. Nothing yet needs a
+  plan with the shift test on and this check off, and two settings for one stop invite setting one of
+  them. `shift_over_esd_tol=None` still turns the whole test off.
+- Two audit rows, the equation in the Theory tab, the manual's stopping page, schema and release notes.
+
+**Measured** (Windows, Python 3.12.16, `[dev]` without jax, rietx-kernels 1.5.0, numpy 2.6.0, scipy 1.18.1).
+- #2721 from B = 0.7: χ²_red 1.2067 to 1.0608, five evaluations, the scale's esd 0.0449 to 0.0310.
+- R6's bench with the check on, off and as recorded on 2026-12-31: bit-identical, evaluations equal (SRM 660c
+  69, fluorapatite 38, NAC 47, cpd-1a 145, large cell Pawley 45 and structural 104, CuCr₂O₄ 604, cpd-1 457).
+- Fast suite, 27 min: 30 129 passed, 668 skipped, 30 xfailed, 2 failed (a comment's file path and this WP's index
+  row). Both were fixed and their files re-run. Seven added tests, 4.7 s together.
+- In it 7 636 solves ended on the shift test, and the check held back 5. Four are this entry's own tests. The
+  fifth is `test_a_split_line_measures_b_at_high_counts`, the same NiO model (12 % predicted). It still passes.
+- Acceptance suites without indexing, 13 min at `-n 4`: 218 passed, 1 xfailed. 269 solves ended on the shift
+  test and the check held back none, PowderLine's LaB₆ included.
+
+**Checked blind** (`decision-check`, no pick given). A node field with a public `run_stage` keyword: a clear
+call. No plan field: a lean. Both as built. It notes that the optimisation literature's term is "predicted
+reduction" (its recall), and that a coined public name is the maintainer's.
+Four agents asked cold what `predicted_chi2_fall` or `chi2_fall` means all read a fall still to come, and
+one missed that it is a fraction. They could see the commit titles, so this cannot rank the names.
+A fresh reader of the new fields kept all three and had five texts reworded. The release note had claimed
+that no fit reports `converged` with over 1 % left, which the other stopping rules do not promise.
+
+**Review** (`/code-review high --fix`). Two findings, both taken. The distortion block test and the body-misfit
+trial dropped the limit beside the shift test, so on an answer stopped by shifts alone the refit went
+further than the fit it is read against. The help text said the reading was of the stage's end, which
+holds only where the shift test ended it.
+
+**Generality** (`generality-review`, run on the first text of both rows). Answers, then its sections unedited.
+- *To `PREDICTED_CHI2_FALL_TOL`, weak:* the reason for 1 % was measured again and replaced, above. On its
+  point (b), 1 % left gives the same 1.2-1.3 % with 3.2 times the points, all background, because the esd
+  is diluted with the fraction. The row is no longer `approved_by="checked"`. Its date is the settlement's,
+  under `docs/rulings.md` 2026-11-22, and its grounds say the maintainer has not ruled on it.
+- *To `run_stage:predicted_chi2_fall_tol`, weak:* this entry is the record it found missing. The row has no
+  date and sits in `AWAITING_APPROVAL` for the name.
+- *To "nothing records that it acted":* left as a proposal. A flag would be a new name.
+
+*Judged:* `rietx.schemas.plan.PREDICTED_CHI2_FALL_TOL` (the last stage of a fit does not stop while its next step is predicted to lower χ² by more than 1 %)
+
+**Verdict: `weak`.** The case for acting is the stronger side. What is weak is the reason given for 1 %: the change's own two measured cases contradict it. This row may not carry `approved_by="checked"`.
+
+| Question | Author's answer, and where | What I found | Verdict |
+|---|---|---|---|
+| 1. What it decides | "the shift test does not stop a stage while its undamped step is predicted to lower chi2 by more than this fraction of it" (`_audit.py:15904`) | Confirmed at `lm.py:852-857`. It only delays a stop that the shift test (every parameter's next move under 0.1 of its esd) would have made. It runs on every default fit's last stage, in joint fits, and in stages run by hand. | holds |
+| 2. Ambiguity | none given. A constant row need not state it; the sister default row says 1. | Kind 1 fits the act of going on. The number is rietx's own choice. | holds |
+| 3. Case against | "It fails where the linear model misreads the fall, and where the fit crawls along a degenerate direction" (`grounds`) | **(a) The link from χ² to esd is wrong on both measured cases.** The row says "1 % left widens it by 0.5 %". In #2721 (the reported two-peak fit) 12 % was left. √(1.2067/1.0608) gives esds 7 % wide, but they were 45 % wide (0.0449 against 0.0311). In PowderLine's LaB6 the fall found was 0.8 % (0.48 % predicted). That gives under 0.4 %, but the esd moved 2.3 %, a number the row itself quotes. Reported esds also carry the Bérar-Lelann factor for residuals that run in correlated stretches (`least_squares.py:6416-6419`). A leftover misfit inflates that factor too. That this explains the gap is my inference; nobody measured it. So 1 % left may widen esds by several per cent, which two printed digits can show. **(b) A fraction of χ² is diluted by points that do not see the parameters.** #2721 has 1400 points and about 204 of χ² left, a combined shift of about 14 esd. The same misfit in a pattern of about 20 000 points is under 1 %, so the stop would fire again. This is my arithmetic, not a run. The row does not name this case. **(c) The first blind check chose 0.1 %.** | weak |
+| 4. Case for | "chi2_red 1.2067 to 1.0608, esds 45 % too wide before" | Strong. A result marked `converged` had esds 45 % too wide, and going on cost one iteration. Of 277 stops on rietx's own fits, none left over 1 %. So no fit there slows, and a looser limit cannot act where 0.1 % did not (`RESULTS.md:119-120, 144-147`). At 0.1 %, LaB6 goes from 46 to 416 evaluations and ends `max_iter`, with no scale or profile value moving more than 0.02 esd. Bond lengths and angles on four fits were within 0.018 esd at the old stop. | holds |
+| 5. Tier | Tier 3: "The number is rietx's own". The form is MINUIT's (a particle-physics fitter). | Tier 3 is right, and the row says so plainly. MINUIT's limit is about 1e-4 in χ² itself, not a fraction of χ², so it lends the quantity and not the scaling. "GSAS-II and TOPAS … both at 0.001" drops two caveats in `practice.md:281-283`. TOPAS needs three cycles, and whether its change is relative "is not stated". GSAS-II caps a call at 3 cycles. These are the repository's own source and manual checks; I did not re-open the programs. | holds, wording loose |
+| 6. Support | "no ordinary fit there reaches it. The synthetic case that does is #2721's" | Not a search heuristic: `generality.md` says a stop of a least-squares fit is refinement. The solver-constant clause applies. It asks for tier 3 plus a synthetic case that reaches the constant, and that is met (`tests/test_shift_stop.py`, `tests/test_lm_solver.py`). All of it is development data, as stated. Families are not counted by laboratory, instrument and material: **none given**. No case was run where the limit acts and the fit then crawls. | holds under the clause |
+| 7. Record that it fired | none given | `StageResult.predicted_chi2_fall` holds the *last* reading. After a delayed stop that reading is small and `termination` is `shift_over_esd`, exactly as in a fit it never touched. So nothing says it acted. The limit itself is kept on the history node, and not on `StageResult`. | weak |
+
+**May it carry `approved_by="checked"`? No. It waits for the maintainer.**
+- My verdict is not `holds`, which settles it alone.
+- It would wait even on a `holds`. CONTRIBUTING sends him "a constant that sets the threshold of a warning or an automatic action". This number decides whether rietx goes on solving unasked, and whether a fit reads `converged`. It is also a tuned threshold on χ², which his trigger of 2026-11-16 names.
+- The exception for search heuristics does not reach it.
+- Precedent is mixed. `INTERIOR_FRACTION`, a solver step rule, is `"checked"`. `SLOW_DESCENT_ESD`, the closest sibling (also an own-choice stop on a fall in χ²), carries his own approval.
+
+**To repair before merge, whatever the value.** The "half the fraction" sentence also reaches users. It is in `help.py` ("makes every esd about half that fraction too large"), `stopping.md:82-83` (directly after "45 % too large"), `theory/convergence.md`, and the comments in `plan.py` and `results.py`. It holds only for the √χ² part of the esd.
+
+**What would change the verdict:** reported and uncorrected esds measured with about 1 % of χ² left on two or three fits, and the grounds rewritten on that number. A run of #2721 inside a long pattern would settle (b).
+
+*Judged:* `rietx.refine.Refinement.run_stage:predicted_chi2_fall_tol` (the same limit as a default of a stage run by hand)
+
+**Verdict: `weak`.** The case for acting is stronger: nobody shown a 12 % fall still to come would call the fit converged. The row inherits the faulty reason for 1 %, and the settlement its date rests on is not written down.
+
+| Question | Author's answer, and where | What I found | Verdict |
+|---|---|---|---|
+| 1. What it decides | "a plan's last stage runs at the same value and has no setting for it. The keyword is here so that cherry_pick and a node's printed line run a stage as it ran" (`_audit.py:16471`) | Confirmed. `None` restores the old stop, and older history nodes replay on it (tested). A caller of `fit` cannot change or switch off this check alone; `shift_over_esd_tol=None` removes both tests. | holds |
+| 2. Ambiguity | 1 | Agrees for going on. | holds |
+| 3. Case against | "No dissenter found on going on; McCusker et al. 1999 7 and FullProf test each shift alone and do not see the case" | I could name no refiner who, shown a fall over 1 % still to come, would report convergence. FullProf, Jana2020 and GSAS-I would stop there because they do not see it, which is not a dissent from someone shown the number. The nearest dissenter has a degenerate background hump: they would fix the hump rather than pay hundreds of evaluations. No measured fit of that kind leaves over 1 %. | holds |
+| 4. Case for | "no refiner would report a fit as converged with more than 1 % of chi2 still to come in the next step" | Supported by #2721. A hand-run stage stopping where a plan's last stage stops also matches its sibling `shift_over_esd_tol`. | holds |
+| 5. Tier | 3, on the constant's grounds | Right tier. It inherits the constant's weakness. | weak |
+| 6. Support | the constant's row | As above. | as above |
+| 7. Record | none given | The setting is on the history node. That it acted is recorded nowhere (Rule 4 asks a kind-1 action to record that it fired). | weak |
+
+**Is `approved="2027-01-01"` right? Not yet.**
+- *In form, yes.* `rulings.md` (2026-11-22) counts a row settled under an explicit delegation as his approval, dated at the settlement. R0 clarified leaves him out of "this tradeoff" between accuracy and compute, and where a fit stops is such a trade. The default `approved_by="maintainer"` is the right value for that route.
+- *The settlement is not on record.* The WP file still says "the choice is with the maintainer" in its status line (line 3), its task (lines 1001-1002, unticked), its triage note (lines 628-629: "*Then it goes to the maintainer.* It changes what a default does for every fit, and it amends the test he let stand") and its 2026-12-31 entry (line 1113). No 2027-01-01 entry exists. The second blind check the grounds cite is not in the WP file either; only the first is.
+- *Claude settled only part of the choice.* The row says he "has not ruled on the number or the keyword's name". A new public name with no standard term is his (`rulings.md`, 2026-11-23, confirmed 12-02). The same 2026-11-22 entry says that where Claude settled part of a choice, "the date waits for his approval of the PR". If the name is part of this row's choice, the date is his approval's.
+- CONTRIBUTING also keeps with him every tier-3 default, and every value change that alters a default for every user. I would not let the general delegation override a WP that says twice that this case is his.
+
+**What would change the verdict:** his approval of the pull request, used as the date. Failing that, a WP entry that withdraws "the choice is with the maintainer", names the delegation, and records both blind checks, with the name put to him separately.
+
+*Judged:* `OTHER_RECORD_FIELDS`: `rietx.schemas.results.StageResult.predicted_chi2_fall` (how much further χ² was predicted to fall when the stage ended)
+
+**Verdict: `holds`.** The claim is that this field reports no action, and the code bears it out.
+
+| Question | Author's answer, and where | What I found | Verdict |
+|---|---|---|---|
+| 1. What it decides | It reports no action (`_audit.py:801`) | It is a reading, set at `lm.py:852` and copied by the single-fit and joint-fit runners. The comparison that acts has its own row. Its sibling `StageResult.shift_over_esd` sits in the same list. | holds |
+| 2. Ambiguity | not required | Agrees. | holds |
+| 3. Case against | none given | It does not say that a stop was delayed, so it cannot stand as that record. That gap belongs to the two rows above. | no objection to this listing |
+| 4. Case for | "A prediction about the point the stage ended on" (`results.py:2586`) | The statistic travels with its verdict (Rule 4), and `None` means no shift test was read. | holds |
+| 5. Tier | none needed | Agrees. | holds |
+| 6. Support | not applicable | `test_lm_solver.py` checks the reading against the exact fall on a linear model, to 1e-6. | holds |
+| 7. Record | the field itself | Its help entry carries the "half that fraction" sentence, which the measured cases contradict. Correct it with the first row. | fix the text |
+
+**What would change the verdict:** a use of this field that changes what the package does, beyond the comparison already tabled.
+
+**Gotchas.**
+- The result-fields page is at the manual's cap of 50 000 characters. Three of its sentences were cut to fit
+  this field. The next field added to `StageResult` or `RefinementResult` has to split the page.
+- `esd_left.py` gives no usable reading on SRM 660c: one esd differs by over 100 % at every fraction. Not
+  looked into.
+- Nine last stages that ended on another rule left 0.12-0.40 % of χ² (2026-12-31). This check does not
+  reach them.
+
+**Next.**
+1. The maintainer: the name `predicted_chi2_fall` (a stage's reading) and `predicted_chi2_fall_tol` (the
+   keyword and the history field). His answer dates the keyword's audit row.
+2. Read the slow run on the branch, then the merge.
+3. As before: R10 at overlap weight 0, the joint re-solve, and Mike's #1730 questions.
 
 ### 2026-12-31 — the stop on correlated parameters measured: one stop in 277 leaves χ² behind; the choice is the maintainer's (stopping-test runner; PR #2768)
 
