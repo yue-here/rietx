@@ -855,6 +855,8 @@ def test_a_fit_in_the_copy_is_drawn_as_it_goes_and_leaves_a_row(window, monkeypa
     run = session.agent_live({})["run"]
     assert run["index"] == 2 and run["written"] is not None
     assert len(run["curve"]["two_theta"]) == len(run["curve"]["y_calc"])
+    under = [c - b for c, b in zip(run["curve"]["y_calc"], run["curve"]["y_background"], strict=True)]
+    assert 0 < max(under) < max(run["curve"]["y_calc"])
     assert run["range"][0] >= 25.0 and run["range"][1] <= 60.0  # part of the pattern
     again = session.agent_live({"since": [str(run["written"])]})["run"]
     assert again["written"] == run["written"] and "curve" not in again

@@ -254,7 +254,7 @@ with a ±3 esd band. The title line switches `Data and model` to
 `Peak shape alone`, the model over its background without the data. While the
 Interactive tab has values waiting, the preview is drawn over the last fit. The
 y range stays the last fit's, so a peak the preview grows runs off the top of
-its window.
+its window. A step you compare shows in both views.
 
 Before any fit there is nothing to frame, and the graph says so. In the Peaks
 and indexing workflow the same tab draws the peak fits instead
@@ -843,8 +843,8 @@ node's name follows it, and its note runs underneath.
 
 Two buttons stand at the right of a row. They act on its last step.
 
-- `Compare` overlays that step's fit on the Pattern graph. Press it again to take it off. The
-  first row has no fit, so it has no `Compare`.
+- `Compare` overlays that step's fit on the Pattern and Peaks graphs. Press it again to
+  take it off. The first row has no fit, so it has no `Compare`.
 - `Restore` goes back to that step whole. Its atoms and phases, values, ties, holds,
   restraints and [settings](gui-menus.md#a-node-you-move-to) come back, and an edit not yet
   applied stays pending.

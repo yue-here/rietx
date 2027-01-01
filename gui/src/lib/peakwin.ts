@@ -512,12 +512,13 @@ export function netCurve(calc: ArrayLike<number>, bkg: ArrayLike<number> | undef
   return out;
 }
 
-/** The y range of a window drawn as peak shape alone: from zero to the last
- *  fit's highest net point inside it, with a tenth of headroom. The preview is
- *  never read, so the comparison keeps the last fit's scale (ruled 2026-11-07). */
-export function shapeRange(xs: ArrayLike<number>, net: ArrayLike<number>,
-                           lo: number, hi: number): [number, number] {
+/** The y range of a window drawn as peak shape alone: from zero to the highest
+ *  net point inside it of the last fit and the fits drawn over it (`others`, as
+ *  in `windowRange`), with a tenth of headroom. The preview is never read, so the
+ *  comparison keeps the last fit's scale (ruled 2026-11-07). */
+export function shapeRange(xs: ArrayLike<number>, net: ArrayLike<number>, lo: number, hi: number,
+                           others: readonly { tt: ArrayLike<number>; y: ArrayLike<number> }[] = []): [number, number] {
   let top = 0;
-  for (let i = 0; i < xs.length; i++) if (xs[i] >= lo && xs[i] <= hi && net[i] > top) top = net[i];
+  for (const o of [{ tt: xs, y: net }, ...others]) top = holding(0, top, o.tt, o.y, lo, hi)[1] as number;
   return [0, top > 0 ? top * 1.1 : 1];
 }
