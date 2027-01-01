@@ -824,6 +824,7 @@ Not started and rated P1 or P2. The rest are in the tables below.
 | [2428](2428-a-cell-in-nanometres-no-longer-freezes-the-fit.md) | A cell typed in nanometres no longer freezes the fit | ✅ 2026-12-28 | — | — |
 | [2429](2429-what-names-a-phase-stays-on-it.md) | What names a phase stays on that phase | ✅ 2026-12-31 | — | [2140](2140-every-atom-is-named-by-its-unique-label.md) |
 | [2435](2435-a-restraint-names-its-image-by-the-groups-operation.md) | A restraint names its symmetry image by the group's own operation | ✅ 2026-12-31 | — | — |
+| [2439](2439-what-names-a-background-term-stays-on-it.md) | What names a background term stays on that term | ✅ 2027-01-01 | — | [2429](2429-what-names-a-phase-stays-on-it.md), [2382](2382-a-background-drawn-through-points-the-user-places.md) |
 
 ### <a id="unscheduled-a-long-run-is-not-one-fit"></a>A long run is not one fit
 
