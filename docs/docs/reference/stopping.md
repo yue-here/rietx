@@ -86,7 +86,7 @@ No plan setting changes the 1 %.
 `shift_over_esd_tol=None` turns both tests off, and the stage then ends on the solver's 1e-9 stop.
 
 `StageResult.predicted_chi2_fall` records that prediction at the last point the test read, as a fraction of χ².
-It is `None` on a stage that ran no shift test, such as an earlier stage or any stage under `solver="trf"`.
+It is `None` in a result from before 1.16, and on a stage that ran no shift test, such as an earlier stage or any stage under `solver="trf"`.
 A joint fit runs the same check on the χ² of all its patterns together.
 
 Measured against the same plans with `shift_over_esd_tol=None`, on macOS arm64 with the `[dev]` install, 2026-11-28:
