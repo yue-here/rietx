@@ -254,9 +254,7 @@ with a ±3 esd band. The title line switches `Data and model` to
 `Peak shape alone`, the model over its background without the data. While the
 Interactive tab has values waiting, the preview is drawn over the last fit. The
 y range stays the last fit's, so a peak the preview grows runs off the top of
-its window. A fit drawn over the last one, such as a step you
-[compare](#compare-restore-and-the-details), shows in both views and is held
-whole. `Peak shape alone` takes each fit's own background off it.
+its window. A step you compare shows in both views.
 
 Before any fit there is nothing to frame, and the graph says so. In the Peaks
 and indexing workflow the same tab draws the peak fits instead
