@@ -10,7 +10,6 @@ The entries are generated from `rietx.help.RESULT_FIELD_HELP`, the one place eac
 ## Looking one up in code
 
 `rietx.help.explain` takes a result field, named `Type.field`, or a diagnostic code, and returns its entry.
-The two kinds of name cannot collide, because a code has no dot in it.
 A name this version does not describe, such as a code read from an older file, returns `None`.
 
 ```python

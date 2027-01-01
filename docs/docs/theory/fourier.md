@@ -13,8 +13,8 @@ towards it, and that is the first thing to know about reading one.
 
 The powder pattern measures intensities, not structure-factor magnitudes, and
 overlapping reflections share their counts. The observed intensity of each
-reflection, $I_o$, is the observed profile partitioned in proportion to the
-calculated one, the same quantity {eq}`est-structure-r` reads, evaluated once at
+reflection, $I_o$, is the net observed profile partitioned in proportion to the
+calculated one (a negative $I_o$ enters as 0), the same quantity {eq}`est-structure-r` reads, evaluated once at
 the fit's answer {cite}`mccusker1999`. The magnitudes follow by removing the
 multiplicity $m$:
 

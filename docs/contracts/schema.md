@@ -1598,6 +1598,14 @@ way.  A history keeps a number that fits two images as both codes joined by ``|`
 ``HISTORY_RESTRAINT_IMAGE_UNSTATED`` names it; a ``Structure`` dump alone opens on the image
 release 1.15 fitted, with a Python warning.  An older build refuses a restraint holding the new fields.
 
+Also in 0.65 (WP-2317, #2721): ``StageResult.predicted_chi2_reduction``, how far the step
+the shift test last read was predicted to lower χ², as a fraction of it, and
+``NodeAction.predicted_chi2_reduction_tol``, the limit on that number the stage ran under.  Both
+are additive and default to ``None``: no reading in an older result, and a node that
+stopped on its shifts alone, which is what ``cherry_pick`` runs again.  An older build
+refuses a document carrying either key.  ``termination`` keeps its words, and
+``"shift_over_esd"`` now also says the predicted fall was within 1 %.
+
 Also in 0.65 (WP-2439): ``SeriesEntry.ties_and_restraints_dropped``, each tie and restraint a
 pattern was fitted without because ``prepare`` or ``constrain`` took away what it named, or because
 symmetry sets the tied parameter there.  Empty where none was, ``None`` in a document stored before the field.  An older build refuses a series holding the key.
