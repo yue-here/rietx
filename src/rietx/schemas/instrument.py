@@ -2978,7 +2978,11 @@ class Instrument(_InheritsDeclaredDefaults):
         lines are typically 0.2-0.5° where the ``ProfileTCHZ`` default is a
         *synchrotron* line of ~0.03°, and the frozen per-stage evaluation
         windows are sized from the seed.  Left ``None``, the default stands and
-        a 0.3° line will not be found.
+        the fit can stop at a wrong answer: 94 of 384 fits did, 88 of them with
+        ``status`` ``"converged"``, over 24 measured patterns of seven compounds
+        whose narrowest lines are 0.2-1.0° wide.  A start of 0.1-0.3° lost 91 of
+        1152, all of them on the scans whose lines are 0.6° and wider, and a
+        start at the observed width lost none of 768 (2027-01-01).
 
         The seeded profile is a flat Gaussian of ``fwhm_deg`` at every angle,
         with ``x`` left at its negligible default: the width you observed is

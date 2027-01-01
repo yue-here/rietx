@@ -10489,8 +10489,15 @@ ROWS: tuple[Row, ...] = (
                   "cathode Rwp 0.241 from 0.02 against 0.072 from the other four "
                   "(2026-12-26, development data); the 0.241 was the node cap of 64 "
                   "(MAX_NODES' row), and with it lifted 0.02 "
-                  "returns too (tests/test_axial_tie.py)"),
-        grounds=("A starting value, tier 3 on the same grounds as AXIAL_SL_START.  On real "
+                  "returns too (tests/test_axial_tie.py); fails in two cases (2027-01-01, "
+                  "docs/wp/2012's tied-start entry, development data). D1B Co3O4 at 2.52 A under "
+                  "Pawley instrument_calibrate, lines 0.6 deg and wider started at 0.02-0.06 deg, "
+                  "lost 19 of 25 fits from 0.01 at 324c4486e7 and 1 of 25 from 0.02; started at "
+                  "0.1-0.5 deg, 0 of 24. CPD brucite, Cu Ka, Pawley, at either of two starting "
+                  "widths: from 0.01 the pair ends on 0, Rwp 0.163 and a 3.14806(29) A, and from "
+                  "0.02 at 0.0298(3), Rwp 0.128 and a 3.14973(13) A"),
+        grounds=("A starting value, tier 3 on the same grounds as AXIAL_SL_START, except that the "
+                 "answer does depend on a tied pair's start in the two cases above.  On real "
                  "data its number is reached as a tied pair's start, and as S/L's start beside "
                  "a declared H/L of 0.02 (FAP, invariant to the start under WP-1955 task 6); no "
                  "shipped protocol lifts H/L alone.  The profile is symmetric in the pair, so H/L lifted alone "
@@ -15813,12 +15820,16 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.schemas.instrument.ProfileTCHZ:w", "default", tier=3, ambiguity=1, value={"value": 0.001, "vary": None, "min": 1e-08, "max": 32400.0, "unit": "deg^2", "stderr": None},
         evidence=("TCHZ_DEFAULTS' seed 1e-3 deg^2, start-invariant for a freed width from 1e-6 "
                   "to 1.0 on LaB6 (tests/test_seed_invariance.py), a start too wide losing NAC's "
-                  "phase at w = x = 1e-2; the floor is caglioti._MIN_GAMMA_G2 and the ceiling "
+                  "phase at w = x = 1e-2; fails on constant-wavelength neutron patterns, whose "
+                  "lines are 0.2-2 deg: 94 of 384 fits lost from it and none from the observed "
+                  "width (24 patterns, development data, 2027-01-01, "
+                  "Instrument.constant_wavelength_neutron's docstring); the floor is "
+                  "caglioti._MIN_GAMMA_G2 and the ceiling "
                   "TCHZ_CEILING_DEG squared, each tiered on its own row"),
         grounds=("``vary`` None, undecided, is the design the maintainer approved 2026-12-07 (WP-2341). "
                  "Its floor and ceiling are tier 3 on their own rows (_MIN_GAMMA_G2 under B10; "
                  "TCHZ_CEILING_DEG, the sixth round's Q7, ruled 2026-10-21); the seed is "
-                 "start-invariant on the side the default sits on. "
+                 "start-invariant on the side the default sits on, on the X-ray patterns measured. "
                  "Rulings: WP-2002, docs/wp/2002-batch/rulings.md "
                  "§ Rulings received (2026-10-19), § Sixth round's answers (2026-10-21)."),
         approved="2026-12-07"),

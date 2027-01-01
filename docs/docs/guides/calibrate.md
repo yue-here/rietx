@@ -167,7 +167,8 @@ Measure the standard again whenever the slits, optics, wavelength or detector ch
 A monochromator sets the wavelength there, so it is known only as well as someone measured it.
 An error in it moves every cell you refine by the same fraction.
 Give the instrument its wavelength as a number, and `instrument_calibrate` refines it against the standard's fixed cell.
-Build it with `rx.Instrument.debye_scherrer(wavelength=...)` for X-rays, and with `rx.Instrument.constant_wavelength_neutron(wavelength=...)` at a reactor.
+Build it with `rx.Instrument.debye_scherrer(wavelength=...)` for X-rays.
+At a reactor, use `rx.Instrument.constant_wavelength_neutron(wavelength=..., fwhm_deg=...)`, where `fwhm_deg` is the peak width you see in the pattern, in degrees.
 The scan here is SRM 640c silicon on beamline 11-BM, from the repository's `tests/data/`:
 
 ```{literalinclude} ../../../examples/guides/calibrate.py

@@ -231,7 +231,10 @@ assert bt1.source.dispersion is None
 Pass `fwhm_deg`.
 It sets `ProfileTCHZ.w` to the square of the width you observed and leaves `x` at its default, so the starting profile is a Gaussian of that width at every angle.
 A neutron instrument's lines are typically 0.2-0.5° wide, against about 0.03° for the default profile.
-The evaluation windows of each stage are sized from the starting width, so a 0.3° line started from the default is not found.
+The evaluation windows of each stage are sized from the starting width, so a fit started from the default can miss the lines and stop at a wrong answer.
+It did in 94 of 384 test fits, over 24 measured patterns whose narrowest lines are 0.2° to 1.0° wide.
+Of those 94 results, 88 had `status` `converged` and `usable` true.
+Started at the width read off the pattern, none was lost.
 
 The width bounds are an X-ray instrument's.
 No width has a chosen ceiling. Each stops at the width of the 2θ axis, 180° for `x` and `y` and 180² deg² for `u`, `v` and `w`, which no peak reaches.
