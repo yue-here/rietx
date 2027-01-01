@@ -56,10 +56,6 @@ value, so no content matches. Such an entry keeps its number if the list did not
 
 ### Not generalised
 
-- The free set keeps a background's `c` terms by number, as before. Nobody declared it. A Chebyshev of five terms
-  replaced by a spline of seven leaves the last two unfreed in a `run_stage` that frees no background. The blind check
-  would drop the old terms from the set, and that changes what a run continues with where nothing was declared. It is
-  left for the maintainer.
 - A phase's own lists (peak equations, rigid bodies, distortion modes) changed in place, and their values in a series or a
   merge. A tie on one does follow in a series now. Bodies are WP-1811's.
 - A series' trajectory of a component is read by its number, so a pattern where `prepare` added one in front reports
@@ -86,6 +82,25 @@ same on calls 1, 2, 3 and 5. Call 4 changed after it. Most important first.
    seen that a `constrain` which only fixes a position, through `edit`, then lost the warm start that main carries.
 5. **A series drops a started tie where `prepare` replaces the background.** Alternative: refuse the series.
 
+Two more, settled on 2027-01-01 (shift calls F4 and F5) and built that day.
+
+6. **A background that replaces another is free as one block.** What the last stage left free (the free set) went on by
+   term number, so a Chebyshev of five terms replaced by a spline of seven left two terms fixed in the next `run_stage`. Ground: Design
+   Rule 5, *Intent*. A background is one curve, and no refiner frees five sevenths of it.
+   - Of another kind, the whole new background is free where any row of the old one was.
+   - A Chebyshev or a P-spline that gains terms frees them where every old term was free, a fixed or a tied one aside.
+   - A point added to placed points waits for a stage, as WP-2382 built it.
+   - A term fixed by its own setting stays fixed (ruling of 2026-12-05).
+   - The scale of a measured blank is not freed this way, and does not free a background that replaces the blank. It
+     multiplies a measurement and is no term of the curve (the generality judge's finding).
+   - The GUI's instrument route fixes the new terms its caller left unset, all of them. It would have fixed only
+     those the old background had a name for.
+   Alternative: drop the old terms from the free set, which leaves the next run with a fixed background.
+7. **A series records each constraint it dropped**, as `SeriesEntry.dropped`. Ground: Design Rule 1, every action is
+   recorded. The name is `BodyMisfitRow.dropped`'s, which holds the same fact, under Rule 5 *Convention*. Alternatives:
+   `constraints_dropped`, `dropped_constraints`. No diagnostic code. The blind check leans to `constraints_dropped`,
+   and a new API name is the maintainer's, so **the name waits on Yue**.
+
 ## Tasks
 
 - [x] Reproduce each gap, for each kind of reference and each call.
@@ -93,6 +108,8 @@ same on calls 1, 2, 3 and 5. Call 4 changed after it. Most important first.
 - [x] The instrument's lists changed in place.
 - [x] A series: the ties it was started with, and the values one pattern hands the next.
 - [x] `merge` and `cherry_pick`.
+- [x] A background that replaces another is free as one block.
+- [x] A series entry lists the constraints its pattern dropped.
 
 ## Non-goals
 
@@ -112,6 +129,30 @@ same on calls 1, 2, 3 and 5. Call 4 changed after it. Most important first.
 - [WP-2382](2382-a-background-drawn-through-points-the-user-places.md), `twins.entry_moves`.
 
 ## Handover log
+
+- **2027-01-01 (second session)** — two gaps this WP had left are closed. A run that goes on after the background was replaced
+  now refines all of the new background. Before, it could refine five of its seven terms. And a saved series now says,
+  pattern by pattern, which ties and restraints it was fitted without. Before, a Python warning said so once and named no pattern.
+
+  *Settled by Claude*: § Settled by Claude, 6 and 7.
+
+  *Measured* (Windows 11, `[dev]` with the compiled kernels, Python 3.12.16, no jax or torch). Fast suite: 30165 passed,
+  668 skipped, 30 xfailed. The new tests were first run against main's source: 28 of them failed. `tests.reader_output` is unchanged.
+
+  *Which numbers move.* A fit with a plan that frees the background is unchanged, and every preset does. A
+  `run_stage` that follows a swapped or lengthened background and frees none itself has more free terms, so its values move.
+  Measured on the 11-BM NAC pattern, 2-24°: `mccusker_default` with five Chebyshev terms, then seven terms and a stage that
+  frees the scale. Rwp went from 14.043 % on main to 13.854 %. The cell moved by 0.003 esd and the scale by 0.04 esd.
+
+  *Review.* `/code-review` at high found seven points, and all are fixed. The main ones: a free term that went is named again on a
+  checkout, a fixed P-spline coefficient follows its knots, and `dropped` lists a tie that a special position took. The
+  seventh was the GUI route in § Settled, 6.
+
+  *Generality*, by the `generality-review` agent. `SeriesEntry.dropped` and the merge warning hold. The free block was weak on a measured
+  blank's scale, which is now left out of it.
+
+  *Next.* Yue picks the field's name (§ Settled, 7). One proposal also waits on the maintainer: whether a list changed in place is recorded as its
+  own history step.
 
 - **2027-01-01** — a tie or a restraint on a background term or an extra component now stays on the one it was given
   for. Before, changing the kind of background, or adding a hump in front of another, could move the constraint to a
