@@ -22,7 +22,7 @@ from pathlib import Path
 import pytest
 
 import rietx as rx
-from rietx import _writer
+from rietx import _writer, runs
 from rietx.gui.session import GuiError, GuiSession
 from rietx.history.store import torn_file
 from rietx.project import Project
@@ -437,6 +437,22 @@ def test_a_window_sees_a_write_that_took_no_claim(rex, window):
     assert live("POST", "api/project/open", {"path": str(rex)})["head"] == "n0000"
     assert live("GET", "api/events?poll=1")["stopped"] is None
     assert live.set(0.1)["head"] == "n0001"
+
+
+def test_a_running_fit_is_seen_beside_an_indexing_runs_log(tmp_path):
+    """An indexing run logs into ``live/`` itself, a fit into a folder inside
+    it. The log alone was read, so taking over was offered while a fit ran."""
+    rex = tmp_path / "s.rex"
+    fit = rex / "live" / "20260101-120000-1"
+    fit.mkdir(parents=True)
+    for folder in (rex / "live", fit):
+        (folder / runs.EVENTS_FILE).write_text("", encoding="utf-8")
+    (fit / runs.STATUS_FILE).write_text(json.dumps(
+        {"state": "running", "pid": os.getpid(), "host": socket.gethostname()}), encoding="utf-8")
+    other = _writer.Writer(program=_writer.WINDOW, pid=1, host=socket.gethostname(),
+                           user="", since=0.0, state="running")
+    said = GuiSession(state_dir=tmp_path / "state")._writer_payload(rex, other)
+    assert (said["running"], said["can_take_over"]) == (True, False)
 
 
 def test_a_window_offers_take_over_only_where_no_fit_is_known_to_run(rex, other, tmp_path):

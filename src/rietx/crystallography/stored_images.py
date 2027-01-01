@@ -173,30 +173,34 @@ def settle(steps: Sequence[Any]) -> None:
     ``steps`` are ``HistoryNode`` objects, each after its parents.  See the
     module docstring for the rule.
     """
-    from .twins import _phase_pairs, coordinate_snapshot, matched_labels
+    from .twins import _matched_atoms, _phase_pairs
 
     if not any(ph._images_from_numbers for item in steps
                for ph in item.state.structure.phases):
         return
     by_id = {item.id: item for item in steps}
 
+    def same(old, new) -> dict[int, tuple[int, dict[str, str]]]:
+        """``{phase index in new: (its index in old, {its label: the label here})}``."""
+        return {i: (io, {old.phases[io].atoms[a].label: new.phases[i].atoms[b].label
+                         for a, b in _matched_atoms(old, io, new, i, placed=False)})
+                for io, i in _phase_pairs(old, new, placed=False, recorded=True)}
+
+    # read before a code is written, since a renamed phase is told by all it holds
+    came = {(parent, item.id): same(by_id[parent].state.structure, item.state.structure)
+            for item in steps for parent in item.parents if parent in by_id}
+
     def before(item, ip: int) -> list[tuple[Any, int, dict[str, str]]]:
         """Each parent's (step, phase index, {its label: the label here}), the
         same phase in the same group."""
         out = []
-        new = item.state.structure
         for parent in item.parents:
-            if parent not in by_id:
+            io, labels = came.get((parent, item.id), {}).get(ip, (None, {}))
+            if io is None:
                 continue
-            old = by_id[parent].state.structure
-            for io, i in _phase_pairs(coordinate_snapshot(old), coordinate_snapshot(new)):
-                po, pn = old.phases[io], new.phases[i]
-                if i != ip or (po.space_group, po.symmetry_operations) != (
-                        pn.space_group, pn.symmetry_operations):
-                    continue
-                lo, ln = [a.label for a in po.atoms], [a.label for a in pn.atoms]
-                out.append((by_id[parent], io,
-                            {lo[a]: ln[b] for a, b in matched_labels(lo, ln)}))
+            po, pn = by_id[parent].state.structure.phases[io], item.state.structure.phases[ip]
+            if (po.space_group, po.symmetry_operations) == (pn.space_group, pn.symmetry_operations):
+                out.append((by_id[parent], io, labels))
         return out
 
     def rows(phase: Phase, now: dict[str, str] | None = None) -> list[tuple[int, tuple]]:

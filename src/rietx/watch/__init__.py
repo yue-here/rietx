@@ -165,6 +165,8 @@ class _RunIndex:
         self.ttl = ttl
         self._lock = threading.Lock()
         self._runs: list | None = None
+        #: how many runs there are, with those the walk's count bound left out
+        self.n_total = 0
         self._at = 0.0
         # Runs already read, keyed on what their files say about themselves
         # (WP-1427). The TTL above bounds how often the tree is *walked*; this
@@ -178,7 +180,8 @@ class _RunIndex:
         with self._lock:
             now = time.monotonic()
             if self._runs is None or now - self._at >= self.ttl:
-                self._runs = runs_mod.discover(self.root, cache=self._cache)
+                self._runs, self.n_total = runs_mod._newest(
+                    self.root, cache=self._cache)
                 self._at = now
             return self._runs
 
@@ -391,6 +394,8 @@ class _Handler(LingeringClose, http.server.SimpleHTTPRequestHandler):
                       if len(found) == 1 and found[0].path == self.scan_root
                       else None)
             self._json({"root": str(self.scan_root),
+                        # with those the count bound left out: the page says so
+                        "n_total": self.index.n_total,
                         "single_run_id": single,
                         # the page draws no button under --read-only; the route
                         # refuses anyway, and a button that only ever 403s
@@ -909,7 +914,8 @@ def serve(directory: str | Path | None = None, *, port: int = 8899,
     server = LocalServer(("127.0.0.1", port), handler)
     url = f"http://127.0.0.1:{server.server_address[1]}/"
     found = index.runs()
-    print(f"rietx watch: {len(found)} run(s) under {directory}")
+    print(f"rietx watch: {runs_mod._count_text(len(found), index.n_total)} "
+          f"under {directory}")
     print(f"             {url}  (Ctrl-C to stop)")
     elsewhere = _configured_root_elsewhere(directory) if defaulted else None
     if elsewhere is not None:

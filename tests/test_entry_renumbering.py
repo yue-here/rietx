@@ -419,6 +419,22 @@ def test_one_of_two_alike_deleted_is_refused_until_they_are_told_apart(how):
     assert (set(ref._ties) == {now}) if how == "tie" else (_restrained(ref) == {0.0: now})
 
 
+def test_an_instrument_without_esds_holds_the_same_components():
+    """A history step stores no esd, so an instrument read from one has none.  Its
+    components are the working ones, and a tie on the second follows it (WP-2429)."""
+    ref = _with_humps(12.0, 22.0)
+    ref.tie(C.format(1, "fwhm"), {"phases.0.scale": 5.0 / ref.structure.phases[0].scale.value})
+    for hump in ref.instrument.extra_components:
+        hump.height.stderr = 0.5
+
+    def cut(ins, s):
+        for hump in ins.extra_components:
+            hump.height.stderr = None
+        ins.extra_components.pop(0)
+    assert not _changed(ref, cut)
+    assert set(ref._ties) == {C.format(0, "fwhm")}
+
+
 def test_a_double_added_leaves_the_tie_on_the_first():
     """A copy appended was read as one entry gone and two come, and refused."""
     ref = _with_humps(20.0)

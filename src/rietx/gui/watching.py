@@ -42,7 +42,6 @@ import math
 import os
 import threading
 import time
-import warnings
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -196,10 +195,8 @@ class WatchSession(GuiSession):
         """Open the project again and stand at the shown node."""
         started = time.monotonic()
         try:
-            with warnings.catch_warnings():
-                warnings.simplefilter("ignore")
-                project = Project.open(self.path, backend=self.backend,
-                                       solver=self.solver, read_only=True)
+            project = Project.open(self.path, backend=self.backend,
+                                   solver=self.solver, read_only=True)
         except (OSError, ValueError) as exc:
             # the last good read stays on screen; the stamp is not kept, so the
             # next look tries again
@@ -286,7 +283,7 @@ class WatchSession(GuiSession):
     def _recorded(self) -> list[tuple[runs.Run, runs.Liveness]]:
         """Every run of the watched folder, newest first: those the window
         follows, and no others, since one reader finds both.  ``runs.discover``
-        would end at a ``meta.json`` lying in the folder itself."""
+        also lists the runs of folders further down."""
         with self._listing:
             return self._runs.every(self._run_cache)
 
@@ -541,9 +538,7 @@ class WatchSession(GuiSession):
             if ref.result_ is not None or not ref.structure.phases:
                 return
             try:
-                with warnings.catch_warnings():
-                    warnings.simplefilter("ignore")
-                    ref._recompute_answer(p.data)
+                ref._recompute_answer(p.data)
             except (ValueError, RuntimeError):
                 # a node no model can be compiled from has no curve; the
                 # pattern is still drawn, as before a first fit

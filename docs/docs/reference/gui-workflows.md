@@ -81,9 +81,9 @@ Three things to understand before reading an answer:
 
 - The default is a bounded search. A time limit puts a ceiling on the whole run,
   and `Found so far` lists the cells the engines report as they go, so the first
-  `Index` gives an answer in bounded time. A `low` grade from a run that hit its
-  ceiling means unconfirmed rather than bad, and the full search is one rerun
-  away.
+  `Index` gives an answer in bounded time. After a run that hit its ceiling, the
+  caveats beside a grade say what was not checked, and the full search is one
+  rerun away.
 - A list with no high-confidence entry is a result. The whole module is built
   so that "the data cannot distinguish these" is an answer it can give, and
   there is no setting that forces an answer.
