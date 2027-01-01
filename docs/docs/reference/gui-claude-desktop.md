@@ -61,7 +61,7 @@ Claude cannot add a phase, load a file, index a pattern or run code through the 
 these in rietx, then ask again. It cannot turn on anomalous scattering either, and neither can
 the window. That needs the Python package.
 
-What Claude reads goes to Anthropic as part of your chat. That covers the project's text, its
+What Claude reads leaves your computer as part of your chat. That covers the project's text, its
 fit and pictures of it.
 
 ## Troubleshooting
