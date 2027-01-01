@@ -1,6 +1,6 @@
 # WP-2062 — Pawley is the structure-free default
 
-Milestone: unscheduled · Status: 🔄 2026-12-26 — a Le Bail fit repeats its plan up to ten times until Rwp stops falling (21st session); a fit with a Pawley or Le Bail phase has the χ² `evaluate` gives, #2648 (20th session); a Le Bail or Pawley stage no longer counts the scale and Biso an earlier stage left free (19th session); a phase hidden under a Pawley phase's lines reads as unseen and is said to be undetermined, PR #2606, whose widened hold Yue approved on 2026-12-24 (17th and 18th sessions); the empty-phase refusal names the route for a bare cell, #1451's first half, PR #2558 (16th session); a stage may refine a Pawley phase and leave the Rietveld phases beside it alone, PR #2503 (15th session); an overlap group's summed intensity carries its esd, #1852, PR #2200 (14th session); site C's last three texts send a first fit to Pawley, PR #2160 (13th session); every site moved to Pawley (A2 in PR #1958); the three constants re-measured (PR #2014); option D replaced the overlap weight, and the overlap width's re-approval waits on Yue; the pseudo-symmetric distortion explained, a field for it to build; no range-cut rule (9th session); option D built and measured, the overlap rows off by default, the default change merged in PR #2022 (10th session); the cell check renamed Pawley with a Le Bail option, PR #2030 (11th session); its label is Pawley validation and `index_pattern` gets no Le Bail option, as Yue ruled (12th session)
+Milestone: unscheduled · Status: 🔄 2027-01-01 — the extraction keeps the counts below the background, on a draft PR that stops for one lost start (#1552, 22nd session); 2026-12-26: a Le Bail fit repeats its plan up to ten times until Rwp stops falling (21st session); a fit with a Pawley or Le Bail phase has the χ² `evaluate` gives, #2648 (20th session); a Le Bail or Pawley stage no longer counts the scale and Biso an earlier stage left free (19th session); a phase hidden under a Pawley phase's lines reads as unseen and is said to be undetermined, PR #2606, whose widened hold Yue approved on 2026-12-24 (17th and 18th sessions); the empty-phase refusal names the route for a bare cell, #1451's first half, PR #2558 (16th session); a stage may refine a Pawley phase and leave the Rietveld phases beside it alone, PR #2503 (15th session); an overlap group's summed intensity carries its esd, #1852, PR #2200 (14th session); site C's last three texts send a first fit to Pawley, PR #2160 (13th session); every site moved to Pawley (A2 in PR #1958); the three constants re-measured (PR #2014); option D replaced the overlap weight, and the overlap width's re-approval waits on Yue; the pseudo-symmetric distortion explained, a field for it to build; no range-cut rule (9th session); option D built and measured, the overlap rows off by default, the default change merged in PR #2022 (10th session); the cell check renamed Pawley with a Le Bail option, PR #2030 (11th session); its label is Pawley validation and `index_pattern` gets no Le Bail option, as Yue ruled (12th session)
 Track: What fires, and what stays silent
 Depends on: 2011 (the indexer's validation, built provisionally as Pawley); 2311 (the unit dependence, its first bug task); 1910 soft (the extinction screen's fits)
 Priority: P2 2026-11-26 — WP-2311 fixed the unit dependence and left decision 0 standing, so its remaining bug tasks come next; A1 already sends every `index_pattern` user through Pawley
@@ -370,7 +370,7 @@ above, which come from lab and synchrotron single-phase patterns
   (330)/(411) coincidence, grouped and centred just past the data's end. On the merged tree
   every touched intensity sits in an overlap group, and none is cross-phase.
 
-- **2026-11-15, from the issue triage (issue #1552): the Le Bail partition clips each
+- **(Fixed on the draft PR of 2027-01-01, 22nd session.)** **2026-11-15, from the issue triage (issue #1552): the Le Bail partition clips each
   channel's net count at zero, and that biases the intensities up and the background
   down. Decide it or retire it with this move.** `lebail_update` hands the reflections
   `max(y_obs − background − extra, 0)` per channel, and `structure_intensity_partition`
@@ -860,6 +860,95 @@ green, and no ranking or class decision on the acceptance suites lost.
   issue #740, WP-1910, WP-1953 (large Pawley stages), WP-2011.
 
 ## Handover log
+
+### 2027-01-01 (22nd session) — the extraction stops dropping the counts below the background
+
+A Le Bail fit read its intensities too high and its background too low, because the extraction kept the noise
+above the background and dropped the noise below it. It now divides the whole observed pattern by the whole calculated
+one, which is what MAUD does by default. On simulated patterns the bias goes from 86 % to 2 % at low counts, and
+on 26 measured and simulated patterns Le Bail now fits about as well as Pawley from most starts. One pinned start
+got worse, so the branch stops at a draft PR and the rest of its test and manual texts wait for a decision.
+
+A ghostshift runner, branch `issue1552-lebail-clip`, a draft PR. Windows x86-64, `[dev]`, compiled tier on.
+
+*Done.* `_settle_partition` and `_newton_partition` (`model/forward.py`) solve
+min Σ A_k I_k − Σ n_i log(b_i + (A·I)_i) over the whole observed counts n, with b every curve beneath the peaks. Counts or
+backgrounds under zero are lifted by one constant on both sides. `lebail_tol = 0` keeps the clipped step bit for bit, since stored
+nodes replay it. `structure_intensity_partition` (R_Bragg, R_F, Fourier maps) takes the signed net.
+
+*Measured, simulated.* Six seeds, medians: strong-line intensity bias, χ²_red, the background less the truth in counts, mean over the pattern.
+
+| Pattern (peak on background, counts) | Clipped | Signed net | Whole patterns | Pawley |
+|---|---|---|---|---|
+| LaB₆, 20 000 on 200 | +1.6 %, 1.03, −1.0 | +0.3 %, 1.01, −0.8 | 0.0 %, 1.01, −0.7 | −0.1 %, 1.01, −0.9 |
+| LaB₆, 2 000 on 200 | +86 %, 1.53, −3.9 | +7 %, 1.04, −1.4 | +1.7 %, 1.01, −1.2 | +0.5 %, 1.02, −1.1 |
+| LaB₆, 2 000 on 20 | +12 %, 1.13, −1.3 | +6 %, 1.09, −1.2 | +1.3 %, 1.07, −1.1 | +0.1 %, 1.07, −1.1 |
+| crowded orthorhombic, 20 000 on 200 | +12 %, 1.52, −11.8 | +9 %, 1.41, −10.6 | +0.6 %, 0.97, −0.7 | 0.0 %, 1.02, −0.1 |
+
+R_Bragg at the true model, 20 seeds: 8.5 → 1.5 %, 51 → 14 %, 24 → 5 %, 2.9 → 2.6 % on the same four. The signed
+ΣI_obs is unbiased within two standard errors on each.
+
+*Measured, 26 patterns* (up to ten passes). Lost is Rwp over three times the best Pawley fit's; a off is over 2 esd from its a, lost
+fits included.
+
+| Starts | | Pawley | Clipped | Whole patterns |
+|---|---|---|---|---|
+| widths right, a third, three times, or a zero background (104 fits) | lost | 9 | 17 | 16 |
+| | a off | 11 | 30 | 29 |
+| | Rwp > 1.1 × Pawley's | 11 | 59 | 21 |
+| | median Rwp over Pawley's | 1.000 | 1.145 | 1.006 |
+| cell exact, +0.2, −0.2 and +0.3 % (104; 101 of the clipped) | lost | 9 | 12 | 9 |
+| | a off | 12 | 25 | 18 |
+| | Rwp > 1.1 × Pawley's | 10 | 48 | 9 |
+
+It costs 1.0 to 1.6 times the clipped fits' time on a loaded machine.
+
+*Why the branch stopped.* The 11-BM LaB₆ + cBN test starts its cells 1 % short and pins the fit at Rwp 13.92 %. It now ends at
+54.2 %, with cBN's a at 3.600 Å where every other start gives 3.6163 Å. Both rules leave cBN 0.45 % short
+when the cell stage ends. The clipped fit then widened its peaks to Y = 0.043° and slid in, and the new one stops at 0.026°. Every start tried from
+0.75 to 1.2 % short does the same. From 0.5 % short to 1 % long the fit reaches 13.67 %, where the clipped one reached 13.90 %, itself lost from 1.3 % short. Pawley is lost
+from 0.36 % long and above, where both Le Bail rules land. So it is one basin edge, in the table's direction reversed.
+
+*The stall WP-2352 recorded goes.* From its Lorentzian start Le Bail now reaches 0.94 times the Gaussian start's Rwp, where it stopped at
+34 times. The ruling of 2026-12-11 steers that user to Pawley on the stall's evidence, so the steer's texts
+(SKILL.md §2, `reference/le-bail.md`) need new evidence or new words. They are untouched here.
+
+*Settled by Claude under the 2026-12-12 delegation* (`docs/rulings.md`), *checked blind, same picks*: the whole patterns' ratio for the
+settled partition, over the clip (GSAS-II) and the signed net (FullProf's printed formula); the fixed count unchanged; and, under the 2026-11-22
+delegation for report fields, the signed net for R_Bragg. This replaces the 21st session's "it stays (Rule 5)", which rested on
+GSAS-II alone. Practice is in `docs/practice.md` § Structure-free fitting.
+
+*Tests that fail on this tree*, left as they were. Every one is a pinned number or a pinned behaviour the change moved.
+
+| Test (reference value) | Before | Now | Side |
+|---|---|---|---|
+| `test_lebail_alternation`, cells 1 % short: Rwp; cBN a (3.6163 Å from every other start) | 13.92 %; 3.6164 Å | **54.2 %; 3.600 Å** | **away** |
+| the same file, cells 0.36 % long: Rwp (Pawley 13.37 % at the right cell) | 13.897 % | 13.670 %, now pass 2 of 3 | towards (4 tests) |
+| the same file, corundum from a third of the widths: Rwp (Pawley 13.23 %) | above the background alone's 81.6 % | 14.12 % | towards |
+| `test_lebail_false_minimum`: Rwp over the Gaussian start's (1) | 34 | 0.94 | towards |
+| the same file: background over the truth after one pass (1) | 0.913 | 0.984 | towards |
+| `test_lebail_background_hump`: background over the truth at the hump (1) | 0.83 | 0.911 | towards |
+| the same file, a SNIP window as wide as the hump: width X (0) | 0.33 | 0.00 | towards |
+| `test_solve_cost`, a phase 36σ strong: Rwp against the background alone's (should be under) | over, both seeds | under, both seeds | towards |
+| the same file, a cell 3 % wrong: Rwp (none, a wrong cell) | 2910 % | 677 % | no reference |
+| `test_indexing_consensus`, the certified LaB₆ cell: reflections with a residual under −5σ (0) | over 40 % of 28 | 0 | towards |
+| `test_suggest`: a Kα₂ weight that is already true is offered for refinement (no) | yes | no | towards |
+| `test_acceptance_srm660c`, λ scaled by 1.0001: cell ratio less 1.0001 (0) | 5e-11 | 6e-8, 0.02 esd; the bar is 1e-9 | away, a rounding check |
+| `test_cell_runaway_safety`, a wrong 7 Å³ cell under TRF: the cell guard fires (none) | fires | never reached, two starts | no reference |
+
+SRM 660c's Le Bail cell passes its ±48 ppm band: 25.4 ppm over NIST's value before, 26.3 now, Pawley 24.6. One esd is 2.6 ppm.
+
+*Gates.* The 172 test files that name Le Bail or an R index, `-m "not slow"`: 11 906 passed, 385 skipped, 6 xfailed, 22 failed. Six of
+the 22 compared the settled partition with the fixed count's step in `test_lebail_cycles.py` and are rewritten (64 passed
+after). The other 16 are in the table. `-m slow` on 11 of them: 54 passed, 1 xfailed, 3 failed, in the table. The report evaluations, suite alarms, Fourier, subgroups, magnetic
+widths and `test_lebail_cycles.py`, every tier: 1 159 passed, 3 xfailed. Not run: the full suite, a code review, the generality review, `tests.reader_output` and the manual build.
+
+
+*Next.*
+1. Decide whether the lost start stops the change. If it does not, the test takes another converging start and says so.
+2. Then the tests, `reference/le-bail.md`'s tables and the audit rows that quote partition numbers are measured again on the
+   new rule.
+3. `report/texture.py` already divided a signed net, so it needs nothing.
 
 ### 2026-12-26 (21st session) — a Le Bail fit repeats its plan until Rwp stops falling
 

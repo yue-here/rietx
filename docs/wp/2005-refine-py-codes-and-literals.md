@@ -1,6 +1,6 @@
 # WP-2005 — `refine.py`'s codes and its inline literals
 
-Milestone: generality · Status: 🔄 2026-12-23 — rulings dated, 6 codes removed here and 2 by PR #2312, 4 to info; 2026-12-24: 6 more removed, 13 names left, 4 of them codes, listed in the handover entries
+Milestone: generality · Status: 🔄 2027-01-01 — #1830 needs a field name from the maintainer; 2026-12-23: rulings dated, 6 codes removed here and 2 by PR #2312, 4 to info; 2026-12-24: 6 more removed, 13 names left, 4 of them codes, listed in the handover entries
 Track: The audits
 Depends on: 2002
 Priority: P3 2026-10-23 — 2002 closed, its last item touching no code here; codes, not actions; a verdict here is a flag the caller reads, and the workaround is to read past it
@@ -274,6 +274,16 @@ its tier.
 - `docs/milestones/generality.md`; WP-1985; WP-1076 (a declared name is a claim).
 
 ## Handover log
+
+- **2027-01-01** — #1830's record, read again on branch `issue1552-lebail-clip` (ghostshift runner). No code changed. A person who reads
+  the Le Bail stop message sees every pass's Rwp, the rejected one included. A program still cannot read the rejected one without
+  parsing that text.
+
+  *Checked.* `refine._lebail_stop_diagnostic` prints "Rwp % per pass: 28.600, 45.200" and puts the kept pass's Rwp in `value`.
+  `Diagnostic` has one number, and no result field or history note holds the other. The decision of 2026-11-25 asks for both "as numbers", so the
+  message alone does not meet it. Meeting it needs a new public field, and a new public name is the maintainer's.
+
+  *Next.* The maintainer names the field or says the message is enough. A list of every pass's Rwp on the result would serve both.
 
 - **2026-12-26, names** — Yue, on the new names: "looks reasonable but double check for agent ambiguity first". Three fresh agents read the names alone, and Claude
   chose these replacements from what they misread. No release had the old ones, so nothing migrates. Entries below keep them.
