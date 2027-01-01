@@ -1366,32 +1366,39 @@ def test_a_failed_check_reports_nothing_measured(lab6_pattern, monkeypatch):
 def test_negative_residual_peaks_cannot_serve_as_the_absent_detector(lab6_pattern):
     """The plan's own mechanism, measured false and pinned so it is not retried.
 
-    Le Bail extraction sets each intensity from ``max(y_obs − y_bkg, 0)``, so a
-    reflection predicted where there is nothing gets nothing and leaves **no
-    negative residual to detect**; what lies below the curve by 5σ within
-    0.08° of a tick is noise and shape misfit.  It does so at many of the
-    *certified* cell's reflections, which is the whole content of this test.
+    Le Bail extraction takes each intensity from the counts under its profile, so
+    a reflection predicted where there is nothing gets nothing and leaves **no
+    negative residual to detect**.  A cell twice too long, seven in eight of whose
+    reflections are absent, shows one of 151 reflections 5σ under the curve, and the
+    certified cell none of 28.  Until #1552 the extraction dropped the counts
+    below the background, and 23 of the certified cell's 28 read under −5σ: that was
+    the extraction's bias, and no more a detector.
     """
     from rietx.refine import Refinement
     from rietx.report.layer0 import LAYER0_MATCH_TOL_DEG
 
-    cand = _candidate(TRUE_A)
-    ref = Refinement(structure_from_candidate(cand), _instrument(), history=False)
     from rietx.indexing.workflow import validation_plan
 
-    result = ref.fit(lab6_pattern, mode="lebail",
-                     plan=validation_plan(cand, _instrument(),
-                                          two_theta_max=float(
-                                              max(lab6_pattern.two_theta))))
-    tt = np.asarray(result.two_theta)
-    resid = (np.asarray(result.y_obs) - np.asarray(result.y_calc)) / result.sig()
-    n_calc = sum(np.min(resid[np.abs(tt - t) <= LAYER0_MATCH_TOL_DEG]) <= -5.0
-                 for ticks in result.ticks.values() for t in ticks)
-    n_refl = len([r for r in ref.reflection_table() if r.line == 0])
-    assert n_calc > 0.4 * n_refl, (
+    def negative(a):
+        """Reflections 5σ under the curve of the Le Bail fit of a cubic cell a."""
+        cand = _candidate(a)
+        ref = Refinement(structure_from_candidate(cand), _instrument(), history=False)
+        result = ref.fit(lab6_pattern, mode="lebail",
+                         plan=validation_plan(cand, _instrument(),
+                                              two_theta_max=float(
+                                                  max(lab6_pattern.two_theta))))
+        tt = np.asarray(result.two_theta)
+        resid = (np.asarray(result.y_obs) - np.asarray(result.y_calc)) / result.sig()
+        near = [np.abs(tt - t) <= LAYER0_MATCH_TOL_DEG
+                for ticks in result.ticks.values() for t in ticks]
+        return sum(np.min(resid[m]) <= -5.0 for m in near if m.any()), len(near)
+
+    (true_cell, _), (doubled, n_refl) = negative(TRUE_A), negative(2 * TRUE_A)
+    assert true_cell == 0
+    assert doubled < 0.05 * n_refl, (
         "if this ever separates a correct cell from an oversized one, "
         "re-measure before reaching for it — it did not in WP-1024")
-    assert validate_by_pawley(cand, lab6_pattern,
+    assert validate_by_pawley(_candidate(TRUE_A), lab6_pattern,
                               _instrument()).predicted_but_absent == 0
 
 

@@ -5497,9 +5497,11 @@ class CompiledModel:
         Trans. Med. Imaging* 23, 591).
 
         **A fixed count, ``tol=0``, divides the net counts**, max(y_obs − y_bkg, 0)
-        over y_bragg, the Bragg part of y_calc.  It repeats what a step stored by
-        an older release ran, and it nears an answer in a few cycles from
+        over y_bragg, the Bragg part of y_calc.  It repeats what a step stored
+        before 1.12 ran, and it nears an answer in a few cycles from
         a flat start, where the whole pattern's step needs more as the background grows.
+        A step stored by 1.12 to 1.15 ran a stop on the net counts and records only
+        the stop, so a replay extracts it the way above.
 
         **y_bragg spans every phase, and that is what makes the partition a
         partition** (WP-1028 §(g)).  The shares Σ_p Σ_k I_k·Ω_k / y_bragg sum to
@@ -5921,9 +5923,17 @@ class CompiledModel:
         true model each ratio then averages 1.  Zeroing the counts below the
         background, as rietx did until 1.16 and GSAS-II does, made R_Bragg
         read 51 % at the true model of a simulated pattern with peaks of 2 000
-        counts over 200, and 14 % signed.  One step cannot divide the whole
-        patterns, as the settled Le Bail partition does: under a high
-        background the ratio would hardly leave 1 whatever the data say.
+        counts over 200, and 14 % signed.
+
+        **This divides net counts where the settled Le Bail partition divides
+        whole patterns, and the two answer different questions.**  At a peak of
+        height p on a background b, where the data hold (1 + δ)p, the whole ratio is
+        1 + δ·p/(p + b) and the net one 1 + δ.  An iterated share only needs the
+        right fixed point, which both have at δ = 0, and the repeated cycles make up
+        what each one falls short by.  The whole ratio is the one whose fixed point the noise does not
+        bias.  A single step is read as it stands, so the whole ratio would report
+        δ·p/(p + b) as the misfit, and R_Bragg would fall towards 0 as the background
+        rises.
 
         A reflection with W_k = 0 — a dead position off the Ewald sphere, an
         empty frozen window, or an exactly absent |F|² — has no ratio, and is
@@ -5935,7 +5945,8 @@ class CompiledModel:
                 "structure_intensity_partition needs calculated structure "
                 f"factors; mode is {self.mode!r}")
         bkg = np.asarray(self.background(values), dtype=np.float64)
-        # clause 3 — see ``lebail_update``
+        # clause 3 — see ``lebail_update``.  The counts beneath the peaks are the
+        # same there and here; what each does with them differs (docstring)
         extra = np.asarray(self.extra_peak_curve(values), dtype=np.float64)
         # signed (issue #1552): with the counts below the background dropped,
         # I_obs reads high at the true model, and R_Bragg with it

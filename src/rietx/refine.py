@@ -20423,7 +20423,9 @@ def replay(tree: RefinementTree, node_id: str, data: PatternData) -> RefinementR
     Pawley step holds the intensities its stage's solve ended on, extracted on
     the windows that stage started from.  They are extracted once more on this
     compile, as the fit's result had them, so the curve drawn is that
-    result's (#2648).
+    result's (#2648).  A Le Bail step fitted by rietx 1.12 to 1.15 is the
+    exception: it is extracted by today's rule, which keeps the counts below the
+    background, so its curve fits better than its recorded R_wp says (#1552).
 
     A node whose Rietveld model holds a phase that states a cell and no atoms
     is refused, as :meth:`Refinement.evaluate` refuses it, and so is one whose

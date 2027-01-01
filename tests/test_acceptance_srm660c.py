@@ -311,8 +311,14 @@ def test_srm660c_wavelength_arms_leave_the_band(srm660c_extraction, mode):
         ref, result = _fit_extraction(mode, scale)
         assert result.status == "converged"
         a = ref.fitted_structure.phases[0].cell.a.value
-        # Pawley holds the ratio to ~4e-14; Le Bail's iterated intensities
-        # are path dependent and hold it to ~5e-11
-        assert abs(a / a0 - scale) < 1e-9, (sign, a / a0 - scale)
-        assert abs(result.statistics.rwp / result0.statistics.rwp - 1) < 1e-5
+        # Pawley holds the ratio to ~4e-14.  Le Bail's iterated intensities are
+        # path dependent: a λ scaled by 1 + 1e-9 alone moves its cell 0.05 esd and
+        # its Rwp 5e-5 (Windows x86-64, 2027-01-01), and these two arms 0.02 esd
+        # and 4e-5.  Until #1552 they held the ratio to 5e-11
+        esd = next(p.stderr for p in result.parameters
+                   if p.path == "phases.0.cell.a")
+        ratio_bar, rwp_bar = (1e-9, 1e-5) if mode == "pawley" else (0.2 * esd / a0, 3e-4)
+        print(mode, sign, (a / a0 - scale) * a0 / esd)
+        assert abs(a / a0 - scale) < ratio_bar, (sign, a / a0 - scale)
+        assert abs(result.statistics.rwp / result0.statistics.rwp - 1) < rwp_bar
         assert abs(a - A_REFERENCE) > BAND, (sign, a)

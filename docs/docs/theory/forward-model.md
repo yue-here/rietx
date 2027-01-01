@@ -139,7 +139,8 @@ $v = \sum_i \sigma_i^2 / \sum_i y_{\mathrm{obs},i}$ the data's variance per unit
 intensity, 1 on counts. Where $y_{\mathrm{calc}} \approx y_{\mathrm{obs}}$, $H$ is the Poisson information of the
 intensities in counts, so the decrement is the squared distance left in their esds. At $\mathrm{tol} = 0$ the number of cycles is fixed, and each
 shares the net counts, $\max(y_{\mathrm{obs}} - y_{\mathrm{bkg}}, 0)$, in the ratio of the
-calculated Bragg curves. Steps stored by older releases ran that, and a replay repeats them.
+calculated Bragg curves. Steps stored before rietx 1.12 ran that, and a replay repeats them. Steps stored by 1.12 to 1.15
+ran a stop on the net counts, and a replay extracts them by {eq}`fm-lebail`.
 
 The fit report's Le Bail gap reads the partition's $R_{wp}$ and no intensity, so its
 partition can stop earlier. In counts the decrement is the fall in $\chi^2$ still
