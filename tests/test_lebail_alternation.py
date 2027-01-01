@@ -240,7 +240,7 @@ def test_a_converging_run_is_not_cut_short_and_ends_at_a_fixed_point(converging)
     """Each pass lower than the last until two are level.
 
     The shape is the claim, and the pass it stops on is not.  Windows read 6.213,
-    3.403, 2.662, 2.544, 2.517, then six more down to 2.506.  It ends where Pawley does:
+    3.403, 2.662, 2.544, 2.517, then seven more down to 2.506.  It ends where Pawley does:
     Pawley reads 2.531 % and a 8.0789(5) Å from the same start.  The start was the LaB6 +
     cBN cells 1 % short until #1552 (the xfail below)."""
     from rietx.refine import LEBAIL_CONVERGED_REL
@@ -271,7 +271,6 @@ def test_cells_one_per_cent_short_reach_the_right_cell(pattern):
     when the cell stage ends; the clipped one then widened its peaks far enough to slide in."""
     result = _fit(_refinement(0.99), pattern, 8)
     a = next(p for p in result.parameters if p.path == "phases.1.cell.a")
-    print(result.statistics.rwp, a.value)
     assert a.value == pytest.approx(CBN_A, abs=1e-3)
 
 

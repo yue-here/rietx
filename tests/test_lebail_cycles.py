@@ -657,6 +657,25 @@ def test_an_old_node_replays_its_fixed_three_cycles(pattern):
     assert result.stages[-1].lebail_cycles_run == [4, 4]
 
 
+@pytest.mark.parametrize("schema, drawn_as_stored", [("0.64", True), ("0.65", False)])
+def test_a_step_from_before_the_whole_pattern_rule_draws_what_it_stored(
+        pattern, schema, drawn_as_stored):
+    """1.12 to 1.15 ran a stop on the net counts, and that rule is gone (#1552), so
+    a replay may not extract such a step again.  Intensities 10 % high stand for
+    what the old rule gave."""
+    ref = _refinement(pattern)
+    ref.fit(pattern, mode="lebail", plan=rx.RefinementPlan(stages=[
+        Stage("bkg", ["instrument.background.*"], max_iter=10)]), telemetry=False)
+    name = ref.history.order[-1]
+    node = ref.history[name]
+    asked = rx.replay(ref.history, name, pattern).statistics.rwp
+    node.schema_version = schema
+    for phase in node.state.reflections:
+        phase.intensity = [1.1 * v for v in phase.intensity]
+    drawn = rx.replay(ref.history, name, pattern).statistics.rwp
+    assert (drawn > 1.5 * asked) is drawn_as_stored
+
+
 def test_the_settings_cross_every_copy_of_a_stage():
     stage = Stage("s", ["phases.*.cell.*"], lebail_cycles=11, lebail_tol=2e-3)
     assert (StageSpec.from_stage(stage).lebail_cycles,
@@ -931,7 +950,6 @@ def test_the_partition_is_unbiased_where_the_noise_reaches_the_peaks():
         model, values, truth = _low_count_model(seed=seed)
         model.lebail_update(values, n_cycles=3)
         fixed.append(model.phases[0].hkl_intensity / truth)
-    print(np.mean(settled), np.mean(fixed))
     assert abs(np.mean(settled) - 1.0) < 0.05
     assert np.mean(fixed) > 1.2
 
@@ -947,7 +965,6 @@ def test_a_background_taken_out_of_the_data_moves_no_intensity_by_its_esd():
     assert model.lebail_update(values, n_cycles=CAP, tol=TOL)[1]
     a, _ = model._partition_system(values, [0])
     esd = (200.0 / np.asarray(a.power(2).sum(axis=0)).ravel()) ** 0.5
-    print((abs(model.phases[0].hkl_intensity - whole) / esd).max())
     assert (np.abs(model.phases[0].hkl_intensity - whole) < esd).all()
 
 

@@ -20423,9 +20423,9 @@ def replay(tree: RefinementTree, node_id: str, data: PatternData) -> RefinementR
     Pawley step holds the intensities its stage's solve ended on, extracted on
     the windows that stage started from.  They are extracted once more on this
     compile, as the fit's result had them, so the curve drawn is that
-    result's (#2648).  A Le Bail step fitted by rietx 1.12 to 1.15 is the
-    exception: it is extracted by today's rule, which keeps the counts below the
-    background, so its curve fits better than its recorded R_wp says (#1552).
+    result's (#2648).  A Le Bail step fitted by rietx 1.12 to 1.15 is drawn from
+    the intensities it stores instead, since the rule that extracted them is gone
+    (#1552).
 
     A node whose Rietveld model holds a phase that states a cell and no atoms
     is refused, as :meth:`Refinement.evaluate` refuses it, and so is one whose
@@ -20627,7 +20627,8 @@ def _replay_parts(tree: RefinementTree, node_id: str, data: PatternData, *,
             solved if model.pawley is not None else model, model,
             table.decode(table.x0()), lebail_cycles=node.action.lebail_cycles,
             lebail_tol=node.action.lebail_tol,
-            extract=all(d.code != "STAGE_NOT_FINITE" for d in node.diagnostics))
+            extract=(all(d.code != "STAGE_NOT_FINITE" for d in node.diagnostics)
+                     and not _extracted_by_the_old_rule(tree, node)))
     if esds and model.pawley is not None:
         # each intensity's esd is on the step already
         model.pawley.stderr = _recorded_pawley_stderr(state.reflections, model)
@@ -21179,6 +21180,23 @@ def _in_fit_numbering(node: HistoryNode, state: RefinementState, structure: Stru
 
 #: The first schema whose Le Bail and Pawley stages leave no row they fix free.
 _MODE_FIXES_EVERY_ROW_SINCE = "0.64"
+
+
+#: The first schema whose Le Bail partition divides the whole patterns (#1552).
+_WHOLE_PATTERN_PARTITION_SINCE = "0.65"
+
+
+def _extracted_by_the_old_rule(tree: RefinementTree, node: HistoryNode) -> bool:
+    """Did a stop on the net counts extract this Le Bail step's intensities?
+
+    Releases 1.12 to 1.15 did that, and this version has no such rule, so
+    extracting again would draw a curve no fit gave (R_wp up to 15 % lower over
+    16 steps).  The step's own intensities give its R_wp to 0.04 %
+    of itself.  A step with ``lebail_tol`` 0 ran the fixed count, which is unchanged.
+    """
+    written = node.schema_version or tree.header.schema_version
+    return (node.state.mode == "lebail" and node.action.lebail_tol > 0.0
+            and schema_key(written) < schema_key(_WHOLE_PATTERN_PARTITION_SINCE))
 
 
 def _fix_uncounted_rows(tree: RefinementTree, node: HistoryNode,

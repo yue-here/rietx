@@ -13157,11 +13157,11 @@ ROWS: tuple[Row, ...] = (
                   "labels a non-lowering pass converged; WP-2017 group Q (2026-11-16, Linux "
                   "x86_64): 1e-3, 1e-4 and 1e-5 under mccusker_default() at five passes are "
                   "bit-identical on LaB6+cBN, FAP and cpd-1a, because no pass's gain fell between "
-                  "them: LaB6+cBN and cpd-1a stop at a second pass that raised Rwp (13.609 to "
+                  "them (the old partition, here and in the re-run): LaB6+cBN and cpd-1a stop at a second pass that raised Rwp (13.609 to "
                   "13.649 %; 22.561 to 33.879 %), and FAP still gained 1.3 % at its last pass "
                   "(10.108 to 8.710 % over five), so the constant was reached on none of three "
-                  "families. Re-run 2026-12-23, after WP-2316's Newton partition: the same reading, still "
-                  "unreached (LaB6+cBN 13.633 to 13.670 %, cpd-1a 25.686 to 26.786 %, FAP 10.555 to "
+                  "families. Re-run 2026-12-23, after WP-2316's Newton partition: the same reading, "
+                  "unreached on these three (LaB6+cBN 13.633 to 13.670 %, cpd-1a 25.686 to 26.786 %, FAP 10.555 to "
                   "8.869 %), and lebail_tol at 1e-6 and 1e-9 is bit-identical to shipped on all three "
                   "(docs/wp/2017-batch/group_q_20261223_summary.md). After #1552's whole-pattern partition "
                   "(2027-01-01, Windows, 26 development patterns, five starts, 130 fits at ten "
@@ -16077,7 +16077,7 @@ ROWS: tuple[Row, ...] = (
         evidence=("every surveyed program with Le Bail re-extracts once per least-squares cycle "
                   "or iteration, and one rietx pass re-extracts only between solves "
                   "(docs/practice.md § Structure-free fitting). A cap: the passes stop at the "
-                  "first that does not lower Rwp, usually the second, and 5 of 112 fits "
+                  "first that does not lower Rwp, and under the old partition 5 of 112 fits "
                   "reached it. Ten is the block of cycles Jana2006's cookbook runs (checked "
                   "(manual)); GSAS-II's default is three cycles a refinement and FullProf's "
                   "is the user's. GSAS-II's three-cycle default can stop while chi2 still falls: "
@@ -16096,7 +16096,10 @@ ROWS: tuple[Row, ...] = (
                   "(2027-01-01, the same patterns, every start, 130 fits): 7 reached the cap and "
                   "the median fit ran three passes; a more than 2 esd off in 41 at one pass and 30 "
                   "at ten, Pawley's own 16; 18 lost at either cap, 11 of them from widths a third of the "
-                  "true ones, Pawley's own 12; 2.7x the time at the median, 9.8x at most")),
+                  "true ones, Pawley's own 12, part of it a start WP-2012 changed on 2026-12-26; "
+                  "2.7x the time at the median, 9.8x at most. Failing cases on it: SRM 660c's a "
+                  "moves from 0.1 to 2.1 esd off Pawley's with the passes, and one CuCr2O4 frame's "
+                  "from 8.7 to 15")),
     Row("rietx.schemas.plan.PlanSpec:phase_support_sigma", "default", tier=3, ambiguity=1, value=3.0,
         evidence=("WP-1523: 3 sigma, = indexing ABSENT_SIGMA by test; 20 blank fits read 1 phase "
                   "seen, 9 at the old 1 sigma; fails on a real phase at ~1/16 000 of a strong "
@@ -16216,7 +16219,9 @@ ROWS: tuple[Row, ...] = (
                   "on #1552's whole-pattern partition (2027-01-01, Windows): max|dy|/sigma 6e-6 on "
                   "#740, 1e-8 at its 2 % scale, 3e-8 on corundum, 4e-8 on FAP, 8e-10 on NAC and "
                   "2e-8 on LaMnO3, and whole fits at 1e-7 and 1e-12 differ by at most 9e-6 plain "
-                  "esd on those six"),
+                  "esd on those six. 0 is no tighter stop: it runs a fixed count of the rule before "
+                  "#1552, which drops the counts below the background, so that a step stored before "
+                  "1.12 replays exactly"),
         grounds=("B11 (ruled 2026-10-19): repeat until the intensities stop changing, with a cap.  "
                  "The method, a Newton solve of the partition's fixed point, is the maintainer's "
                  "ruling of 2026-11-29 (WP-2316 angle 5), the date below; he approved 1e-7 "

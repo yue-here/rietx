@@ -140,7 +140,7 @@ intensity, 1 on counts. Where $y_{\mathrm{calc}} \approx y_{\mathrm{obs}}$, $H$ 
 intensities in counts, so the decrement is the squared distance left in their esds. At $\mathrm{tol} = 0$ the number of cycles is fixed, and each
 shares the net counts, $\max(y_{\mathrm{obs}} - y_{\mathrm{bkg}}, 0)$, in the ratio of the
 calculated Bragg curves. Steps stored before rietx 1.12 ran that, and a replay repeats them. Steps stored by 1.12 to 1.15
-ran a stop on the net counts, and a replay extracts them by {eq}`fm-lebail`.
+ran a stop on the net counts, and a replay draws the intensities they store.
 
 The fit report's Le Bail gap reads the partition's $R_{wp}$ and no intensity, so its
 partition can stop earlier. In counts the decrement is the fall in $\chi^2$ still

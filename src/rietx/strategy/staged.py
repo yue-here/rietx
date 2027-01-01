@@ -166,7 +166,8 @@ class Stage:
     lebail_cycles: int = 25000
     #: the share of the Bragg counts a Newton step may still move and end the
     #: partition (``CompiledModel.lebail_update``).  0 runs exactly
-    #: ``lebail_cycles`` plain cycles.
+    #: ``lebail_cycles`` cycles of an older rule, which drops the counts below
+    #: the background and reads intensities high at low counts (#1552).
     lebail_tol: float = 1e-7
     #: start every row this stage frees that sits exactly on a lower bound of
     #: 0 or above at this value, before solving

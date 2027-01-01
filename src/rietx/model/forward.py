@@ -5501,8 +5501,8 @@ class CompiledModel:
         over y_bragg, the Bragg part of y_calc.  It repeats what a step stored
         before 1.12 ran, and it nears an answer in a few cycles from
         a flat start, where the whole pattern's step needs more as the background grows.
-        A step stored by 1.12 to 1.15 ran a stop on the net counts and records only
-        the stop, so a replay extracts it the way above.
+        A step stored by 1.12 to 1.15 ran a stop on the net counts, which is gone,
+        so a replay draws the intensities it stores.
 
         **y_bragg spans every phase, and that is what makes the partition a
         partition** (WP-1028 §(g)).  The shares Σ_p Σ_k I_k·Ω_k / y_bragg sum to
@@ -5649,7 +5649,8 @@ class CompiledModel:
         # data with a background already taken out scatter below zero.  One
         # constant under both leaves their difference and lifts every count to
         # zero (the shifted Poisson model; Yavuz & Fessler 1998, Med. Image
-        # Anal. 2, 369).  A channel with no weight does not set it
+        # Anal. 2, 369, for the form; the size is the smallest that keeps the
+        # problem convex).  A channel with no weight does not set it
         lift = -min(0.0, float(counts[weighted].min(initial=0.0)),
                     float(under[weighted].min(initial=0.0)))
         counts = np.maximum(counts + lift, 0.0)
@@ -5677,8 +5678,9 @@ class CompiledModel:
         groups = [[int(off) + k for k in g]
                   for off, ip in zip(offsets, owners, strict=True)
                   for g in self.phases[ip].lattice_groups]
-        # the data's variance per unit of intensity, 1 on counts
-        total = float(np.abs(np.asarray(self.y_obs)[weighted]).sum())
+        # the data's variance per unit of intensity, 1 on counts.  Of the lifted
+        # ones, since the solve's curvature is theirs
+        total = float(counts[weighted].sum())
         variance = float((sigma[weighted] ** 2).sum()) / total if total > 0.0 else 1.0
         aim = counts[weighted]
 

@@ -81,7 +81,7 @@ unweighted sums over reflections {cite}`mccusker1999` (their equations 13 and 14
 ```{math}
 :label: est-structure-r
 
-R_B = \frac{\sum_{hkl} \bigl| I_o - I_c \bigr|}{\sum_{hkl} I_o},
+R_B = \frac{\sum_{hkl} \bigl| I_o - I_c \bigr|}{\sum_{hkl} \bigl| I_o \bigr|},
 \qquad
 R_F = \frac{\sum_{hkl} \bigl| |F_o| - |F_c| \bigr|}{\sum_{hkl} |F_o|},
 \qquad I_{hkl} = m\,|F_{hkl}|^2,
