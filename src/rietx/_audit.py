@@ -155,6 +155,8 @@ _PACKAGE = pathlib.Path(__file__).resolve().parent
 #: row still says the case for its value.  It only shrinks.
 AWAITING_APPROVAL: dict[str, str] = {
     "rietx.schemas.interval.PARAMETER_INTERVAL_SETTLE_RUNS": "Mike",
+    # the keyword's name is his to choose (WP-2317, #2721, 2027-01-01)
+    "rietx.refine.Refinement.run_stage:predicted_chi2_fall_tol": "Yue",
 }
 
 #: :data:`TABLES`' group of choices that still owe a row.  It only shrinks.
@@ -15904,10 +15906,13 @@ ROWS: tuple[Row, ...] = (
         evidence=("the shift test does not stop a stage while its undamped step is predicted to "
                   "lower chi2 by more than this fraction of it (#2721). The form is MINUIT's stop "
                   "on the predicted fall (James & Roos 1975, Comput. Phys. Commun. 10, 343-367; "
-                  "TMinuit.cxx), and GSAS-II and TOPAS stop on a fall already made, both at 0.001 "
-                  "(docs/practice.md, When a fit stops). The number is rietx's own: an esd "
-                  "goes as sqrt(chi2), so 1 % left widens it by 0.5 %, under what two printed "
-                  "digits show. Measured 2026-12-31 on development data "
+                  "TMinuit.cxx), and GSAS-II and TOPAS stop on a fall already made, at 0.001, "
+                  "TOPAS for three cycles and by a measure its manual does not state to be "
+                  "relative (docs/practice.md, When a fit stops). The number is rietx's own. Measured "
+                  "2027-01-01 (docs/wp/2317-probe/joint_shift/esd_left.py) on #2721's fit: the "
+                  "widest reported esd is 1.0-1.3 % too wide with 1 % of chi2 left, 3 % with 2 %, "
+                  "8-11 % with 5 % and 43-54 % with 12 %, and the same at 1 % with 3.2 times the "
+                  "points, all background. Measured 2026-12-31 on development data "
                   "(docs/wp/2317-probe/joint_shift/RESULTS.md): of 277 stops of the shift test in "
                   "the acceptance suites and R6's bench none left over 1 %, one 0.48 % and the next "
                   "0.0017 %, so no ordinary fit there reaches it. The synthetic case that "
@@ -15922,8 +15927,10 @@ ROWS: tuple[Row, ...] = (
                  "it to its evaluation limit, 46 to 416, for an esd 2.3 % smaller. Two blind "
                  "checks differed as leans: the first took 0.1 %, GSAS-II's number, and the second "
                  "1 %. Settled by Claude at 1 % under the delegation of 2026-11-27 (WP-2317, R0 "
-                 "clarified); the maintainer has not ruled on the number."),
-        approved="2027-01-01", approved_by="checked"),
+                 "clarified), which docs/rulings.md dates at the settlement; the maintainer has not "
+                 "ruled on the number. The generality judge read the row as weak, on an earlier "
+                 "ground (half the fraction goes into an esd) that the measurement replaced."),
+        approved="2027-01-01"),
     Row("rietx.schemas.plan.PlanSpec:stages", "default", tier=1, ambiguity=1, value=(),
         evidence="arithmetic: the empty container; resolve_plan supplies every plan a fit runs"),
     Row("rietx.schemas.plan.PlanSpec:correlation_guard", "default", tier=2, ambiguity=3, value=0.98,
@@ -16477,9 +16484,8 @@ ROWS: tuple[Row, ...] = (
                  "No dissenter found on going on; McCusker et al. 1999 7 and FullProf test each "
                  "shift alone and do not see the case, and GSAS-II would go on to 0.1 %. Settled by "
                  "Claude under the delegation of 2026-11-27 (WP-2317, R0 clarified: the details "
-                 "of a speed and accuracy trade), which docs/rulings.md counts as the "
-                 "maintainer's approval; he has not ruled on the number or the keyword's name."),
-        approved="2027-01-01"),
+                 "of a speed and accuracy trade). The keyword's name is new and has no standard "
+                 "term, so the row waits for the maintainer.")),
     Row("rietx.refine.Refinement.run_stage:events", "default", tier="invariant", ambiguity=1, value=None,
         evidence=("answer-invariant: an observation channel; "
                   "tests/test_answer_invariant_defaults.py asserts the answer bit-identical with it"

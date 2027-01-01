@@ -2582,8 +2582,8 @@ class StageResult(Base):
     #: correlated parameters every single shift can be small against its esd
     #: while the step they make together still lowers χ² a lot.  The χ² is
     #: every row the solver minimises, restraint and penalty rows included,
-    #: and the fall is the linear model's.  An esd grows as √χ², so a fall of
-    #: f left behind makes the esds about f/2 too wide.  Read at the point the
+    #: and the fall is the linear model's.  What a fall left behind does to an
+    #: esd is measured at that constant.  Read at the point the
     #: stage ended on where ``termination`` is ``shift_over_esd``; a stage the
     #: ftol or the budget ended may have stepped once more since, and then the
     #: reading is of the point before.  ``cost_initial`` and ``cost_final`` say

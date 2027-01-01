@@ -289,9 +289,13 @@ SHIFT_OVER_ESD_TOL = 0.1
 #: simulated peaks, a scale and two B values free, stopped at χ²_red 1.21 where
 #: 1.06 was in reach, its values right and its esds 45 % too wide.
 #:
-#: **0.01 comes from how an esd is read.**  An esd grows as √χ², so 1 % of χ²
-#: left behind widens every esd by 0.5 %, under what its two printed digits
-#: show (Rule 5, *Intent*).  MINUIT stops on the same predicted fall (James & Roos
+#: **0.01 comes from how an esd is read** (Rule 5, *Intent*).  A fall left behind
+#: widens an esd twice: by √χ², and by the Bérar-Lelann factor, which reads
+#: the leftover misfit as serial correlation and grows faster.  Measured
+#: 2027-01-01 on #2721's fit (``joint_shift/esd_left.py``), the widest
+#: reported esd was 1.0-1.3 % too wide with 1 % of χ² left, 3 % with 2 %,
+#: 8-11 % with 5 % and 43-54 % with 12 %; the plain esd followed √χ².  So 1 %
+#: is worth about one in the second printed digit of an esd.  MINUIT stops on the same predicted fall (James & Roos
 #: 1975, *Comput. Phys. Commun.* **10**, 343-367), which is where the form comes from
 #: and not the number.  No program or paper read gives a number for this use.
 #: Measured 2026-12-31 (``docs/wp/2317-probe/joint_shift/RESULTS.md``,

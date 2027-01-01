@@ -1,6 +1,6 @@
 # WP-2317 — a large cell fits as fast as its reflections allow: the case, the bar, and the rulings in the way
 
-Milestone: unscheduled · Status: 🔄 2026-12-31 — the shift test on correlated parameters (#2721) is measured, and the choice is with the maintainer (PR #2768). 2026-12-28: R11 marks a joint fit's strain esds too (PR #2670). 2026-12-22: R7 amended, the merge is the maintainer's: a Rietveld stage whose sized windows cut off its walk starts over on 0.3°. Loose ends (PR #2410): a stage records its shift test's reading (`StageResult.shift_over_esd`), the shift test's audit rows carry the one fit it stops 1.08 esd short and the settlement that kept 0.1, R10's two loose ends kept with their reasons, the series result fields on their own manual page; open: R10 at overlap weight 0 (measure on the user's data, then the maintainer's call), the joint re-solve (measured 2026-12-28: three synthetic joint fits need it, no measured one does), Mike's #1730 questions on R6; R0-R7 and R9-R11 ruled, R4 settled by Claude
+Milestone: unscheduled · Status: 🔄 2027-01-01 — a last stage does not stop while its next step would lower χ² by over 1 % (#2721, PR #PRNUM, a draft: settled by Claude, and the maintainer has not approved it). 2026-12-28: R11 marks a joint fit's strain esds too (PR #2670). 2026-12-22: R7 amended, the merge is the maintainer's: a Rietveld stage whose sized windows cut off its walk starts over on 0.3°. Loose ends (PR #2410): a stage records its shift test's reading (`StageResult.shift_over_esd`), the shift test's audit rows carry the one fit it stops 1.08 esd short and the settlement that kept 0.1, R10's two loose ends kept with their reasons, the series result fields on their own manual page; open: R10 at overlap weight 0 (measure on the user's data, then the maintainer's call), the joint re-solve (measured 2026-12-28: three synthetic joint fits need it, no measured one does), Mike's #1730 questions on R6; R0-R7 and R9-R11 ruled, R4 settled by Claude
 Track: A large cell
 Depends on: —
 Priority: P2 2026-11-27 — the scoping WP of a track the maintainer opened for a user at the wall (slowdowns on a large cell); 2314, 2315 and 2316 read its case, its bar and its rulings
@@ -628,7 +628,9 @@ what it costs here.
   largest on series. So run R6's own bench first (five single fits and two series, `2317-probe/convnoise/`) under both. *Then it goes
   to the maintainer.* It changes what a default does for every fit, and it amends the test he let stand on 2026-11-27, which was stated per parameter.
   McCusker et al. (1999) § 7 states the one-parameter test. The 2026-12-10 settlement kept 0.1 for another failure.
-  *Measured 2026-12-31 (handover entry of that date), and the lean moved off option 1.*
+  *Measured 2026-12-31 (handover entry of that date), and the lean moved off option 1.
+  Settled by Claude 2027-01-01 under R0 clarified and built (that date's entry), which withdraws "then it goes to
+  the maintainer" for the rule and its number.*
 - **2026-12-13, from WP-2314 (closed; PR #2211): the structural Jacobian's figures on
   `bigcell-structural`.** Measured interleaved on one Mac against main before WP-2314's
   first step (94804b716): one Jacobian of the Biso stage, with 117 columns, costs 15.4-16.3
@@ -996,10 +998,11 @@ what it costs here.
       turns it into `STEPHENS_ESD_UNAVAILABLE` and `STEPHENS_ESD_FACE_DEPENDENT`.
       The line moved to half the variance on 2026-12-05, as ruled (option (c),
       `_FACE_ABSENT_SHARE`).*
-- [ ] The shift test on correlated parameters (#2721, § Inherited): R6's bench under the joint shift, and under the
+- [x] The shift test on correlated parameters (#2721, § Inherited): R6's bench under the joint shift, and under the
       joint shift over √p, then the choice to the maintainer. The issue's script ends at χ²_red 1.061 from both starts.
-      *Measured 2026-12-31 (`2317-probe/joint_shift/RESULTS.md`); the choice is with the maintainer. Lean: today's test,
-      and no stop while the predicted fall is over 1 % of χ², with that fall recorded on the stage.*
+      *Measured 2026-12-31 (`2317-probe/joint_shift/RESULTS.md`). Built 2027-01-01 as the lean had it: today's test, and no stop
+      while the predicted fall is over 1 % of χ², with that fall recorded on the stage. Settled by Claude under
+      R0 clarified. The keyword's name waits for the maintainer.*
 - [x] R11 in a joint fit. `run_multi_least_squares` forms its covariance
       without the test, so a joint Stephens fit's S esds on the face keep the
       floor's number, unmarked (`multi.DIAGNOSTIC_SCOPES` says so). The test
