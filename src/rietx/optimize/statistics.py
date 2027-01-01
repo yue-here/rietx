@@ -1895,9 +1895,9 @@ def structure_r_factors(i_obs: np.ndarray, i_calc: np.ndarray,
     den_b = float(np.abs(io).sum())
     r_b = float(np.abs(io - ic).sum() / den_b) if den_b > 0 else None
 
-    # |F| = √(I/m).  The partition clips the net counts at zero, so I(obs) ≥ 0
-    # and the root is always real; I(calc) = m|F|² is non-negative by
-    # construction.
+    # |F| = √(I/m).  The net counts are signed, so a weak line's I(obs) can be
+    # negative (issue #1552) and its |F| is then 0; I(calc) = m|F|² is
+    # non-negative by construction.
     f_obs = np.sqrt(np.maximum(io, 0.0) / m)
     f_calc = np.sqrt(np.maximum(ic, 0.0) / m)
     den_f = float(f_obs.sum())

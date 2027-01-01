@@ -60,18 +60,26 @@ least-squares cycles by observed-intensity partitioning summed over lines:
 ```{math}
 :label: fm-lebail
 
-I_k \;\leftarrow\;
-\frac{\sum_l \sum_i \bigl[I_k\, w_l\, \Omega_{lk,i} / y_{\mathrm{bragg},i}\bigr]
-      \cdot \max(y_{\mathrm{obs},i} - y_{\mathrm{bkg},i},\, 0)}
+I_k \;\leftarrow\; I_k\,
+\frac{\sum_l \sum_i w_l\, \Omega_{lk,i}\; y_{\mathrm{obs},i} / y_{\mathrm{calc},i}}
      {\sum_l w_l \sum_i \Omega_{lk,i}},
 ```
 
 {source}`rietx.model.forward.CompiledModel.lebail_update`
 
-Here $y_{\mathrm{bragg},i}$ is the Bragg part of {eq}`fm-ycalc` at point $i$.
-It sums over every phase and leaves out the background. The bracket is then
-reflection $k$'s share of the calculated Bragg intensity at that point, and the
-shares sum to 1 at each point. The update is a fixed point when $y_{\mathrm{obs}} = y_{\mathrm{calc}}$. The
+Here $y_{\mathrm{calc},i}$ is {eq}`fm-ycalc` at point $i$, every phase and the
+background included. The update is a fixed point when $y_{\mathrm{obs}} = y_{\mathrm{calc}}$.
+MAUD divides the whole patterns in the same way by default.
+GSAS-II instead shares the net counts $y_{\mathrm{obs}} - y_{\mathrm{bkg}}$ and drops the
+points below the background, and so did rietx before version 1.16.
+Dropping them keeps the noise above the background and loses the noise below it.
+On simulated LaB$_6$ patterns whose tallest peak is 2000 counts over a background
+of 200, the strong lines read 86 % high with those points dropped and 2 % high with the
+whole patterns divided.
+Emission tomography meets the same bias where subtracted counts are zeroed
+{cite}`ahn2004`. Data whose background was already subtracted scatter below zero.
+The patterns then both carry one added constant that lifts every point to zero
+{cite}`yavuz1998`. The
 extracted intensities live outside the parameter vector and are path-dependent,
 so a history node serialises them beside the parameters it stores.
 
@@ -83,14 +91,14 @@ minimises
 ```{math}
 :label: fm-lebail-objective
 
-f(\mathbf I) = \sum_k A_k\, I_k - \sum_i n_i \ln y_{\mathrm{bragg},i},
+f(\mathbf I) = \sum_k A_k\, I_k - \sum_i y_{\mathrm{obs},i} \ln y_{\mathrm{calc},i},
 \qquad A_k = \sum_l w_l \sum_i \Omega_{lk,i},
 \qquad I_k \ge I_{\min},
 ```
 
 {source}`rietx.model.forward._newton_partition`
 
-with $n_i = \max(y_{\mathrm{obs},i} - y_{\mathrm{bkg},i}, 0)$. Here $A_k$ is the
+where $A_k$ is the
 counts a unit intensity lays on the pattern, and $I_{\min}$ is
 `LEBAIL_INTENSITY_FLOOR`, $10^{-10}$. The problem is convex. Repeating the step
 reaches its minimum at a linear rate. Where reflections overlap the rate slows
@@ -99,8 +107,8 @@ towards 1, so plain repetition needs thousands of cycles on a dense pattern.
 rietx repeats the step until one cycle moves a share
 {{ LEBAIL_NEWTON_START_SHARE }} of the Bragg counts, and then solves for the minimum by projected Newton
 {cite}`bertsekas1982`. The gradient of {eq}`fm-lebail-objective` is
-$A^\top(1 - n/y)$ and its Hessian is $A^\top \mathrm{diag}(n/y^2)\,A$, with
-$A_{ik}$ reflection $k$'s curve per unit intensity at point $i$. A reflection
+$A^\top(1 - y_{\mathrm{obs}}/y_{\mathrm{calc}})$ and its Hessian is
+$A^\top \mathrm{diag}(y_{\mathrm{obs}}/y_{\mathrm{calc}}^2)\,A$, with $A_{ik}$ reflection $k$'s curve per unit intensity at point $i$. A reflection
 whose gradient would push it through the floor is held there for the step. An
 Armijo search keeps $f$ falling {cite}`nocedal2006`, and where it fails a plain
 cycle is taken instead. Reflections whose $d$ agree in every cell the setting
@@ -128,9 +136,10 @@ much more. On three patterns the cycles stopped with reflections below one count
 that the fixed point puts at 17 to 680 counts. The partition also stops when the Newton
 decrement $g^\top H^{-1} g$ falls to {{ LEBAIL_NEWTON_DECREMENT }} times $v$, with
 $v = \sum_i \sigma_i^2 / \sum_i y_{\mathrm{obs},i}$ the data's variance per unit of
-intensity, 1 on counts. Where $y \approx n$, $H$ is the Poisson information of the
-intensities in counts, so the decrement is the squared distance left in their esds. At $\mathrm{tol} = 0$ the cycles are plain
-{eq}`fm-lebail` and their number is fixed.
+intensity, 1 on counts. Where $y_{\mathrm{calc}} \approx y_{\mathrm{obs}}$, $H$ is the Poisson information of the
+intensities in counts, so the decrement is the squared distance left in their esds. At $\mathrm{tol} = 0$ the number of cycles is fixed, and each
+shares the net counts, $\max(y_{\mathrm{obs}} - y_{\mathrm{bkg}}, 0)$, in the ratio of the
+calculated Bragg curves. Steps stored by older releases ran that, and a replay repeats them.
 
 The fit report's Le Bail gap reads the partition's $R_{wp}$ and no intensity, so its
 partition can stop earlier. In counts the decrement is the fall in $\chi^2$ still
