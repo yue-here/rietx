@@ -9,6 +9,9 @@ can: type-3 peaks, microstrain, counts per channel and an incident spectrum.
 from __future__ import annotations
 
 import importlib
+import os
+import re
+from collections import Counter
 
 import numpy as np
 import pytest
@@ -24,6 +27,22 @@ from rietx.schemas.instrument import (
 )
 from rietx.schemas.pattern import PatternData
 from tests.test_pawley import _save
+
+#: the module's fixtures are shared, two of them full fits (tests/CLAUDE.md § Shared fixtures)
+pytestmark = pytest.mark.xdist_group("tof-pawley")
+
+_DRAWN: Counter[str] = Counter()
+
+
+def _png(result):
+    """Draw ``result``'s obs/calc/diff to ``tests/output/`` (tests/CLAUDE.md
+    § Running) and hand it back, named by the test that ran the fit."""
+    test = os.environ["PYTEST_CURRENT_TEST"].split("::")[-1].split(" ")[0]
+    stem = re.sub(r"[^\w.-]+", "_", f"tof_pawley_{test}")
+    _DRAWN[stem] += 1
+    _save(result, f"{stem}_{_DRAWN[stem]}.png")
+    return result
+
 
 P = rx.Parameter
 A, C, SCALE = 4.02, 4.05, 0.5
@@ -101,7 +120,7 @@ def data(truth):
 def pawley_fit(data):
     ref = rx.Refinement(perovskite(A * 1.0005, C * 0.9995, 0.06),
                         bank((40.0, 0.0, 0.0, 0.0)))
-    return ref, ref.fit(data, plan=PLAN, mode="pawley", telemetry=False)
+    return ref, _png(ref.fit(data, plan=PLAN, mode="pawley", telemetry=False))
 
 
 def planted(model, intensities):
@@ -207,7 +226,7 @@ def rietveld_fit(data):
     ref = rx.Refinement(perovskite(A * 1.0005, C * 0.9995), bank(), history=False)
     plan = rx.RefinementPlan(stages=[
         rx.Stage("scale", ["phases.*.scale", "instrument.background.c*"]), *PLAN.stages[1:]])
-    return ref, ref.fit(data, plan=plan, telemetry=False)
+    return ref, _png(ref.fit(data, plan=plan, telemetry=False))
 
 
 def test_a_bank_fit_reports_its_agreement_per_phase(rietveld_fit):
@@ -325,8 +344,8 @@ def test_the_fit_recovers_the_planted_bank(pawley_fit, truth):
     The bars are on the esds the fit quotes, which carry the serial-correlation
     inflation.  Over 40 noise draws of this bank down to d = 0.67 Å, with that
     divided out, the pulls of lines
-    above 8 esd have standard deviation 1.04 (lone lines, 1 000 of them), 0.95
-    (members of an overlapped group, 161) and 1.08 (group sums, 240).
+    above 8 esd have standard deviation 1.03 (lone lines, 1 000 of them), 0.94
+    (members of an overlapped group, 160) and 1.06 (group sums, 240).
     """
     ref, result = pawley_fit
     assert result.status == "converged" and result.statistics.gof < 1.1
@@ -457,8 +476,8 @@ def test_intensities_survive_the_history_and_carry_on(pawley_fit, data):
     assert off and all(any(str(h) in w for w in named(result)) for h in off)
     again = ref.fork() if hasattr(ref, "fork") else ref
     again.checkout(ref.history.head)
-    more = again.run_stage(data, rx.Stage("cell", SHAPE[:2]), mode="pawley",
-                           telemetry=False)
+    more = _png(again.run_stage(data, rx.Stage("cell", SHAPE[:2]), mode="pawley",
+                           telemetry=False))
     assert more.statistics.chi2 == pytest.approx(result.statistics.chi2, rel=1e-6)
 
 
@@ -514,7 +533,7 @@ def test_the_incident_spectrum_is_held_under_pawley_and_free_in_rietveld(pawley_
     stage = rx.Stage("spectrum", [path])
     for mode, freed in (("pawley", []), ("rietveld", [path])):
         cold = rx.Refinement(perovskite(), bank(), history=False)
-        got = cold.run_stage(data, stage, mode=mode, telemetry=False)
+        got = _png(cold.run_stage(data, stage, mode=mode, telemetry=False))
         assert got.stages[-1].freed == freed
     assert path not in ref.suggest(data, top_n=50).model_dump_json()
 
@@ -538,21 +557,21 @@ def test_a_spectrum_freed_before_a_pawley_stage_is_held_for_that_stage(data):
     # the caller's ``vary=True`` is on the record as outranked by the mode, the
     # phase scale's with it; a row only a stage freed asked for nothing
     for free, asked in (
-            (lambda r: r.run_stage(data, rx.Stage("p", [path]), mode="rietveld",
-                                   telemetry=False), []),
+            (lambda r: _png(r.run_stage(data, rx.Stage("p", [path]), mode="rietveld",
+                                   telemetry=False)), []),
             (lambda r: r.set_vary([path], True), [path]), (declare, [path, "phases.0.scale"])):
         ref = rx.Refinement(perovskite(), bank(), history=False)
         ref.instrument.source.incident_spectrum.coefficients[1].value = 8.0
         free(ref)
         before = p2(ref)
-        result = ref.run_stage(data, bkg, mode="pawley", telemetry=False)
+        result = _png(ref.run_stage(data, bkg, mode="pawley", telemetry=False))
         assert p2(ref) == before
         assert result.stages[-1].held == []
         assert result.stages[-1].fixed_by_mode == asked
         assert "phase-unsupported" not in ref.summary()
         assert path not in {p.path for p in result.parameters if p.stderr}
         ref.instrument.source.incident_spectrum.coefficients[1].value = 8.0
-        result = ref.run_stage(data, bkg, mode="rietveld", telemetry=False)
+        result = _png(ref.run_stage(data, bkg, mode="rietveld", telemetry=False))
         row = result.parameter(path)
         assert row.stderr and abs(row.value - SPECTRUM[1]) < 4.0 * row.stderr
 
@@ -607,7 +626,7 @@ def edge_cell(end, shape, height, past, seed=None):
     lim = ((EDGE[0], pos[k] - past * fwhm[k]) if end == "high"
            else (pos[k] + past * fwhm[k], EDGE[-1]))
     ref = rx.Refinement(s, ins)
-    result = ref.run_stage(data, BKG, mode="pawley", tof_limits=lim, telemetry=False)
+    result = _png(ref.run_stage(data, BKG, mode="pawley", tof_limits=lim, telemetry=False))
     model = ref._model
     chi2 = float(np.sum(((model.y_obs - result.y_calc) / model.sigma) ** 2))
     table = ParameterTable(ref.structure, ref.instrument)
@@ -739,9 +758,9 @@ def test_a_runaway_past_the_data_starts_no_later_stage(starts):
             if restore:
                 ref.checkout(ref.history.head)
             del starts[:]
-            result = ref.run_stage(
+            result = _png(ref.run_stage(
                 data, rx.Stage("cell", ["phases.*.cell.a"]), mode="pawley",
-                tof_limits=(EDGE[0], EDGE[-1]) if wider else lim, telemetry=False)
+                tof_limits=(EDGE[0], EDGE[-1]) if wider else lim, telemetry=False))
             assert starts and all(x < 1e-2 * ran_to for x, _top in starts), (wider, restore)
             row = result.parameter("phases.0.cell.a")
             assert abs(row.value - 4.05) < 4.0 * row.stderr
@@ -757,7 +776,7 @@ def test_a_known_line_past_the_data_starts_the_next_stage(starts):
         if restore:
             ref.checkout(head)
         del starts[:]
-        ref.run_stage(data, stage, mode="pawley", tof_limits=lim, telemetry=False)
+        _png(ref.run_stage(data, stage, mode="pawley", tof_limits=lim, telemetry=False))
         assert starts[0][0] == value
 
 
@@ -842,9 +861,9 @@ def test_a_line_that_leaves_the_list_keeps_the_solves_columns(answers, data, off
         data = pattern(np.random.default_rng(3).poisson(true.evaluate(at)))
     ref = rx.Refinement(perovskite(A * off, C * off, strain),
                         bank((40.0, 0.0, 0.0, 0.0), gam1=gam1))
-    ref.run_stage(data, BKG, mode="pawley", telemetry=False)
+    _png(ref.run_stage(data, BKG, mode="pawley", telemetry=False))
     del answers[:]
-    result = ref.run_stage(data, rx.Stage("cell", SHAPE[:2]), mode="pawley", telemetry=False)
+    result = _png(ref.run_stage(data, rx.Stage("cell", SHAPE[:2]), mode="pawley", telemetry=False))
     _save(result, f"tof_pawley_moving_cell_{off}_{gam1:g}.png")
     (solved, fresh, out, values), = answers
     kept, own = windows(out), windows(fresh)
@@ -872,8 +891,8 @@ def test_a_plan_that_ends_on_a_moving_cell_reaches_the_answer(answers, data):
     """The review's script on #2533: background, then the cell from 0.2 % off."""
     ref = rx.Refinement(perovskite(A * 0.998, C * 0.998, 0.12), bank((40.0, 0.0, 0.0, 0.0)),
                         history=False)
-    result = ref.fit(data, plan=rx.RefinementPlan(stages=[
-        BKG, rx.Stage("cell", SHAPE[:2])]), mode="pawley", telemetry=False)
+    result = _png(ref.fit(data, plan=rx.RefinementPlan(stages=[
+        BKG, rx.Stage("cell", SHAPE[:2])]), mode="pawley", telemetry=False))
     assert set(windows(answers[-1][0])) != set(windows(answers[-1][1]))
     for axis, true in (("a", A), ("c", C)):
         row = result.parameter(f"phases.0.cell.{axis}")
@@ -908,7 +927,7 @@ def test_a_fit_does_not_read_the_scale_of_the_spectrum(data):
         for q in (0, 1, 3):
             ins.source.incident_spectrum.coefficients[q].value *= k
         ref = rx.Refinement(perovskite(A * 1.0005, C * 0.9995, 0.06), ins, history=False)
-        fits.append(ref.fit(data, plan=PLAN, mode="pawley", telemetry=False).statistics.chi2)
+        fits.append(_png(ref.fit(data, plan=PLAN, mode="pawley", telemetry=False)).statistics.chi2)
     assert fits[1:] == pytest.approx([fits[0]] * 2, rel=1e-7)
 
 
@@ -929,8 +948,8 @@ def test_no_absorption_is_claimed_where_the_intensities_took_it_up(data):
     ins.geometry.capillary_radius_mm = 3.0
     stage = rx.Stage("bkg", ["instrument.background.c*"])
     for mode, says in (("rietveld", True), ("pawley", False)):
-        got = rx.Refinement(perovskite(), ins.model_copy(deep=True), history=False
-                            ).run_stage(data, stage, mode=mode, telemetry=False)
+        got = _png(rx.Refinement(perovskite(), ins.model_copy(deep=True), history=False
+                            ).run_stage(data, stage, mode=mode, telemetry=False))
         assert ("SPECIMEN_ABSORPTION_TOF" in {d.code for d in got.diagnostics}) is says
 
 
@@ -993,8 +1012,8 @@ def test_an_extracted_phase_on_a_bank_is_told_a_way_that_works(data):
     s.phases[0] = held.model_copy(update={"intensities": "structure",
                                           "extracted_intensities": None})
     stage = rx.Stage("bkg", ["instrument.background.c*"])
-    got = rx.Refinement(s, bank(), history=False).run_stage(
-        data, stage, mode="pawley", telemetry=False)
+    got = _png(rx.Refinement(s, bank(), history=False).run_stage(
+        data, stage, mode="pawley", telemetry=False))
     assert got.status == "converged"
 
 
