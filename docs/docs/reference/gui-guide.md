@@ -20,7 +20,7 @@ hold: why a control behaves as it does, and when you should reach for it.
 A bar along the top, the graphs on the left, the model on the right, a bottom
 panel under both, and a status bar along the foot.
 
-- The top bar holds the two panel toggles, the workflow menu, the project's
+- The top bar holds the project bar's button, the two panel toggles, the workflow menu, the project's
   name with its File menu, and Settings.
 - The graphs have their own tab strip: `Pattern`, `Peaks`, `Background` and
   `Structure`. A workflow may show other graphs: the Series workflow shows
@@ -35,6 +35,31 @@ panel under both, and a status bar along the foot.
   flight with `Stop`, or what the last run did. Its right end
   counts the last fit's errors and warnings, and reads values off the plot under
   the pointer.
+
+The folder button at the left of the top bar opens the project bar.
+The bar lists the projects in the open project's folder by name, and a click opens one.
+Projects you opened from other folders stand below, under `Elsewhere`.
+Each row ends with the project's last Rwp or its state, such as `not fitted` or `In use`.
+The tooltip gives its folder, its phases and the day you last opened it.
+`+` starts a new project, and a right-click on a row has the rest.
+
+The arrow left of a project unfolds what is under it.
+First come the copies your agent works in, each with the agent's title for its work and its last Rwp.
+During a fit the stage stands there, as in `3/5`.
+While the project is folded, its own row says `agent 3/5` instead, or `agent 2 fits` for several.
+A click on a copy opens its project and shows the agent's work in History.
+Nothing in a copy reaches your history until you accept an offer.
+`Files` holds the pattern, the exports and a saved series' patterns.
+A click on one shows it in your file manager.
+
+Click the button, or press `⇧⌘E`, to keep the bar open.
+Rest the pointer on the button for a look, and the bar closes when the pointer leaves.
+A bar you keep open is still open at the next start.
+In a window of 1403 px or more it stands beside the graphs.
+In a narrower one it hides until there is room again.
+A click or the shortcut then floats it over the graphs, until you pick a project, press `Esc` or click the button.
+During a run you cannot open another project.
+In a window that watches a folder, the bar lists [that folder's runs](../guides/watch.md) instead.
 
 A filter you typed, an edit you have not applied and a half-typed text buffer
 all survive a look at another tab.
@@ -229,7 +254,7 @@ with a ±3 esd band. The title line switches `Data and model` to
 `Peak shape alone`, the model over its background without the data. While the
 Interactive tab has values waiting, the preview is drawn over the last fit. The
 y range stays the last fit's, so a peak the preview grows runs off the top of
-its window.
+its window. A step you compare shows in both views.
 
 Before any fit there is nothing to frame, and the graph says so. In the Peaks
 and indexing workflow the same tab draws the peak fits instead
@@ -401,6 +426,7 @@ states with the cases it does not cover.
 | `Major alternative only` | for a file with disorder groups, each assembly's most occupied group alone |
 | `Images outside the cell` | atoms close outside the cell |
 | `Depth cue` | fades each surface toward the background with its distance |
+| `Ambient occlusion` | darkens crowded atoms and sticks |
 | `Fill planar rings` | fills each ring of five or six bonded atoms within 0.1 Å of one plane |
 | `Default` | puts every choice back |
 
@@ -419,11 +445,11 @@ CsCl's 14-atom environment, and its switch starts off, as every shell of more
 than six does. An intermetallic's environments are asked for the same way.
 `Default` goes back to the rule, and so does a change of phase.
 
-`Depth cue` makes the near layer stand out from the far one in a still picture.
 `Fill planar rings` draws a translucent grey face. Flat is all the fill says:
 coordinates cannot tell an aromatic ring from any other flat one. The viewer
-draws one cell, so a ring that crosses the cell's boundary stays open; a block drawn by
-`render_structure` closes it. Both start off.
+draws one cell, so a ring crossing its boundary stays open; a
+`render_structure` block closes it. The fill, `Depth cue` and
+`Ambient occlusion` start off.
 
 `Save image…` renders the picture again, 3000 pixels on its long side, with the
 a, b, c letters drawn in. That is a 17 cm figure at 300 dpi with room to crop.
@@ -818,8 +844,8 @@ node's name follows it, and its note runs underneath.
 
 Two buttons stand at the right of a row. They act on its last step.
 
-- `Compare` overlays that step's fit on the Pattern graph. Press it again to take it off. The
-  first row has no fit, so it has no `Compare`.
+- `Compare` overlays that step's fit on the Pattern and Peaks graphs. Press it again to
+  take it off. The first row has no fit, so it has no `Compare`.
 - `Restore` goes back to that step whole. Its atoms and phases, values, ties, holds,
   restraints and [settings](gui-menus.md#a-node-you-move-to) come back, and an edit not yet
   applied stays pending.

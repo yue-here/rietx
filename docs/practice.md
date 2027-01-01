@@ -289,6 +289,22 @@ is free from the current values, so a re-fit in one stage is what their users do
 
 Surveyed 2026-11-27 for WP-2317 (R5(c)), which replaced the GSAS-II, FullProf and TOPAS rows and added the last five.
 
+**Correlated parameters** (2026-12-31, WP-2317, #2721). A test on each parameter's own shift over its
+esd cannot see a step along a well-measured combination of parameters, since correlation widens every
+single esd. Which programs could miss it:
+
+| Program | What the stop reads | Sees a correlated step? | Status |
+|---|---|---|---|
+| FullProf, Jana2020, McCusker et al. (1999) §7 | the largest shift over its own esd | no | as in the table above |
+| GSAS-I | Σ(shift/esd)² with each parameter's own esd ("GSAS considers the refinement to be converged when Σ(shift/ε)² is less than this", Toby's slides, slide 25) | no | checked (manual), re-read |
+| cctbx `lstbx` (Olex2's refinement engine; the link to Olex2 is recall) | the largest shift over its esd under `convergence_as_shift_over_esd` = 1e-5 (`scitbx/lstbx/normal_eqns_solving.py`) | only through its much smaller limit | checked (source) |
+| GSAS-II, TOPAS | the fall in χ² the last cycles made | yes, once a cycle has made it | as in the table above |
+| MINUIT, the particle-physics fitter | the predicted fall to the minimum: stop when "the estimated vertical distance to the minimum (EDM) is less than 0.001\*[tolerance]\*UP", tolerance 0.1, so 1e-4 in χ² (`TMinuit.cxx`, help text of MIGRAD) | yes | checked (source) |
+| R `nls` | the "relative-offset convergence criterion" of Bates & Watts: the part of the residual a step can still remove over the part it cannot, √(ΔᵀAΔ/S) at 1e-5 (`nls.R`, `convCrit`) | yes | checked (source) |
+
+The last two are the joint shift in other units. Both programs outside diffraction that were read use
+it, and no diffraction program read does.
+
 ### What a reported refinement is expected to show
 
 A test the field applies to the final cycle, separate from what stops a program.

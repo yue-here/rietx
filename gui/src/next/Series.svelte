@@ -303,7 +303,7 @@
     let p = progress;
     // a watching window's buffer holds the runs before this one too
     const from = watch?.run?.created ?? 0;
-    for (const e of events) if (e.t >= from) p = fold(p, e);
+    for (const e of events) if (e.t >= from && (!e.run || e.run === watch?.run?.id)) p = fold(p, e);
     if (p !== progress) {
       progress = p;
       ran = true;

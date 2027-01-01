@@ -12,6 +12,7 @@
    * ruling of 2026-11-10).  Every key is held here, so no shortcut acts
    * behind the question (the shell's Escape cancels a fit).
    */
+  import { takeFocus } from "../lib/focus";
   import { movedText, offerText, type Draft } from "../lib/recovery";
 
   let {
@@ -68,8 +69,7 @@
     {#if moved}<p class="muted">{movedText(draft)}</p>{/if}
     <footer>
       <button type="button" class="ghost" onclick={ondiscard} title="Delete the saved edits">Discard</button>
-      <!-- svelte-ignore a11y_autofocus -->
-      <button type="button" autofocus onclick={onrestore} title="Put the edits back, still unapplied">Restore</button>
+      <button type="button" use:takeFocus onclick={onrestore} title="Put the edits back, still unapplied">Restore</button>
     </footer>
   </div>
 </div>

@@ -453,7 +453,8 @@ def test_the_schema_version_moved_with_the_field():
     bump after it, and ``RefinementResult.magnetic_width_rungs`` (#1075)
     rides in the same 0.64.  1.15.0 shipped 0.64, and WP-2420's
     ``Phase.modulation`` is the 0.64 → 0.65 bump after it; WP-2435's
-    restraint symmetry codes ride in the same 0.65.
+    restraint symmetry codes and #1059's two members of ``IndexCaveat``
+    ride in the same 0.65.
     The number is pinned rather than relaxed on purpose: what this asserts is
     that somebody *noticed*, and a test that accepted any version would assert
     nothing."""

@@ -3015,8 +3015,9 @@ ROWS: tuple[Row, ...] = (
                  "not want. Ruled by Mike on #1059, 2026-12-27: the warning stays.")),
     Row("INDEX_BUDGET_EXHAUSTED", "code", tier=1, ambiguity=1,
         evidence=("a statement about the run: fires exactly when the run's own clock, and not "
-                  "a caller's cancel, stopped it, and names each engine, system and candidate "
-                  "left; the budgets are constants with their own rows")),
+                  "a caller's cancel, stopped it, names each engine and system left, and counts "
+                  "the candidates left without a fit and the leading ones left without an "
+                  "ambiguity check (#1059, answer 1); the budgets are constants with their own rows")),
     Row("INDEX_CANDIDATES_TRUNCATED", "code", tier=1, ambiguity=1,
         evidence=("a statement about the run: fires exactly when the merge held more distinct "
                   "lattices than the list, which it counts, or a unit returned a full pool, "
@@ -3048,9 +3049,10 @@ ROWS: tuple[Row, ...] = (
                   "picks none. The grade is the caveats', each with its own row")),
     Row("INDEX_NOT_VALIDATED", "code", tier=1, ambiguity=1,
         evidence=("a statement about the run: fires exactly when result.validated is False: "
-                  "no pattern or no instrument, validate=False, or a list refused before the "
-                  "search. A run cut short before its first fit reads validated and is "
-                  "INDEX_BUDGET_EXHAUSTED's to report. Until WP-2007 the text said no pattern "
+                  "no pattern or no instrument, validate=False, a list refused before the "
+                  "search, or every fit that ran raised, which measured nothing (#1059, "
+                  "answer 2) and gets a message of its own. A run cut short before its first fit reads "
+                  "validated and is INDEX_BUDGET_EXHAUSTED's to report. Until WP-2007 the text said no pattern "
                   "was supplied, whichever it was")),
     Row("INDEX_PREDICTED_BUT_ABSENT", "code", tier=3, ambiguity=2,
         evidence=("warning; fires when a candidate's line screen counts a non-zero number of "
@@ -5022,7 +5024,7 @@ ROWS: tuple[Row, ...] = (
                   "hold, so a free cell alone does not raise it; no threshold, moves no value "
                   "and gates nothing (WP-2005)")),
     Row("RESTRAINT_BODY_CONTACTS_UNCHECKED", "code", tier=1, ambiguity=1, response="warning",
-        responds=("before quoting a coordinate of a body whose torsion turned, read the "
+        responds=("before quoting a coordinate of a body whose torsion or Z-matrix internal moved, read the "
                   "distances between its own atoms in result.geometry.distances (a folded "
                   "pair can be short enough to be listed as a bond): no check searched them"),
         evidence=("arithmetic: a fact about the pair list, not a threshold.  The anti-bump "
@@ -5030,10 +5032,11 @@ ROWS: tuple[Row, ...] = (
                   "(its stored atoms and their images under the origin's site group, #1987) "
                   "(model.restraints.anti_bump_restraints, exclude_same_body=True), the "
                   "end-of-run search (stale_anti_bump_pairs) skips them always, and a declared "
-                  "torsion moves such a pair (WP-1808), so a fold no row holds is never reported "
+                  "torsion moves such a pair (WP-1808), as does a Z-matrix internal that moved (WP-1814, "
+                  "R2: six-atom chain folded 6.204 -> 0.228 A by its dihedrals), so a fold no row holds is never reported "
                   "(#1507: a chain folded to 1.498 A under a 3.0 A minimum).  Fires where the "
-                  "phase has an anti-bump row and a declared torsion's angle moved during the "
-                  "run; the message counts the rows inside the body "
+                  "phase has an anti-bump row and a declared torsion's angle or a Z-matrix "
+                  "internal moved during the run (a dihedral compared wrapped); the message counts the rows inside the body "
                   "(model.restraints.body_own_rows); moves no value and gates nothing.  Scope "
                   "as RESTRAINT_PAIRS_STALE: the purposes whose numbers depend on atom "
                   "coordinates"),
@@ -8237,27 +8240,30 @@ ROWS: tuple[Row, ...] = (
                   "ratio to double precision (their spacing is 1/48^2 = 4e-4, float error 1e-16), so "
                   "any tolerance between those gives the same accepted values; a farther float is "
                   "refused, never snapped")),
-    Row("rietx.crystallography.representation.subgroups._PROBE_DENOMINATOR_FLOOR", "constant", tier=1,
-        value=48,
-        evidence=("arithmetic: as _FLOAT_DENOMINATOR_MAX, the denominator of a (P, p) over a "
-                  "t-subgroup (index <= 4) divides 48; the 230-type sweep in tests/test_subgroups.py "
-                  "standardises every one exactly; rietx.crystallography.magnetic.isotropy."
-                  "_standard_child bounds its setting the same way, as max(48, 12 * index), so 48 "
-                  "binds only at index <= 4, the range that evidence covers; "
-                  "tests/test_distortion_candidates.py::"
+    Row("rietx.crystallography.representation.subgroups._PROBE_DENOMINATOR_PER_INDEX", "constant",
+        tier=1, value=144,
+        evidence=("arithmetic: 144 = 24 x 6 per unit of the index, the translations' 1/24 grid "
+                  "times the largest elementary divisor of I - W over the 230 types, which "
+                  "tests/test_subgroups.py::test_an_origins_denominator_is_at_most_six_times_the_grid "
+                  "derives; an n-fold cell divides by n at most. The bound only recovers the "
+                  "rational spglib's float stands for (measured float error 7e-16), and the exact "
+                  "Fraction check then accepts it or raises. Measured 2026-12-28 (#2639): over the "
+                  "564 tabulated settings the 10560 maximal subgroups are the same as under the "
+                  "earlier max(48, 12 * index), their (P, p) compared exactly, polar groups "
+                  "included; with a moved origin the p of a polar parent's (F m m 2, F d d 2) subgroup can "
+                  "differ from the earlier bound's along its free axis, both exact. 15806 groups "
+                  "and t-subgroups with a moved origin all standardise. tests/test_subgroups.py::"
+                  "test_a_parent_with_its_origin_anywhere_on_the_grid_standardises and "
+                  "test_an_isomorphic_series_of_a_large_index_standardises; "
+                  "rietx.crystallography.magnetic.isotropy._standard_child bounds its setting the "
+                  "same way, and tests/test_distortion_candidates.py::"
                   "test_the_child_setting_is_read_by_the_subgroups_standardiser pins that the "
                   "child's setting goes through the same standardiser; "
                   "rietx.crystallography.representation.subgroups._spglib_letters rounds spglib's "
                   "transformation matrix and origin shift for a Hall setting to a denominator of at "
-                  "most 48, the floor alone, and tests/test_subgroups.py::"
+                  "most 144, index 1, and tests/test_subgroups.py::"
                   "test_the_letters_follow_spglibs_frame_and_not_the_input_order reaches it in the "
                   "17 settings whose frame permutes letters")),
-    Row("rietx.crystallography.representation.subgroups._PROBE_DENOMINATOR_PER_INDEX", "constant",
-        tier="invariant", value=12,
-        evidence=("answer-invariant: the bound only recovers the rational spglib's float stands for, "
-                  "and the exact Fraction check then accepts it or raises; a larger factor costs "
-                  "nothing and changes no accepted (P, p). tests/test_subgroups.py::"
-                  "test_an_isomorphic_series_standardises_past_the_floor_of_the_denominator_bound")),
     Row("rietx.crystallography.representation.subgroups._WYCKOFF_GRID", "constant", tier=1,
         value=24,
         evidence=("theory and measurement: every fixed coordinate of a special position in an ITA "
@@ -15192,7 +15198,11 @@ ROWS: tuple[Row, ...] = (
                   "(docstring); refusing at it protects against a hand-edited body atom, and "
                   "against a saved result of another template (ParameterTable.turn_bodies_onto, "
                   "WP-2418: a pose read back from its own rows is within 1e-12 fractional, a "
-                  "template 5 % longer misses)")),
+                  "template 5 % longer misses).  riding.set_riding_lengths refuses a length "
+                 "that moves another Z-matrix line's point past it: over 32 000 random "
+                 "Z-matrices of 4 to 7 lines, rounding moved a point the length left alone by "
+                 "<= 3e-12 A; a true move under the tolerance is within one geometry, as the "
+                 "template's is")),
     Row("rietx.schemas.structure.RIGID_BODY_INVARIANCE_TOL", "constant", tier=1,
         evidence=("arithmetic on typed precision, as CIF_PRINTED_ROUNDING is: a coordinate "
                   "typed to 3 decimals in A is off by at most 0.5e-3 A per axis, so a point by "
@@ -17727,9 +17737,10 @@ ROWS: tuple[Row, ...] = (
     Row("INDEX_MULTIPLE_SOLUTIONS.suggestion", "suggestion", tier=1, ambiguity=2, value=1,
         evidence=("arithmetic: names the recorded figures to compare, where the profile one "
                   "cannot compare, and the range that would separate them; picks none")),
-    Row("INDEX_NOT_VALIDATED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
-        evidence=("arithmetic: names the two arguments whose absence skipped the validation "
-                  "fit")),
+    Row("INDEX_NOT_VALIDATED.suggestion", "suggestion", tier=1, ambiguity=1, value=2,
+        evidence=("arithmetic: names what the validation fit needed and did not get, or, where "
+                  "every fit that ran raised, the inputs they share and the field that "
+                  "holds each error")),
     Row("INDEX_PREDICTED_BUT_ABSENT.suggestion", "suggestion", tier=1, ambiguity=2, value=1,
         evidence=("arithmetic: a cell that predicts every reflection of another has all of "
                   "its fit's freedom, so its converged Rwp is no worse and cannot separate "
@@ -17773,8 +17784,8 @@ ROWS: tuple[Row, ...] = (
         evidence=("arithmetic: splits the missing systems by whether the list can determine a "
                   "cell there, and names a search or more lines for each kind (WP-2149)")),
     Row("INDEX_VALIDATION_FAILED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
-        evidence=("arithmetic: names the two inputs every candidate's fit shares, so the ones "
-                  "that fail all alike")),
+        evidence=("arithmetic: sends the reader to the error, then to the inputs every "
+                  "candidate's fit shares, so a fault in one can fail all alike")),
     Row("INDEX_VOLUME_TOO_LARGE.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence=("arithmetic: names missed weak lines first, since each raises Smith's "
                   "estimate, then a narrower max_volume, which drops the cell from the "
@@ -18223,7 +18234,7 @@ ROWS: tuple[Row, ...] = (
         value=1,
         evidence=("arithmetic: points at the table that lists the body's own distances and names "
                   "the remedies (a row for that pair with a minimum the caller states, or a "
-                  "torsion restrained or held) and picks none; it cautions against a floor on a "
+                  "torsion or Z-matrix internal restrained or held) and picks none; it cautions against a floor on a "
                   "torsion's own ends, which the WP-1816 ruling says biases the conformation; it states no minimum (#677's rule)")),
     Row("RESTRAINT_ON_FIXED_BODY_GEOMETRY.suggestion", "suggestion", tier=1, ambiguity=1,
         value=1,

@@ -252,7 +252,7 @@ NOTHING_TO_ANSWER = {
     "/api/index/result", "/api/index/ticks", "/api/index/extinction",
     "/api/series/result", "/api/series/curves", "/api/series/map",
     "/api/series/history", "/api/upload/pattern/scans", "/api/cancel",
-    "/api/watch/curve"}
+    "/api/watch/curve", "/api/watch/runs"}
 
 
 def test_every_route_that_writes_is_refused_and_the_rest_write_nothing(

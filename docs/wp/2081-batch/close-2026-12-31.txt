@@ -1,0 +1,188 @@
+The series milestone's acceptance rows 1 to 4, as the scripts here printed them.
+main at 534f4ba3c5, 1.16.0.dev0, Windows x86-64, Python 3.12, 2026-12-31. The tight runs are no part of a row.
+
+ROW 1  measure_rule3.py
+
+== lab6 default (12.3 s, win32, 1.16.0.dev0); rungs ['cold', 'warm']; not converged: []
+  parameter                            max gap      esd       bar    widest   >bar >widest patterns past the widest pair (gap/esd)
+  phases.0.cell.a                     1.02e-08  2.1e-03  6.65e-08  1.35e-07   0/ 7    0/ 7
+  phases.0.cell.b                     1.02e-08  2.1e-03  6.65e-08  1.35e-07   0/ 7    0/ 7
+  phases.0.cell.c                     1.02e-08  2.1e-03  6.65e-08  1.35e-07   0/ 7    0/ 7
+  phases.0.scale                      1.59e-09  3.5e-03  6.17e-09  6.59e-09   1/ 7    0/ 7
+  instrument.zero_shift               4.51e-08  2.7e-03  2.78e-07  5.65e-07   0/ 7    0/ 7
+  instrument.profile.u                1.25e-05  6.7e-02  4.24e-06  9.38e-06   4/ 7    3/ 7  1:6.0e-02, 4:4.1e-02, 5:6.7e-02
+  instrument.profile.v                3.04e-06  6.6e-02  1.14e-06  2.46e-06   4/ 7    4/ 7  1:6.1e-02, 4:4.4e-02, 5:6.6e-02, 6:9.7e-03
+  instrument.profile.w                1.58e-07  6.1e-02  7.35e-08  1.46e-07   4/ 7    3/ 7  1:5.6e-02, 4:4.4e-02, 5:6.1e-02
+  instrument.profile.x                4.72e-07  2.1e-02  1.10e-06  1.37e-06   2/ 7    0/ 7
+  instrument.profile.y                4.63e-06  2.3e-02  4.07e-06  8.45e-06   5/ 7    4/ 7  1:6.6e-03, 3:7.3e-03, 4:2.3e-02, 6:1.2e-02
+  instrument.background.c0            3.19e-03  2.0e-02  1.54e-02  1.90e-02   1/ 7    0/ 7
+  instrument.background.c1            3.67e-03  1.5e-02  5.08e-03  9.04e-03   3/ 7    1/ 7  1:1.4e-02
+  instrument.background.c2            2.89e-03  1.2e-02  8.53e-03  1.06e-02   1/ 7    0/ 7
+
+== lab6 preset (13.0 s, win32, 1.16.0.dev0); rungs ['cold', 'warm']; not converged: []
+  parameter                            max gap      esd       bar    widest   >bar >widest patterns past the widest pair (gap/esd)
+  phases.0.cell.a                     3.76e-08  1.9e-02  2.12e-11  3.02e-11   6/ 7    6/ 7  1:2.5e-04, 2:3.1e-03, 3:1.4e-04, 4:4.4e-04, 5:1.4e-03, 6:1.9e-02
+  phases.0.cell.b                     3.76e-08  1.9e-02  2.12e-11  3.02e-11   6/ 7    6/ 7  1:2.5e-04, 2:3.1e-03, 3:1.4e-04, 4:4.4e-04, 5:1.4e-03, 6:1.9e-02
+  phases.0.cell.c                     3.76e-08  1.9e-02  2.12e-11  3.02e-11   6/ 7    6/ 7  1:2.5e-04, 2:3.1e-03, 3:1.4e-04, 4:4.4e-04, 5:1.4e-03, 6:1.9e-02
+  phases.0.scale                      3.10e-08  7.0e-02  1.37e-13  4.60e-13   6/ 7    6/ 7  1:2.3e-03, 2:1.6e-03, 3:3.7e-04, 4:6.9e-04, 5:1.0e-03, 6:7.0e-02
+  phases.0.lor_size                   0.00e+00  0.0e+00  0.00e+00  0.00e+00   0/ 7    0/ 7
+  phases.0.lor_strain                 4.49e-06  2.2e-02  3.53e-10  2.09e-09   4/ 7    4/ 7  2:4.4e-03, 4:1.1e-03, 5:3.5e-03, 6:2.2e-02
+  phases.0.gauss_size                 0.00e+00  0.0e+00  1.03e-13  4.15e-13   0/ 7    0/ 7
+  phases.0.gauss_strain               2.18e-06  5.2e-02  3.57e-11  3.52e-10   2/ 7    2/ 7  2:1.1e-02, 6:5.2e-02
+  instrument.background.c0            3.34e-03  2.1e-02  1.24e-07  4.12e-07   6/ 7    6/ 7  1:7.8e-04, 2:1.8e-02, 3:1.3e-02, 4:5.9e-03, 5:4.1e-03, 6:2.1e-02
+  instrument.background.c1            2.93e-03  1.1e-02  9.09e-08  3.01e-07   6/ 7    6/ 7  1:1.1e-02, 2:8.6e-03, 3:4.9e-03, 4:6.7e-03, 5:1.2e-03, 6:4.0e-03
+  instrument.background.c2            3.64e-03  1.6e-02  3.26e-08  1.11e-07   6/ 7    6/ 7  1:1.0e-02, 2:9.6e-03, 3:5.2e-04, 4:1.6e-02, 5:6.8e-03, 6:1.4e-02
+
+== cucr2o4 default (445.7 s, win32, 1.16.0.dev0); rungs ['cold', 'warm']; not converged: []
+  parameter                            max gap      esd       bar    widest   >bar >widest patterns past the widest pair (gap/esd)
+  phases.0.cell.a                     2.27e-06  7.1e-03  5.65e-07  3.54e-06  16/17   14/17  1:1.0e-03, 2:8.4e-04, 3:6.6e-04, 4:2.4e-03, 5:3.8e-03, 6:5.1e-04
+  phases.0.cell.b                     2.94e-06  1.5e-03  3.04e-06  3.04e-06  12/17    8/17  1:4.6e-04, 2:1.4e-04, 4:1.5e-03, 7:9.9e-05, 8:1.3e-05, 11:2.2e-05
+  phases.0.cell.c                     3.00e-06  1.8e-03  3.02e-06  3.02e-06  12/17   11/17  1:3.3e-04, 2:2.7e-04, 3:1.5e-04, 4:4.8e-04, 7:9.5e-05, 8:2.8e-05
+  phases.0.scale                      1.55e-10  7.6e-03  1.49e-10  1.49e-10  14/17   13/17  1:1.4e-03, 2:1.7e-03, 3:1.0e-03, 5:7.6e-03, 6:7.4e-04, 7:8.5e-04
+  phases.1.cell.a                     3.47e-03  1.2e+00  7.78e-03  7.78e-03  14/17   11/17  1:1.3e-02, 2:1.0e-02, 3:6.7e-03, 4:1.4e-01, 5:1.7e-01, 7:1.2e+00
+  phases.1.cell.b                     6.78e-03  3.8e+00  8.48e-03  8.48e-03  14/17   10/17  1:2.7e-02, 2:1.3e-02, 3:1.1e-02, 4:1.6e-01, 7:6.4e-01, 8:1.2e+00
+  phases.1.cell.c                     6.46e-03  1.9e+00  1.05e-02  1.05e-02  14/17   14/17  1:1.2e-02, 2:1.3e-02, 4:2.3e-02, 5:6.6e-01, 6:4.4e-04, 7:1.4e-01
+  phases.1.cell.beta                  1.50e-01  3.4e+00  3.76e-02  9.94e-02  15/17   14/17  1:4.3e-03, 2:2.9e-02, 3:1.2e-02, 4:2.1e-02, 5:2.1e+00, 7:7.1e-01
+  phases.1.scale                      2.44e-08  3.0e-01  1.28e-08  1.30e-08  14/17   14/17  1:3.0e-03, 2:1.5e-03, 3:1.7e-03, 4:5.2e-03, 5:2.7e-02, 6:3.0e-03
+  instrument.zero_shift               3.90e-06  8.9e-03  3.81e-06  3.81e-06  13/17   13/17  1:5.4e-04, 2:3.8e-04, 3:1.7e-04, 4:2.5e-03, 5:4.8e-03, 6:1.9e-04
+  instrument.profile.u                3.33e-05  1.2e-02  2.08e-05  2.64e-05  10/17    9/17  1:1.7e-03, 2:1.9e-03, 3:1.5e-03, 4:1.7e-03, 6:6.7e-03, 7:5.3e-03
+  instrument.profile.v                7.23e-06  1.1e-02  5.22e-06  6.86e-06  10/17    8/17  1:1.4e-03, 2:1.4e-03, 3:1.1e-03, 4:1.2e-03, 6:6.5e-03, 12:1.1e-02
+  instrument.profile.w                2.76e-07  7.3e-03  2.90e-07  3.90e-07   6/17    4/17  6:5.5e-03, 10:4.3e-03, 13:6.6e-03, 14:1.6e-03
+  instrument.profile.x                1.74e-05  1.3e-02  1.81e-05  2.04e-05  13/17   11/17  1:6.0e-03, 2:6.5e-03, 3:5.1e-03, 4:5.0e-03, 6:4.0e-03, 7:6.3e-03
+  instrument.profile.y                1.28e-04  1.1e-02  1.78e-04  1.78e-04  14/17   13/17  1:4.0e-03, 2:4.6e-03, 3:3.6e-03, 4:4.1e-03, 5:4.6e-03, 6:3.0e-03
+  instrument.background.c0            4.26e-02  3.3e-02  9.87e-03  1.11e-02  15/17   15/17  1:3.2e-02, 2:3.3e-02, 3:3.0e-02, 4:2.9e-02, 5:2.4e-02, 6:2.5e-02
+  instrument.background.c1            2.51e-02  1.0e-02  6.49e-03  9.08e-03  15/17   14/17  1:9.8e-03, 2:1.0e-02, 3:9.1e-03, 4:9.2e-03, 5:2.9e-03, 6:7.6e-03
+  instrument.background.c2            1.22e-02  6.3e-03  1.68e-03  3.42e-03  16/17   16/17  1:4.3e-03, 2:4.3e-03, 3:4.3e-03, 4:3.5e-03, 5:6.3e-03, 6:4.1e-03
+  instrument.background.c3            2.70e-02  1.4e-02  3.92e-03  3.92e-03  16/17   16/17  1:1.2e-02, 2:1.3e-02, 3:1.2e-02, 4:1.1e-02, 5:1.4e-02, 6:9.7e-03
+  instrument.background.c4            1.59e-02  1.0e-02  5.19e-03  5.19e-03  13/17   12/17  1:4.0e-03, 2:4.5e-03, 3:4.0e-03, 4:3.9e-03, 5:2.5e-03, 6:3.8e-03
+  instrument.background.c5            9.76e-03  7.0e-03  4.52e-03  4.52e-03  15/17   15/17  1:3.7e-03, 2:3.9e-03, 3:3.5e-03, 4:3.0e-03, 5:7.0e-03, 6:2.8e-03
+  instrument.background.c6            1.43e-02  1.3e-02  1.88e-03  5.15e-03  15/17   13/17  1:5.4e-04, 3:8.9e-04, 4:8.1e-04, 5:1.0e-03, 6:1.3e-03, 7:1.2e-03
+  instrument.background.c7            2.66e-02  2.4e-02  7.26e-03  8.67e-03  14/17   14/17  1:2.2e-02, 2:2.3e-02, 3:2.1e-02, 4:2.0e-02, 5:2.4e-02, 6:1.8e-02
+
+== cucr2o4 preset (676.4 s, win32, 1.16.0.dev0); rungs ['cold', 'warm']; not converged: [11, 14, 15, 16]
+  parameter                            max gap      esd       bar    widest   >bar >widest patterns past the widest pair (gap/esd)
+  phases.0.cell.a                     9.86e-07  5.0e-03  1.89e-08  2.80e-08  16/17   16/17  1:1.4e-03, 2:9.8e-04, 3:9.6e-04, 4:6.9e-04, 5:3.2e-03, 6:3.9e-03
+  phases.0.cell.b                     6.48e-06  5.1e-03  1.21e-05  1.21e-05   8/17    7/17  1:3.7e-03, 3:5.1e-03, 4:9.1e-04, 5:3.3e-03, 8:2.0e-05, 12:1.7e-05
+  phases.0.cell.c                     7.07e-06  6.3e-03  1.21e-05  1.21e-05   8/17    8/17  1:3.9e-03, 2:4.3e-04, 3:6.3e-03, 4:1.0e-03, 5:4.4e-03, 8:2.5e-05
+  phases.0.scale                      1.76e-10  9.2e-03  8.17e-12  9.71e-12  16/17   16/17  1:3.5e-03, 2:2.5e-03, 3:6.4e-04, 4:1.8e-03, 5:5.9e-03, 6:9.2e-03
+  phases.0.lor_size                   4.92e-06  2.2e-03  1.94e-07  3.37e-07   3/17    1/17  1:2.2e-03
+  phases.0.lor_strain                 1.28e-04  5.7e-03  2.79e-06  6.05e-06  15/17   15/17  1:5.7e-03, 2:2.2e-03, 3:1.8e-03, 4:1.5e-03, 5:1.8e-03, 6:2.0e-03
+  phases.0.gauss_size                 0.00e+00  0.0e+00  0.00e+00  0.00e+00   0/17    0/17
+  phases.0.gauss_strain               2.57e-05  7.7e-03  4.02e-07  1.49e-06   4/17    4/17  1:7.7e-03, 2:3.5e-03, 3:5.5e-03, 4:2.6e-03
+  phases.1.cell.a                     3.45e-03  3.1e-01  9.02e-05  1.21e-04  16/17   15/17  1:2.2e-03, 3:8.8e-03, 4:1.1e-02, 5:2.7e-01, 6:2.0e-01, 7:3.0e-02
+  phases.1.cell.b                     1.86e-03  2.1e-01  3.41e-05  1.22e-04  16/17   14/17  1:2.5e-03, 3:2.5e-02, 5:1.5e-01, 6:1.6e-02, 7:4.6e-02, 8:2.1e-01
+  phases.1.cell.c                     1.34e-03  9.0e-02  5.18e-05  6.91e-05  16/17   15/17  1:2.4e-03, 2:2.4e-03, 3:1.3e-02, 5:3.7e-02, 6:6.3e-02, 7:5.1e-03
+  phases.1.cell.beta                  1.21e-01  7.4e-01  2.67e-03  4.74e-03  16/17   16/17  1:6.6e-04, 2:2.9e-03, 3:7.2e-03, 4:2.0e-02, 5:4.9e-01, 6:4.9e-01
+  phases.1.scale                      5.98e-08  2.6e-01  1.38e-09  2.07e-09  16/17   15/17  1:6.8e-04, 3:6.2e-02, 4:8.7e-03, 5:2.0e-01, 6:2.6e-01, 7:1.1e-01
+  phases.1.lor_size                   3.08e-02  2.2e-01  1.08e-03  1.92e-03   9/17    9/17  5:7.3e-02, 6:9.2e-02, 7:9.2e-02, 8:1.8e-01, 9:2.2e-01, 10:1.9e-01
+  phases.1.lor_strain                 3.28e-01  1.6e-01  7.08e-03  1.23e-02  13/17   13/17  3:3.2e-02, 5:1.6e-01, 6:1.4e-01, 7:1.3e-02, 8:7.7e-02, 9:9.8e-03
+  phases.1.gauss_size                 4.92e-03  1.0e+00  7.93e-05  2.27e-04  13/17   12/17  3:3.2e-02, 5:6.2e-01, 6:5.1e-01, 7:2.4e-01, 8:1.0e+00, 9:8.2e-01
+  phases.1.gauss_strain               3.88e-01  3.6e-01  7.13e-03  2.22e-02  15/17   14/17  1:6.5e-04, 3:2.7e-02, 4:1.1e-02, 5:3.6e-01, 6:2.8e-01, 7:3.8e-02
+  instrument.background.c0            4.18e-02  3.3e-02  1.12e-03  1.63e-03  15/17   15/17  1:3.1e-02, 2:3.3e-02, 3:2.1e-02, 4:3.0e-02, 5:2.6e-03, 6:1.2e-02
+  instrument.background.c1            2.38e-02  1.0e-02  5.51e-04  8.31e-04  16/17   16/17  1:8.9e-03, 2:1.0e-02, 3:8.0e-03, 4:9.1e-03, 5:9.9e-03, 6:7.4e-03
+  instrument.background.c2            2.30e-02  1.2e-02  4.76e-04  8.08e-04  16/17   16/17  1:4.1e-03, 2:4.5e-03, 3:1.2e-03, 4:4.3e-03, 5:6.7e-03, 6:8.4e-03
+  instrument.background.c3            2.68e-02  1.3e-02  3.87e-04  4.67e-04  16/17   16/17  1:1.2e-02, 2:1.3e-02, 3:1.2e-02, 4:1.1e-02, 5:7.3e-03, 6:6.7e-03
+  instrument.background.c4            3.07e-02  2.0e-02  9.57e-04  1.24e-03  16/17   16/17  1:4.1e-03, 2:4.4e-03, 3:1.2e-03, 4:4.9e-03, 5:7.9e-03, 6:1.4e-02
+  instrument.background.c5            2.51e-02  1.9e-02  3.66e-04  1.07e-03  16/17   16/17  1:4.3e-03, 2:4.3e-03, 3:2.3e-03, 4:2.9e-03, 5:1.0e-02, 6:1.2e-02
+  instrument.background.c6            1.78e-02  1.7e-02  5.87e-04  7.86e-04  15/17   15/17  1:9.8e-05, 2:3.5e-04, 3:4.1e-03, 5:2.5e-03, 6:1.3e-02, 7:8.0e-03
+  instrument.background.c7            2.65e-02  2.3e-02  5.47e-04  7.62e-04  16/17   16/17  1:2.2e-02, 2:2.3e-02, 3:2.3e-02, 4:1.9e-02, 5:1.9e-02, 6:2.2e-02
+
+== lab6 default_tight (14.7 s, win32, 1.16.0.dev0); rungs ['cold', 'warm']; not converged: []
+  parameter                            max gap      esd       bar    widest   >bar >widest patterns past the widest pair (gap/esd)
+  phases.0.cell.a                     1.37e-09  2.8e-04  1.29e-09  1.30e-09   3/ 7    3/ 7  3:1.8e-04, 4:9.0e-06, 5:2.8e-04
+  phases.0.cell.b                     1.37e-09  2.8e-04  1.29e-09  1.30e-09   3/ 7    3/ 7  3:1.8e-04, 4:9.0e-06, 5:2.8e-04
+  phases.0.cell.c                     1.37e-09  2.8e-04  1.29e-09  1.30e-09   3/ 7    3/ 7  3:1.8e-04, 4:9.0e-06, 5:2.8e-04
+  phases.0.scale                      7.06e-11  1.6e-04  7.69e-11  8.73e-11   1/ 7    1/ 7  5:6.0e-05
+  instrument.zero_shift               3.30e-09  2.1e-04  3.13e-09  3.14e-09   3/ 7    3/ 7  3:1.4e-04, 4:6.1e-06, 5:2.1e-04
+  instrument.profile.u                1.19e-07  6.7e-04  1.20e-07  1.20e-07   3/ 7    3/ 7  1:1.6e-05, 3:8.0e-05, 5:4.8e-04
+  instrument.profile.v                2.73e-08  6.2e-04  2.73e-08  2.73e-08   1/ 7    1/ 7  5:4.0e-04
+  instrument.profile.w                1.35e-09  5.5e-04  1.35e-09  1.35e-09   1/ 7    1/ 7  5:3.2e-04
+  instrument.profile.x                2.37e-08  1.1e-03  2.42e-08  2.42e-08   1/ 7    0/ 7
+  instrument.profile.y                2.96e-07  1.5e-03  3.05e-07  3.05e-07   1/ 7    0/ 7
+  instrument.background.c0            1.45e-04  8.9e-04  2.57e-04  3.38e-04   3/ 7    1/ 7  4:4.9e-04
+  instrument.background.c1            2.33e-04  9.4e-04  4.11e-04  5.29e-04   2/ 7    1/ 7  4:5.1e-04
+  instrument.background.c2            3.16e-04  1.4e-03  3.16e-04  3.84e-04   1/ 7    0/ 7
+
+== lab6 preset_tight (10.1 s, win32, 1.16.0.dev0); rungs ['cold', 'warm']; not converged: []
+  parameter                            max gap      esd       bar    widest   >bar >widest patterns past the widest pair (gap/esd)
+  phases.0.cell.a                     3.56e-11  1.8e-05  6.48e-14  7.02e-14   6/ 7    6/ 7  1:8.0e-06, 2:3.2e-06, 3:1.8e-05, 4:7.9e-09, 5:7.9e-09, 6:2.5e-08
+  phases.0.cell.b                     3.56e-11  1.8e-05  6.48e-14  7.02e-14   6/ 7    6/ 7  1:8.0e-06, 2:3.2e-06, 3:1.8e-05, 4:7.9e-09, 5:7.9e-09, 6:2.5e-08
+  phases.0.cell.c                     3.56e-11  1.8e-05  6.48e-14  7.02e-14   6/ 7    6/ 7  1:8.0e-06, 2:3.2e-06, 3:1.8e-05, 4:7.9e-09, 5:7.9e-09, 6:2.5e-08
+  phases.0.scale                      9.68e-11  2.3e-04  3.66e-16  5.57e-16   6/ 7    6/ 7  1:5.2e-08, 2:2.3e-04, 3:2.5e-08, 4:1.1e-09, 5:1.3e-09, 6:1.3e-09
+  phases.0.lor_size                   8.01e-13  3.7e-08  5.78e-13  8.71e-13   1/ 7    0/ 7
+  phases.0.lor_strain                 6.76e-08  3.5e-04  5.57e-12  8.51e-12   5/ 7    4/ 7  1:2.7e-07, 2:3.5e-04, 4:4.8e-09, 5:5.8e-09
+  phases.0.gauss_size                 0.00e+00  0.0e+00  0.00e+00  0.00e+00   0/ 7    0/ 7
+  phases.0.gauss_strain               0.00e+00  0.0e+00  0.00e+00  0.00e+00   0/ 7    0/ 7
+  instrument.background.c0            1.12e-04  7.1e-04  4.59e-10  7.45e-10   6/ 7    5/ 7  1:1.7e-07, 2:7.1e-04, 3:6.8e-10, 4:2.9e-09, 5:3.6e-09
+  instrument.background.c1            6.57e-05  2.7e-04  1.78e-09  2.72e-09   6/ 7    5/ 7  1:7.6e-08, 2:2.7e-04, 3:6.8e-10, 4:1.3e-09, 5:1.6e-09
+  instrument.background.c2            3.32e-04  1.5e-03  2.43e-10  3.52e-10   6/ 7    5/ 7  1:3.2e-08, 2:1.5e-03, 3:4.2e-10, 4:5.8e-10, 5:7.0e-10
+
+ROW 2  measure_cold_rung.py
+free             frame 0 cold        zero 0.007974402935519282   cell   -1.751 ppm  attempts []
+free             frame 1 warm        zero 0.007988674121017081   cell   -1.064 ppm  attempts []
+free             frame 2 warm        zero 0.008006312907026136   cell   +0.243 ppm  attempts []
+free             frame 3 warm        zero 0.008019304689931412   cell   +1.078 ppm  attempts []
+free_forced      frame 0 cold        zero 0.007974402935519282   cell   -1.751 ppm  attempts []
+free_forced      frame 1 warm        zero 0.007988674121017081   cell   -1.064 ppm  attempts []
+free_forced      frame 2 cold        zero 0.008006331336100512   cell   +0.245 ppm  attempts []
+free_forced      frame 3 warm        zero 0.008019304691695862   cell   +1.078 ppm  attempts []
+held_forced      frame 0 cold        zero 0.007974402935519282   cell   -1.751 ppm  attempts []
+held_forced      frame 1 warm        zero 0.007974402935519282   cell   -2.042 ppm  attempts []
+held_forced      frame 2 cold        zero 0.007974402935519282   cell   -1.944 ppm  attempts []
+held_forced      frame 3 warm        zero 0.007974402935519282   cell   -2.002 ppm  attempts []
+hooks_forced     frame 0 cold        zero 0.007974402935519282   cell   -1.751 ppm  attempts []
+hooks_forced     frame 1 warm        zero 0.007974402935519282   cell   -2.042 ppm  attempts []
+hooks_forced     frame 2 cold        zero 0.007974402935519282   cell   -1.944 ppm  attempts []
+hooks_forced     frame 3 warm        zero 0.007974402935519282   cell   -2.002 ppm  attempts []
+declared_forced  frame 0 cold        zero 0.007974402935519282   cell   -1.751 ppm  attempts []
+declared_forced  frame 1 warm        zero 0.007974402935519282   cell   -2.042 ppm  attempts []
+declared_forced  frame 2 cold        zero 0.007974402935519282   cell   -1.944 ppm  attempts []
+declared_forced  frame 3 warm        zero 0.007974402935519282   cell   -2.002 ppm  attempts []
+declared_climbs  frame 0 cold        zero 0.007974402935519282   cell   -1.751 ppm  attempts [0.007974402935519282]
+declared_climbs  frame 1 warm        zero 0.007974402935519282   cell   -2.042 ppm  attempts [0.007974402935519282]
+declared_climbs  frame 2 cold        zero 0.007974402935519282   cell   -1.944 ppm  attempts [0.007974402935519282, 0.007974402935519282, 0.007974402935519282]
+declared_climbs  frame 3 warm        zero 0.007974402935519282   cell   -2.002 ppm  attempts [0.007974402935519282]
+
+ROW 3  measure_common.py, replicates -1 to 149
+150 replicates; not converged: 0; median seconds joint, series [2.245 2.01 ]
+test ramp: common zero 0.0079925 esd 6.19e-06, -1.21 esd from the truth
+common zero shift: mean 0.0080004, one fit's esd 6.18e-06, mean pull +0.071 +- 0.066, sd 0.804, within 2 esd 0.993
+joint  cell pull sd by pattern 0.689 0.717 0.740 0.758 0.757 0.729 0.694  pooled 0.727  mean esd 0.63 ppm, rms error 0.46 ppm
+free   cell pull sd by pattern 0.723 0.690 0.725 0.758 0.745 0.723 0.679  pooled 0.721  mean esd 1.22 ppm, rms error 0.88 ppm
+held   cell pull sd by pattern 1.866 1.845 1.949 2.005 1.908 1.861 1.823  pooled 1.895  mean esd 0.47 ppm, rms error 0.90 ppm
+joint no further from 1 than free: [False, True, True, True, True, True, True] (one sd's own error 0.058)
+
+ROW 4  measure_ramp_routes.py
+held                  37 s  opens/closes at ['111.4-122.7 K']  |b-c| at 6.8 K 0.00559 A  status ['converged']
+    1e-4 A: 7:55.87 17:56.45 47:53.89 75:46.74 99:36.41 111:16.56 123:0.17 134:0.10 145:0.09 157:0.08 168:0.08 186:0.10 203:0.09 220:0.06 243:0.09 267:0.09 289:0.11
+    held_twins []
+refined               54 s  opens/closes at ['111.4-122.7 K']  |b-c| at 6.8 K 0.00554 A  status ['converged']
+    1e-4 A: 7:55.39 17:56.18 47:53.42 75:46.37 99:35.63 111:19.12 123:0.01 134:0.02 145:0.02 157:0.01 168:0.03 186:0.01 203:0.01 220:0.03 243:0.05 267:0.06 289:0.08
+    held_twins []
+refined_as_loaded     25 s  opens/closes at []  |b-c| at 6.8 K 0.00882 A  status ['converged']
+    1e-4 A: 7:88.18 17:86.38 47:81.35 75:73.85 99:67.72 111:57.40 123:47.71 134:44.12 145:42.71 157:40.25 168:38.83 186:36.75 203:34.65 220:33.80 243:31.11 267:29.11 289:26.97
+    held_twins []
+sharpest              32 s  opens/closes at ['111.4-122.7 K']  |b-c| at 6.8 K 0.00558 A  status ['converged']
+    1e-4 A: 7:55.82 17:56.67 47:53.94 75:47.00 99:36.40 111:20.71 123:0.02 134:0.01 145:0.03 157:0.04 168:0.05 186:0.02 203:0.01 220:0.03 243:0.05 267:0.04 289:0.08
+    calibration {'instrument.zero_shift': [-0.0007953390954247671, 0.0004047288295389557], 'instrument.profile.u': [0.00030939317736180963, 0.0021745117545388035], 'instrument.profile.v': [-0.00012806432590158618, 0.0005636854021062438], 'instrument.profile.w': [1.3262104251531887e-05, 3.423448697392088e-05], 'instrument.profile.x': [0.0031612323067764805, 0.001375084712460942], 'instrument.profile.y': [0.02846125671638586, 0.0122727162120658]}
+    held_twins []
+sharpest_axial        33 s  opens/closes at ['111.4-122.7 K']  |b-c| at 6.8 K 0.00558 A  status ['converged']
+    1e-4 A: 7:55.82 17:56.67 47:53.94 75:47.00 99:36.40 111:20.71 123:0.01 134:0.01 145:0.03 157:0.03 168:0.05 186:0.02 203:0.01 220:0.03 243:0.05 267:0.04 289:0.08
+    calibration {'instrument.zero_shift': [-0.0007953506558406476, 0.0004047392068215477], 'instrument.profile.u': [0.0003093961964746138, 0.0021744073007397232], 'instrument.profile.v': [-0.00012806557554063426, 0.000563652066921526], 'instrument.profile.w': [1.3262233560641292e-05, 3.423248730713445e-05], 'instrument.profile.x': [0.0031609763923167427, 0.0013750638866595695], 'instrument.profile.y': [0.028459589596586603, 0.012272821174948554]}
+    held_twins []
+held_backward         40 s  opens/closes at ['111.4-122.7 K']  |b-c| at 6.8 K 0.00559 A  status ['converged', 'max_iter']
+    1e-4 A: 7:55.89 17:56.51 47:53.85 75:46.79 99:36.42 111:16.82 123:0.17 134:0.11 145:0.09 157:0.08 168:0.08 186:0.10 203:0.09 220:0.06 243:0.09 267:0.10 289:0.11
+    held_twins []
+refined_backward      62 s  opens/closes at ['111.4-122.7 K']  |b-c| at 6.8 K 0.00555 A  status ['converged']
+    1e-4 A: 7:55.46 17:56.26 47:53.49 75:46.45 99:35.70 111:19.14 123:0.00 134:0.02 145:0.00 157:0.01 168:0.03 186:0.01 203:0.01 220:0.04 243:0.19 267:0.06 289:0.08
+    held_twins []
+joint_zero           106 s  opens/closes at ['111.4-122.7 K']  |b-c| at 6.8 K 0.00560 A  status ['converged']
+    1e-4 A: 7:56.00 17:56.73 47:53.94 75:46.89 99:36.52 111:17.45 123:0.01 134:0.00 145:0.01 157:0.02 168:0.02 186:0.01 203:0.01 220:0.02 243:0.01 267:0.01 289:0.04
+    shared {'instrument.zero_shift': [-0.000730521678515999, 0.0001112839227927757]}
+    held_twins []
+    joint_codes ['FLAT_DIRECTION', 'FLOOR_HIT', 'HIGH_CORRELATION']
+joint_setup          135 s  opens/closes at ['111.4-122.7 K']  |b-c| at 6.8 K 0.00559 A  status ['converged']
+    1e-4 A: 7:55.88 17:56.71 47:53.94 75:46.98 99:36.46 111:20.52 123:0.01 134:0.01 145:0.01 157:0.01 168:0.02 186:0.03 203:0.02 220:0.01 243:0.06 267:0.05 289:0.10
+    shared {'instrument.zero_shift': [-0.0007328384748060166, 0.00010977675678556684], 'instrument.profile.v': [-2.6868254408917945e-05, 0.00019611595617358577], 'instrument.profile.w': [5.8119764737100306e-06, None]}
+    held_twins ['instrument.profile.u', 'instrument.profile.x', 'instrument.profile.y']
+    joint_codes ['CONSTRAINT_ACTIVE', 'COVARIANCE_DIRECTION_DISCARDED', 'FLAT_DIRECTION', 'FLOOR_HIT', 'HIGH_CORRELATION', 'INSTRUMENT_WIDTH_HELD']

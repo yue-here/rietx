@@ -1,6 +1,6 @@
 # WP-2073 — The QPA record says what its fraction rests on, and QPA at given values has a route
 
-Milestone: unscheduled · Status: 🔄 2026-12-25 — the table and trajectory carry the molar, calibration and composition fields, and an absent phase under a held scale is documented, not flagged (no reading separates it); a scale its phase's width reproduces is documented too (the fields in the tree show it); open: the place of the covariance matrix (Yue's), and #1600's items 1, 2 and 5 and the reader's half of item 3 (Yue's)
+Milestone: unscheduled · Status: 🔄 2026-12-31 — every task is done, and #1653's three points are on `main`; open: a file for the covariance matrix and what a series table says beside a fraction (both Yue's), and #1600's items 1, 2 and 5 and the reader's half of item 3 (Yue's)
 Track: Render what the fit already knows
 Depends on: — (2060 soft: a one-sided limit for a sub-3σ phase is its profile interval)
 Priority: P2 2026-12-24 — was P3: an absent phase over nearly the cell of a real one, with its scale held, takes 26 to 29 wt% with no finding (`### Inherited`, 2026-12-24); the row and the table's caveat now name the held scale
@@ -71,7 +71,9 @@ The 1b docs recipe rests on one synthetic family and says so.
   skips a `PHASE_UNCONSTRAINED` point; whether `QPA_FRACTION_RANGE`'s suggestion names the
   unmodelled-background reading before "quote the range" when `fit_admissible` is false.
 - Issue #1653's question (2026-11-21 triage, § Inherited): whether
-  `weight_fraction_covariance` belongs in the flat QPA table, or in a file of its own.
+  `weight_fraction_covariance` belongs in the flat QPA table, or in a file of its own. The table keeps its
+  columns, and its `#` line names the field. A file of its own is still to be ruled (2026-12-31 entry).
+- Whether a series table says what each fraction rests on, and how (2026-12-31 entry).
 
 ### Inherited
 
@@ -307,6 +309,39 @@ caveat. A QPA at given values with a supplied scale covariance reproduces the fi
   numbers. Not re-read in triage.
 
 ## Handover log
+
+- **2026-12-31** — The issue on fraction fields that did not travel (#1653) is answered on `main` already: the exported
+  fraction table, the series curve and the project dialog each do what it asked. One place it did not name still
+  drops them. A series saved as a table gives each fraction and its esd, and nothing on what the fraction rests on.
+  Nothing was built, because each way to add it is a choice about a public file. By a ghostshift runner, branch
+  `wp2073-qpa-fields-travel`.
+
+  *#1653 against `main` at `a636a8bb04`.* A series of two patterns made by hand, the second with its scale held and a third phase
+  not measured, was put through each route.
+
+  | point | now |
+  |---|---|
+  | 1, the exported table | has `element_counts`. Its `#` lines name the held scale, the unmeasured phase and the correlation |
+  | 1, the covariance | in the result and its JSON. The `#` line names the field. No table holds the matrix |
+  | 2, `qpa_trajectory` | has `element_counts`, `conditional_on`, `support_sigma` and `unmeasured` for each point, and no covariance |
+  | 3, the list of structures in the GUI | a member with its own `restraints` is refused by name. Those and the phases are all a `Structure` holds |
+
+  The 13 tests of these routes pass (Windows 11, Python 3.12, `[dev]`).
+
+  *Still dropped.* `SeriesResult.to_table(paths=["qpa.CaF2"])` and `write_csv` give the columns `qpa.CaF2` and `qpa.CaF2_esd`.
+  The table the GUI's Results step saves holds the same columns. A point with a held scale reads like a measured one there, and so does a
+  point on another set of phases. A printed `QPATrajectory` names the unmeasured phase, and names a held path only where
+  `PHASE_UNCONSTRAINED` fired.
+
+  *For Yue*, each with the runner's pick:
+  - *The series table.* (a) One more column beside each fraction asked for, `qpa.<phase>_conditional_on`. (b) `#` lines above the
+    header, as the fraction table has. (c) Leave it: the trajectory and the JSON say it. The pick is (a). It follows the `_esd` column
+    and uses the record's own name. (b) breaks a reader that takes the first line as the header. (a) moves the columns to its right.
+  - *A file for the covariance matrix.* `write_correlation_table` is the shape to copy, and the function's name would be new. The pick
+    is not to build one until someone needs it, since the JSON holds the matrix. #1653 can then close.
+
+  *Left in this WP:* those two; #1600's volume fraction, molar range on `FractionProfile`, one convention for the esd of a fraction that is
+  1 by definition, and whether the CIF reader fills `Phase.formula_units`. #1213's tasks are all ticked. Neither issue was started here.
 
 - **2026-12-27** — With one peak width for a whole mixture, a phase with small crystallites reads low and
   nothing says so. We asked whether the standard plans should give each phase a width of its own. They

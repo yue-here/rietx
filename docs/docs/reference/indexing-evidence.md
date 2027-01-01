@@ -26,8 +26,8 @@ candidate = rx.CellCandidate(
     cell_esd=(1e-4, 1e-4, 1e-4, 0.0, 0.0, 0.0),
     system="cubic", volume=71.84,
     found_by=["dichotomy", "svd", "trial_error"],
-    confidence="low",
-    confidence_caveats=["not_validated", "geometric_ambiguity"])
+    confidence="medium",
+    confidence_caveats=["not_validated", "ambiguity_unchecked"])
 result = rx.IndexingResult(
     candidates=[candidate], engines_run=["dichotomy", "svd", "trial_error"],
     provenance=Provenance(package_version="0", created_utc="2026-10-22T00:00:00Z"))
@@ -35,7 +35,7 @@ result = rx.IndexingResult(
 evidence = result.evidence()
 row = evidence.candidates[0]
 assert [(c.name, c.kind) for c in row.caveats] == [
-    ("not_validated", "capping"), ("geometric_ambiguity", "refuting")]
+    ("not_validated", "capping"), ("ambiguity_unchecked", "capping")]
 assert row.validated is False and row.pawley_rwp is None
 ```
 
@@ -47,7 +47,7 @@ assert row.validated is False and row.pawley_rwp is None
 | `IndexingEvidence.n_usable_lines` | the usable lines the answer is about |
 | `IndexingEvidence.fom_ranked` | the panel members that ranked the candidates, read off the first candidate carrying a panel |
 | `IndexingEvidence.fom_undefined` | the members the list was too short for, name to reason |
-| `IndexingEvidence.validated` | whether a pattern was supplied, so validation could run at all |
+| `IndexingEvidence.validated` | whether a pattern was supplied and validation ran at all, false when every fit stopped with an error |
 
 | Field | Holds |
 |---|---|
@@ -58,7 +58,7 @@ assert row.validated is False and row.pawley_rwp is None
 | `CandidateEvidence.found_by` | the finders that reached it |
 | `CandidateEvidence.n_indexed`, `CandidateEvidence.n_lines` | its coverage |
 | `CandidateEvidence.fom` | the panel members that ranked it, name to value |
-| `CandidateEvidence.validated` | whether a validation fit ran on this candidate, which `IndexingEvidence.validated` does not say |
+| `CandidateEvidence.validated` | whether a validation fit ran on this candidate without stopping with an error, which `IndexingEvidence.validated` does not say |
 | `CandidateEvidence.pawley_status`, `CandidateEvidence.pawley_rwp` | that fit's status and Rwp; `None` when it did not run |
 | `CandidateEvidence.predicted_but_absent`, `CandidateEvidence.unmatched_observed` | that fit's two counts; `None` when it did not run |
 | `CandidateEvidence.ambiguity_partners` | how many ambiguity partners it has |
@@ -66,8 +66,8 @@ assert row.validated is False and row.pawley_rwp is None
 `CaveatEvidence` is the piece `CellCandidate.confidence_caveats` withholds.
 `CaveatEvidence.name` is the caveat and `CaveatEvidence.kind` is `"refuting"` or `"capping"`.
 That split lives in a package constant, `rietx.schemas.indexing.INDEX_REFUTING_CAVEATS`, which a JSON consumer cannot see.
-A reader told `predicted_but_absent` and `not_validated` in the same breath needs to know that the first argues against the cell while the second only says a question was never asked.
-A `geometric_ambiguity` caveat beside `CandidateEvidence.ambiguity_partners` of 0 means the ambiguity walk never reached the candidate ([The confidence gate](indexing.md#the-confidence-gate)).
+A reader told `supercell_refuted` and `not_validated` in the same breath needs to know that the first argues against the cell while the second only says a question was never asked.
+`CandidateEvidence.ambiguity_partners` reads 0 on a candidate the ambiguity walk did not check, which the `ambiguity_unchecked` caveat says ([The confidence gate](indexing.md#the-confidence-gate)).
 
 The windowed absent count has a density and an excess beside it on `CellCandidate.pawley`, reported and never gating.
 `PawleyValidation.n_lines_screened_in_window` is the lines inside the first twenty observed lines, and `PawleyValidation.predicted_but_absent_density_in_window` is the windowed count over them.
@@ -84,7 +84,7 @@ A reader given all three could see that, and the gate, reading one number, could
 That argues for showing Rwp, never for ranking on it.
 
 The result's own dump keeps the same shape: `IndexingResult` carries no top-level `cell` key, and the evidence view is the companion to dump beside it ([Answers as JSON](programs.md#answers-as-json)).
-The streamed per-system shortlists `index_pattern` sends on its event stream use the same `CandidateEvidence` shape.
+The streamed per-system shortlists `index_pattern` sends on its event stream use the same fields without `confidence`: a grade waits for the end of the search.
 
 ## Relations between candidates
 

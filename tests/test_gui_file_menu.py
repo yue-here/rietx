@@ -329,9 +329,9 @@ def test_the_menus_export_kinds_are_the_servers():
 def test_reveal_runs_the_platforms_own_command_on_the_open_project(
         served, monkeypatch, platform, command):
     """The maintainer's note of 2026-12-17: "We should have show in Finder. Or
-    show location, I guess, for Windows or Linux." The route takes no path
-    from the request: a path in the body is refused, and the command names
-    the open project's own folder."""
+    show location, I guess, for Windows or Linux." A path the window never
+    listed is refused, and with none the command names the open project's own
+    folder."""
     import rietx.gui.session as gui_session
 
     session, client, root = served

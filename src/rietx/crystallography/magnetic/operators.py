@@ -1577,27 +1577,38 @@ def _closure_gap(ops):
 
 
 def _close(operations, *, limit: int = 4096) -> list[MagneticOperator]:
-    """Close a set of operations under composition, modulo lattice translations."""
-    found = list(dict.fromkeys(operations))
-    if IDENTITY not in found:
-        found.insert(0, IDENTITY)
-    seen = set(found)
-    frontier = list(found)
-    while frontier:
-        new: list[MagneticOperator] = []
-        for a in frontier:
-            for b in found:
-                for prod in (a * b, b * a):
-                    if prod not in seen:
-                        seen.add(prod)
-                        new.append(prod)
-        found.extend(new)
-        if len(found) > limit:
-            raise ValueError(
-                f"closing this operation set passed {limit} operations; the "
-                f"input is not a magnetic space group in this cell")
-        frontier = new
-    return found
+    """Close a set of operations under composition, modulo lattice translations.
+
+    Each operation the group so far lacks joins the generators, and the group is
+    then closed under multiplication by the generators alone.  Modulo the
+    lattice the group is finite, so every inverse is a power and those products
+    reach all of it.  A new generator at least doubles the group, so n
+    operations take at most n·log₂n products, where multiplying every pair took
+    2n² (minutes on NiO's 1536 operations in the 2a, 2b, 2c cell, #2282).
+    """
+    found = {IDENTITY: None}
+    generators: list[MagneticOperator] = []
+    for op in operations:
+        if op in found:
+            continue
+        generators.append(op)
+        # the group so far is closed under the older generators, so its
+        # elements meet the new one only and a new element meets them all
+        frontier, by = list(found), [op]
+        while frontier:
+            new = []
+            for a in frontier:
+                for g in by:
+                    product = a * g
+                    if product not in found:
+                        found[product] = None
+                        new.append(product)
+            if len(found) > limit:
+                raise ValueError(
+                    f"closing this operation set passed {limit} operations; the "
+                    f"input is not a magnetic space group in this cell")
+            frontier, by = new, generators
+    return list(found)
 
 
 # --------------------------------------------------------------------------
