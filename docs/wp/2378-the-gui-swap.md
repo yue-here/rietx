@@ -748,8 +748,9 @@ npm --prefix gui test && npm --prefix gui run check
   *Gates.* Windows 11, Python 3.12, `[dev]` with playwright, four workers. The GUI, browser, manual and
   docs test files give 1895 passed, 1 failed and 11 skipped. The failure was
   `test_refused_occlusion_maps_are_said_and_asked_for_again`, which compares two pictures of the 3D
-  viewer byte for byte. It passed alone, and this change does not touch the viewer. The full suite did
-  not run, since only the page changed. Vitest gives 1549 passed. Svelte-check, ruff and Vale report no
+  viewer byte for byte. Its file run alone failed twice in two on main's build and passed twice in two on
+  this one, so it fails now and then on this machine without this change. It is not fixed here. The full
+  suite did not run, since only the page changed. Vitest gives 1549 passed. Svelte-check, ruff and Vale report no
   errors. The new browser test takes about 14 s with its fixture.
 
   *Next.* Nothing from this entry.
