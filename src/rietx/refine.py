@@ -72,6 +72,7 @@ from .crystallography.symmetry import (
 from .crystallography.twins import (
     EntryMoves,
     HookedEntries,
+    InstrumentLists,
     NumberingMoves,
     as_stated_bodies,
     atom_moves,
@@ -226,6 +227,7 @@ from .params.vector import (
     _follows_not_held,
     _is_wavelength,
     _tie_text,
+    background_parameters,
     cell_ran_away,
     clear_fixed_site_flags,
     is_literal_path,
@@ -271,6 +273,7 @@ from .schemas.instrument import (
     GRAPHITE_002_D,
     KA2_RATIO,
     NEUTRON_SOURCE_KINDS,
+    Background,
     Instrument,
     crystal_two_theta,
     mosaic_crystal_polarization,
@@ -4204,10 +4207,40 @@ def _landed_diagnostics(landed) -> list[Diagnostic]:
 def _free_entry(path: str, entries: EntryMoves) -> str | None:
     """``path`` of the free set read through ``entries``, a background's ``c`` terms as they are.
 
-    The free set is no one's declaration, and its ``c`` terms go on by number, as
-    they did before WP-2439 told one kind's from another's.
+    Which of those a changed background leaves free is :func:`_free_background`'s.
     """
     return path if path.startswith("instrument.background.c") else renumber_entry(path, entries)
+
+
+def _free_background(free: Sequence[str], ties: Iterable[str], was: InstrumentLists,
+                     old: Background, new: Background) -> list[str] | None:
+    """The background rows a run goes on with after ``new`` replaced the background of
+    ``was``, or ``None`` where ``free`` names them as it should already (WP-2439).
+
+    The free set went on by number, so five free Chebyshev terms replaced by a
+    seven-term spline left the last two fixed.  A background refines as one curve,
+    so it is free whole or not at all.  Of another kind, it is free where any row
+    of the old one was.  A Chebyshev or a P-spline that became another of its kind
+    gains its new terms where every old one was free, a fixed or a tied one aside.
+    Placed points are told apart, and a new one is the plan's to free (WP-2382).
+    A row fixed by its own setting is left out.
+
+    ``old`` says which old terms were fixed by their setting.  After a change in
+    place only ``new`` is left to ask.
+    """
+    stem = "instrument.background."
+    had = {p for p in free if p.startswith(stem)}
+    if not had or (was.background == new.kind == "manual"):
+        return None
+    rows = [(stem + sub, q.vary is not False) for sub, q in background_parameters(new)]
+    if was.background != new.kind:
+        return [p for p, may in rows if may]
+    bound = {*ties, *(stem + sub for sub, q in background_parameters(old) if q.vary is False)}
+    terms = {f"{stem}c{k}" for k in range(len(was.terms))}
+    if not terms <= had | bound:
+        return None
+    return [p for p, may in rows if p in had or (may and p not in terms
+                                                 and p.startswith(stem + "c"))]
 
 
 def _declared_anew(old: Structure, new: Structure, moves: NumberingMoves) -> tuple[str, ...]:
@@ -5799,6 +5832,9 @@ class Refinement:
         self._refuse_ties_on_no_atom(candidate, "the edit is refused rather than recorded: ",
                                      moves=moves)
         origin_before = self._origin_held_now(moves, candidate)
+        background = None if instrument is None else _free_background(
+            self._free_paths, self._ties, instrument_lists(self.instrument),
+            self.instrument.background, instrument.background)
         # the registers the reconciliation below rewrites, put back if the
         # proposed model is refused once the constraints are on its table
         registers = {k: type(self.__dict__[k])(self.__dict__[k]) for k in
@@ -5829,6 +5865,7 @@ class Refinement:
                     lambda p: renumber_entry(p, entries), _NO_ENTRY,
                     stacklevel=3, followed=ties_followed,
                     free=lambda p: _free_entry(p, entries))
+            self._free_background_rows(background)
             self._declare_variables(table)
             applied = self._apply_ties(table)
             self._ties = {p: s for p, s in self._ties.items() if p in applied}
@@ -5968,6 +6005,8 @@ class Refinement:
         """
         moved = self._phases_moved()
         entries = instrument_moves(self._lists_known, instrument_lists(self.instrument))
+        background = _free_background(self._free_paths, self._ties, self._lists_known,
+                                      self.instrument.background, self.instrument.background)
         if moved or entries or entries.unsure:
             def elsewhere(path: str) -> bool:
                 return (".".join(path.split(".")[:2]) in moved
@@ -6000,7 +6039,14 @@ class Refinement:
                           if (q := renumber_path(p, moved)) is not None]
             self._pending_reflections = _on_their_phases(
                 self._pending_reflections, moved, self.structure)
+        self._free_background_rows(background)
         self._note_phases()
+
+    def _free_background_rows(self, rows: list[str] | None) -> None:
+        """Make ``rows`` the free set's background rows (:func:`_free_background`)."""
+        if rows is not None:
+            self._free_paths = [*(p for p in self._free_paths
+                                  if not p.startswith("instrument.background.")), *rows]
 
     def _said_elsewhere(self, path: str) -> str:
         """What ``path``, which a change made in place moved, was on and is now."""

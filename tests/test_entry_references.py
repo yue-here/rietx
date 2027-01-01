@@ -183,15 +183,72 @@ def test_a_term_changed_where_it_stands_keeps_its_reference(old, new):
     assert _named(ref) == {C.format(3), C.format(1)}
 
 
+def _with_air() -> BackgroundPSpline:
+    return _spline().model_copy(update={"air_scatter": Parameter(value=1e-3, min=0.0)})
+
+
+def _background_rows(ref, free: bool) -> set[str]:
+    return {r.path.rpartition(".")[2] for r in ref.parameters()
+            if r.path.startswith("instrument.background.") and r.free is free}
+
+
+def _replaced_in_place(ref, new) -> None:
+    ref.instrument.background = new()
+    ref.set_values({"phases.0.scale": 1.1})     # a verb asks what changed
+
+
+@pytest.mark.parametrize("replace", [lambda ref, new: _edit(ref, _put(new)), _replaced_in_place],
+                         ids=["edit", "in place"])
 @pytest.mark.parametrize("old, new", [
-    (_chebyshev, _spline), (_spline, lambda: _spline((5.0, 10.0, *KNOTS[1:])))],
-    ids=["kind", "knot"])
-def test_the_free_set_of_a_background_goes_on_by_number(old, new):
-    """Nobody declared it.  A run that had the background free goes on with the new one's."""
+    (_chebyshev, _spline), (_spline, _chebyshev), (_points, _chebyshev), (_chebyshev, _points),
+    (_chebyshev, _blank), (_chebyshev, _with_air), (_chebyshev, lambda: _chebyshev(7)),
+    (_spline, lambda: _spline((5.0, 10.0, *KNOTS[1:])))],
+    ids=["spline", "chebyshev", "from points", "points", "blank", "air", "order", "knot"])
+def test_a_background_that_replaces_another_is_free_as_one_block(old, new, replace):
+    """The free set went on by number: a seven-term spline kept ``c5`` and ``c6`` fixed
+    where a five-term polynomial had been free."""
     ref = _model(old())
-    free = ref._free_again([C.format(k) for k in range(5)])
+    ref._free_again([r.path for r in ref.parameters()
+                     if r.path.startswith("instrument.background.")])
+    assert not _background_rows(ref, free=False)
+    replace(ref, new)
+    assert _background_rows(ref, free=True) and not _background_rows(ref, free=False)
+
+
+@pytest.mark.parametrize("new", [_spline, lambda: _chebyshev(7)], ids=["kind", "order"])
+def test_a_background_that_replaces_a_fixed_one_is_fixed(new):
+    ref = _model(_chebyshev())
     _edit(ref, _put(new))
-    assert ref._free_paths == free
+    assert not _background_rows(ref, free=True)
+
+
+def test_a_term_fixed_or_tied_stays_so_beside_the_block():
+    """It does not make the rest of the background half free either."""
+    def longer():
+        background = _chebyshev(7)
+        background.coefficients[4].vary = False
+        return background
+    ref = _model(_chebyshev(), "tie", C.format(3), C.format(1))
+    ref.set_vary(C.format(4), False)
+    ref._free_again([C.format(k) for k in (0, 1, 2)])
+    _edit(ref, _put(longer))
+    assert _background_rows(ref, free=False) == {"c3", "c4"}
+
+
+def test_a_term_freed_alone_stays_alone_where_terms_are_added():
+    ref = _model(_chebyshev())
+    ref._free_again([C.format(0)])
+    _edit(ref, _put(lambda: _chebyshev(7)))
+    assert _background_rows(ref, free=True) == {"c0"}
+
+
+def test_a_stage_after_the_swap_refines_every_term():
+    ref = _model(_chebyshev())
+    data = _pattern(ref)
+    ref.run_stage(data, rx.Stage("background", ["phases.*.scale", "instrument.background.*"]))
+    _edit(ref, _put(_spline))
+    result = ref.run_stage(data, rx.Stage("zero", ["instrument.zero_shift"]))
+    assert {C.format(k) for k in range(7)} <= {p.path for p in result.parameters}
 
 
 # --- changed in place ---------------------------------------------------------

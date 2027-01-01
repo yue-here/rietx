@@ -11,6 +11,8 @@ The choice is about what the background is allowed to imitate.
 
 A parameter path names a term by its number, so `instrument.background.c3` is another quantity in another kind of background.
 When `Refinement.edit` changes the kind, it drops each tie and restraint on the old terms, and a warning names them.
+Where the last stage left the old background free, the next `Refinement.run_stage` refines the whole of the new one, less any term fixed by its own setting.
+A point added to a background of placed points waits for a stage that frees it.
 A background replaced in `ref.instrument` itself is refused at the next fit where a tie or a restraint names one of its terms.
 
 ## Chebyshev polynomial
