@@ -1,6 +1,6 @@
 # WP-2404 — the Claude Desktop extension
 
-Milestone: agent-access · Status: 🔄 2026-12-28 — built with five tools and no way to run code (draft PR #2550); every tool now brings the person's notes, and it runs on Windows; the maintainer sees the words and tries a fourth copy before the two trials
+Milestone: agent-access · Status: 🔄 2027-01-01 — built with five tools and no way to run code (draft PR #2550); his trial of copy 4 is answered: a try can switch on preferred orientation and the other optional parts; he tries a fifth copy, notes included, before the two trials
 Depends on: 2403 (the key); 2398 (the window shows the offer); 2402 soft (which agent proposed)
 Priority: P2 2026-12-22 — was P3: WP-2403 and WP-2398 shipped, so the milestone's last piece can start
 
@@ -149,7 +149,7 @@ line, written by hand on both. The names are the brief's.
 **How it finds rietx.** The window's record now names the Python that runs the window. The
 launcher reads the newest live record, starts that Python on `rietx.gui.addon`, and keeps it while a
 window uses it, since one start takes 3 to 20 s. So the add-on asks for no setting. It
-needs a rietx newer than 1.14.
+needs a rietx newer than 1.15, the last release without `rietx.gui.addon`.
 
 **The protocol.** The 2026-07-28 revision dropped the `initialize` handshake, and Claude Desktop's
 November log shows it probing which revision a server speaks. The launcher answers both.
@@ -202,25 +202,9 @@ for the same fit again, it was refused, because the step was already in his hist
 **No stored format changed.** The log only grows, so a cleared answer is an empty note
 (`attached.proposal_answer` reads it as none). A rietx of before this change reads it as answered.
 
-**Found, not fixed: a weight fraction loses its uncertainty when a step is accepted.** Reproduced: the
-values stay and each `weight_fraction_stderr` becomes `None`. Going back to one's own fit loses them
-too, so it is no fault of the offer. The uncertainty needs the covariance between the phase scales,
-and a step keeps only each parameter's own esd (`Refinement._recompute_answer`). Keeping it on the
-step is a new stored field, so it is the maintainer's call.
-
-**The other way, measured and not built: one Jacobian at the step's stored values, no fit.** A move
-in the history already redraws the step's curve. The table is wall time on this shared Mac, the best
-of five, under a load of about 70.
-
-| Project | Points, refined | Redraw today | Added | Esd of the weight fraction, recomputed over fitted |
-|---|---|---|---|---|
-| His trial project | 4250, 18 | 155 ms | 18 ms | 1.000000 |
-| `nac`, the largest example | 22 003, 16 | 277 ms | 11 ms | 0.9992 |
-
-Against the esds each fitted step recorded, over all 18 steps of both projects, the ratio runs from
-0.9968 to 1.0022. The largest differences are at intermediate steps, which a plan leaves before they
-converge. So recomputing needs no stored-format change. Not measured: a Pawley or Le Bail step, a
-magnetic moment held out of the covariance, and a project with many phases.
+**Found here, and mended on main since:** a weight fraction lost its uncertainty when a step was
+accepted. #2590 and #2615 keep it. The case was run again on this branch on 2027-01-01, and the
+esd stays.
 
 ### Six fresh Claudes on the new words, 2026-12-23
 
@@ -292,6 +276,57 @@ that package's identity (`Invoke-CommandInDesktopPackage`), and the rietx window
 - **The manifest now names Windows.** The file has not been installed in Claude Desktop on Windows, and
   Node was the machine's own and not the app's. Whether a console window flashes was not looked at.
 
+### The maintainer's third trial, 2027-01-01
+
+He ran copy 4 for 11 minutes on two projects, and had Claude write the session up for this work. He
+accepted two offers. **He did not use the notes.** So nothing is known of how copy 4's notes work for a
+person, and his complaint about copy 3 is untested against the change made for it. Nothing in the
+notes was changed here.
+
+Each point of the write-up was run again on the fluorapatite example.
+
+| What the write-up said | True? | What changed |
+|---|---|---|
+| Preferred orientation cannot be added | yes: its row exists only once the part is declared | `app_try` takes `features`, by the names and the verbs of the window's two `⋯` menus. The rows a switch adds are marked to refine. `app_read_text` lists which parts are on |
+| A plan stage that matches nothing says nothing | yes, on purpose (WP-1414): every preset names parts a project may not have | The text says so once. A pattern Claude wrote itself that matches nothing is named in `app_try`'s answer |
+| `app_propose` carries no plan, and says so late | yes | Said in both descriptions and in `app_try`'s answer. Accept keeps the person's plan. Where that plan frees no row the offer marked, `Run plan` refuses, and the offer's answer now names the rows |
+| `app_propose` refused `project` | yes | Every tool takes it. A try made from another project is refused by name |
+| At the first of 217 steps, "just opened, or never fitted" | half: a reopened project now draws its last fit (main) | The words tell apart a project never fitted, a step before the first fit, and a model changed since its last fit |
+| The picked peaks fill the project's text | yes: 208 peaks took 18 407 of 26 315 characters, 70 % | `app_read_text` gives their number and leaves them out. The window's own text is as it was |
+
+**Preferred orientation is not what his fluorapatite fit misses.** With his plan and range (Rwp 8.93 %,
+GoF 1.62, as he had), the March-Dollase r along 0 0 1 refines to 1.0010(25), where 1 is no orientation.
+Rwp stays at 8.93 %. The offer carries the part, and it is there after Accept.
+
+**Two fresh Claudes on the new words** (Opus and Sonnet, headless Claude Code, the example in a window).
+Each was asked whether orientation along c explains the strong 210 and 300. Both switched it on at the
+first call, read 1.0014(26), said that it is not the cause, and offered nothing.
+
+**Questions that needed no change.**
+
+- On the two-phase example the report listed five unexplained residual peaks at the CaF<sub>2</sub>
+  lines, all positive, 7 to 9 σ. It suggested no action, since its first layer abstained. Zero broadening
+  of that phase is found from those peaks.
+- A fixed `lor_size` beside a free `profile.x` is no flat direction. Nothing said so, which is right.
+- No control of the window, and no line of the project text, turns anomalous scattering on. The report's
+  advice names a Python call. A switch would be a new feature, and it is not built.
+- `FAP.XRA` holds raw counts: whole numbers from 0 to 19 693, in the counts-only form of the format. So
+  the expected Rwp of 5.52 % stands.
+- The coordinate shifts read 0 after Accept because each step is folded into its coordinate. The
+  coordinate is the same to the last digit.
+
+**How Claude spells the name.** He saw "RietX" in the chat. Nothing in the add-on or the manual spells it
+so. Counted over fresh Claudes, each asked to name the program many times:
+
+| Claude has | Without a line on the name | With it |
+|---|---|---|
+| the add-on's tools (Opus, Sonnet, Haiku) | 0 of 16 answers use a capital | 0 of 4 (Opus) |
+| no tools, as before it has read any | 2 of 8, both Sonnet: "Rietx" at the start of a sentence | 0 of 8 |
+
+"RietX" itself never appeared, so the count does not reproduce what he saw. The line is one sentence in
+`app_look`'s description. It is not in the server's instructions: Anthropic's pages do not say that
+Claude Desktop passes those to the model (read 2027-01-01), and a public report says that it does not.
+
 ### Inherited
 
 - From WP-2403 (2026-12-22, PR #2489): every route asks for the window's key. `attach()` finds and
@@ -318,14 +353,17 @@ that package's identity (`Invoke-CommandInDesktopPackage`), and the rietx window
 - [x] Take in WP-2417's one History tab, and give the two branches one set of words.
 - [x] He tries it again (§ The maintainer's second trial).
 - [x] Notes ride on every tool, `app_look` reads the view, and the line over History promises no more.
-- [ ] He sees the words, and tries the fourth copy.
+- [x] He tries the fourth copy (§ The maintainer's third trial).
+- [x] Optional parts from a try, the plan an offer leaves behind, `project` on every tool, the words for a
+      step with no fit, and the peaks out of the text.
+- [ ] He tries the fifth copy, with the notes he has not tried yet.
 - [x] Windows: the checks of § What Windows needs, then the manifest's platform list (§ On Windows).
 - [ ] Windows: an install in Claude Desktop itself.
 - [ ] Trial, milestone session 5: a person with no Python completes session 2 through Claude
       Desktop, on a public example.
 - [ ] Trial, the condition: an agent doing a Python task in the desktop app's Code tab, with the
       extension installed, does not call it. Five runs at least, on macOS and on Windows.
-- [ ] The manual: a page for the person without Python.
+- [x] The manual: a page for the person without Python (`reference/gui-claude-desktop.md`).
 
 ## Acceptance
 
@@ -336,6 +374,43 @@ Milestone session 5 holds, as its row states, with the two trials' counts record
 ```
 
 ## Handover log
+
+### 2027-01-01 — what the third trial asked for, and a fifth copy
+
+Claude can now switch on preferred orientation, anisotropic strain, extinction, surface roughness and an
+extra peak in its copy, and offer the result. Written by a ghostshift runner, draft PR #2550, with main
+merged at `b6e7b0547`.
+
+*Done.* § The maintainer's third trial. The manual has a page for a person without Python. The note that a
+weight fraction loses its uncertainty at Accept was out of date. Main mended it in #2590 and #2615, and on this
+branch the two-phase example reads 8.66(19) wt% after Accept. `waiting()` in `projectlist.py` came in with
+the merge and took an offer made again as answered. It now reads an emptied answer as none.
+
+*Settled by Claude, checked blind by a subagent.*
+
+- A row that a switch adds is marked to refine, and no stage is added to the plan. WP-2341's ruling D1 took
+  out a last stage the package added by itself. The first pick was to add one, and the check changed it.
+- Only a pattern Claude wrote is reported as matching nothing. The alternative names every empty stage,
+  which would fire on each default plan.
+- The switches are an argument of `app_try`. The alternatives were a sixth tool and new lines in the
+  project text.
+- The picked peaks are counted and left out. The alternative was a shorter list.
+
+*Settled by Claude, not checked blind.* The add-on asks for a rietx newer than 1.15, which has no
+`rietx.gui.addon`. The manifest is 0.3.0, because the tools it lists have changed.
+
+*Gotchas.* The tools' words are copied into the built file, so a change to them needs a new file. After an
+offer with a switched part is accepted, `Run plan` refuses until a stage names the row. That is D1's rule
+doing its work, and the offer and the manual say what to press.
+
+*Left out on purpose.* The switch from an isotropic Biso to a tensor is the one menu entry `features` lacks.
+
+*Measured.* GATES
+
+*Generality:* no heuristic was added.
+
+Next: he tries copy 5. Its README marks the two note steps as the part he has not tried. Then the Code tab's
+five runs, and an install on Windows.
 
 ### 2026-12-28 — notes arrive with any answer, and the add-on runs on Windows
 
@@ -366,8 +441,7 @@ steps pass, and Vale gives 0 errors on the changed page.
 *Generality:* no heuristic was added.
 
 Next: he sees the pictures of the line and tries the fourth copy. Then the Code tab's five runs. The lost
-uncertainty of a weight fraction after Accept is still his call. It was reproduced on this tree: 0.19 wt%
-in the try, and none once accepted.
+uncertainty of a weight fraction after Accept is mended on main (#2590, #2615).
 
 ### 2026-12-24 — one History tab, for the maintainer's third copy
 
