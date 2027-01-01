@@ -295,8 +295,8 @@ SHIFT_OVER_ESD_TOL = 0.1
 #: 2027-01-01 on #2721's fit (``docs/wp/2317-probe/joint_shift/esd_left.py``), the widest
 #: reported esd was 1.0-1.3 % too wide with 1 % of χ² left, 3 % with 2 %,
 #: 8-11 % with 5 % and 43-54 % with 12 %; the plain esd followed √χ².  So 1 %
-#: is worth about one in the second printed digit of an esd.  MINUIT stops on the same predicted fall (James & Roos
-#: 1975, *Comput. Phys. Commun.* **10**, 343-367), which is where the form comes from
+#: is worth at most about one in the second printed digit of an esd.  MINUIT
+#: stops on the same predicted fall (James & Roos 1975, *Comput. Phys. Commun.* **10**, 343-367), which is where the form comes from
 #: and not the number.  No program or paper read gives a number for this use.
 #: Measured 2026-12-31 (``docs/wp/2317-probe/joint_shift/RESULTS.md``,
 #: development data): of 277 stops of the shift test none left over 1 %, one

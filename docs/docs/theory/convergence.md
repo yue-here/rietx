@@ -106,8 +106,8 @@ $\chi^2$ the sum over the driver's rows and $f_{\mathrm{stop}} =$
 same predicted fall {cite}`james1975`. The number comes from how an esd is read.
 A fall left behind widens an esd by $\sqrt{\chi^2}$ and again through the factor for
 serially correlated residuals. On a simulated two-peak fit, 1 % left behind made
-the reported esds up to 1.3 % too large, about one in the second printed digit,
-and 5 % made them up to 11 % too large. `StageResult.predicted_chi2_reduction`
+the reported esds 1.0-1.3 % too large, at most about one in the second printed
+digit, and 5 % made them 8-11 % too large. `StageResult.predicted_chi2_reduction`
 records the left-hand side.
 
 On a Pawley block above 128 parameters the normal

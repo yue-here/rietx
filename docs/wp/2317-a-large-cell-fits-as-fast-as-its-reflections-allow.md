@@ -1076,7 +1076,8 @@ second to 1 %. MINUIT supplies the form, a stop on the predicted fall, and not t
 left widens it by 0.5 %. That holds for the plain esd. The one a user reads also carries the factor for
 serially correlated residuals, which a leftover misfit raises. Measured on #2721's fit
 (`joint_shift/esd_left.py`): 1 % left makes the reported esds 1.0-1.3 % too wide, 2 % left about 3 %,
-5 % left 8-11 %. So 1 % is worth about one in the second printed digit, and the number stands.
+5 % left 8-11 %. So 1 % is worth at most about one in the second printed digit, and the number stands. LaB₆, the
+one real case, read wider: 0.8 % left and an esd 2.3 % too wide.
 
 **Done.**
 - `lm.minimize(fall_tol=)`: the shift test does not end a run while the same undamped step is predicted
@@ -1192,6 +1193,15 @@ holds only where the shift test ended it.
 
 **What would change the verdict:** a use of this field that changes what the package does, beyond the comparison already tabled.
 
+*Second reading, on the corrected ground.* `PREDICTED_CHI2_REDUCTION_TOL`: **holds**. Its corrections to the text
+were taken: the 1.0-1.3 % is one simulated fit, LaB₆ read wider, SRM 660c gave nothing, and 1 % of χ² still
+allows a combined shift of √(0.01·dof) esd (3.7 at 1400 points). It agrees with the row's settlement date.
+`run_stage:predicted_chi2_reduction_tol`: **weak** still, for one reason. Rule 4 asks a kind-1 action to record that
+it fired, and after a delayed stop nothing does. A field saying so, or the maintainer's ruling that the limit
+and the last reading are record enough, would turn it. It reads the undated row as right for a draft and
+not for a merge. `AWAITING_APPROVAL` grows from one row to two, which its test's cap of two allows and its
+comment ("it only shrinks") does not describe.
+
 **Gotchas.**
 - The result-fields page is at the manual's cap of 50 000 characters. Three of its sentences were cut to fit
   this field. The next field added to `StageResult` or `RefinementResult` has to split the page.
@@ -1202,7 +1212,8 @@ holds only where the shift test ended it.
 
 **Next.**
 1. The maintainer: a new `run_stage` keyword and history field, both `predicted_chi2_reduction_tol`. His answer
-   dates the keyword's audit row.
+   dates the keyword's audit row and takes it out of `AWAITING_APPROVAL`, before the merge. With it, whether a
+   stage should say that its stop was delayed.
 2. Read the slow run on the branch, then the merge.
 3. As before: R10 at overlap weight 0, the joint re-solve, and Mike's #1730 questions.
 

@@ -80,8 +80,8 @@ Strongly correlated parameters, such as a scale and a B value over a short range
 A step that moves them together can then look small against every one of those esds and still improve the fit.
 Before 1.16 a simulated two-peak fit of that kind stopped at χ²_red 1.21 where 1.06 was in reach.
 Its values were right to 0.05 esd and its esds were 45 % too large.
-With 1 % of χ² still to come, that fit's reported esds are at most 1.3 % too large, about one in the second printed digit.
-With 5 % still to come they are up to 11 % too large, since the leftover misfit also raises the factor for serially correlated residuals.
+With 1 % of χ² still to come, that fit's reported esds were 1.0-1.3 % too large, at most about one in the second printed digit.
+With 5 % still to come they were 8-11 % too large, since the leftover misfit also raises the factor for serially correlated residuals.
 No plan setting changes the 1 %.
 `shift_over_esd_tol=None` turns both tests off, and the stage then ends on the solver's 1e-9 stop.
 

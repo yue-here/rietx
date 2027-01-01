@@ -164,7 +164,8 @@ Bérar-Lelann factor for serially correlated residuals, and "plain" is `stderr_u
 - The plain esd follows √χ², half the fraction. The reported one grows faster, because the factor reads
   the leftover misfit as serial correlation. That factor is most of #2721's 45 %.
 - Background points that do not see the parameters dilute the fraction and the esd together, so 1 % left
-  means the same on the longer pattern.
+  means the same on the longer pattern. At 5 % the longer pattern reads wider.
+- PowderLine's LaB₆ read wider than this fit: 0.8 % of χ² found, an esd 2.3 % too wide.
 - On fluorapatite and 11-BM NAC, 1 % left needs a move of 0.99 and 0.62 esd on one parameter. The 0.1-esd
   test does not pass there, so the case cannot arise. SRM 660c gave no usable reading: one esd differs by
   over 100 % at every fraction, so the stage read there is another fit. The cause was not looked into.
