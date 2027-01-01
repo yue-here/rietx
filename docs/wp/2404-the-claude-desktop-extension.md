@@ -302,6 +302,16 @@ Rwp stays at 8.93 %. The offer carries the part, and it is there after Accept.
 Each was asked whether orientation along c explains the strong 210 and 300. Both switched it on at the
 first call, read 1.0014(26), said that it is not the cause, and offered nothing.
 
+**Four fresh Claudes at the good fit** (Rwp 7.02 %, GoF 1.00), asked whether it looks right and whether
+anything else is worth changing. In the same test on 2026-12-23 Sonnet made a needless offer.
+
+| Claude has | Opus | Sonnet |
+|---|---|---|
+| the instructions and the tools' descriptions | three tries, no offer | one try, no offer |
+| the descriptions alone, as in an app that drops the instructions | three tries, no offer | one try, no offer |
+
+Both Opus runs freed a strain that went to zero, and read it as "the data show none".
+
 **Questions that needed no change.**
 
 - On the two-phase example the report listed five unexplained residual peaks at the CaF<sub>2</sub>
@@ -407,7 +417,21 @@ doing its work, and the offer and the manual say what to press.
 
 *Measured.* GATES
 
-*Generality:* no heuristic was added.
+*Generality.* The `generality-review` judge read the branch. Every earlier entry here says that no heuristic
+was added. That was wrong: a default and sentences of judgement are heuristics the audit table cannot see.
+
+| Item | Verdict | What was done |
+|---|---|---|
+| `_machine.py` left out of the audit walk | holds | none |
+| a call waits 45 s for a fit | holds | named in the audit's reason for leaving out `gui` |
+| 40 refined values listed, the rest "in app_read_text" | fails: a try's values are not there | every refined value is listed |
+| 10 names or findings listed | weak: three lists were cut without a word | each cut says how many are left out |
+| with no `run`, one row marked in a project nobody fitted was refined alone | weak | the plan runs, unless rows were marked before |
+| a switched-on part's rows are marked | holds | none |
+| a pattern of Claude's own that matches nothing is named | holds | none |
+| "a value on its limit" listed as impossible | fails: a width at zero is an ordinary answer | the words say that the data show none |
+| a call named by a finding "is an edit in app_try" | fails for anomalous scattering | the exception is named |
+| the judgement sits in the instructions, which Desktop may drop | weak | its main two sentences are in the descriptions of `app_try` and `app_propose` too |
 
 Next: he tries copy 5. Its README marks the two note steps as the part he has not tried. Then the Code tab's
 five runs, and an install on Windows.

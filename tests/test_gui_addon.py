@@ -542,6 +542,39 @@ def test_a_part_half_fixed_leaves_the_plan_to_run(example, tmp_path):
             "edits": [{"find": "texture.c2_0 @ 0", "replace": "texture.c2_0 0"}]})
 
 
+def test_one_marked_row_leaves_the_plan_to_run_where_nobody_fitted(example, tmp_path):
+    """Alone it would refine beside a scale and a background at their start."""
+    shutil.copytree(example, tmp_path / example.name)
+    copy = rx.Project.open(tmp_path / example.name)
+    text = addon._document(copy)
+    row = next(line for line in text.splitlines() if line.strip().startswith("profile.w "))
+    name, value = row.split()[:2]
+
+    class NoFit:
+        def result(self):
+            raise attached.AttachError("no fit", code="NO_FIT")
+
+    one = addon.Tools()._edited(NoFit(), copy, "Width", {
+        "edits": [{"find": f"{name} {value}", "replace": f"{name} @ {value}"}]})
+    assert one.ran == "the project's plan"
+
+
+def test_every_refined_value_is_listed_and_a_cut_list_says_so(window):
+    """A try's values stand nowhere else with their esds."""
+    from types import SimpleNamespace as NS
+
+    res = attached.attach().result()
+    many = res.model_copy(update={"parameters": res.parameters * 5,
+                                  "diagnostics": res.diagnostics[:1] * 13})
+    action = NS(active=True, confidence=0.5, kind="free", parameter_paths=[])
+    report = NS(summary="", residual_peaks=[], suggested_actions=[action] * 12)
+    lines = addon._fit_lines(many, report)
+    n = sum(p.vary and ".background." not in p.path for p in many.parameters)
+    assert n > 40 and sum(line.startswith(("    phases.", "    instrument.")) for line in lines) == n
+    assert [line.strip() for line in lines if line.strip().startswith("and ")] == [
+        "and 2 more", "and 3 more"]
+
+
 def test_a_preset_taken_by_name_is_not_blamed_for_its_empty_patterns(window):
     with addon._reading_copy(attached.attach()) as copy:
         text = addon._document(copy)

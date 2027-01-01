@@ -379,7 +379,8 @@ NOT_WALKED: dict[str, str] = {
     "examples.py": "the shipped example projects",
     "features.py": "the feature registry: names, help keys and Theory headings",
     "gui": ("beyond its import pre-fill and its symmetry edit gates: the server and 3D "
-            "viewer's ports, payload caps and drawing tolerances"),
+            "viewer's ports, payload caps and drawing tolerances, and how long an add-on's call "
+            "waits and how many names its answer lists"),
     "help.py": "the explanation text, and OPT_IN's declarations, which embed "
                "no threshold",
     "history": "the history tree's storage, and its event summary's printed row count and read chunk",
