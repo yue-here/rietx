@@ -886,7 +886,7 @@ built, and agreed on the other two.
 - A node with `lebail_tol = 0` replays and cherry-picks bit for bit.
 - A node with 1e-7 would be extracted by the new rule, and its curve drawn 0.2 to 15 % lower in Rwp than recorded (3 % at the median of the 16
   fits that were not lost). The blind check asked whether the step's own intensities could be drawn instead. They can: 18 of 19 then give the recorded Rwp to
-  0.04 % of itself, every esd with it, and the nineteenth is a lost fit (8 %). So `replay` does not extract again where the schema is under 0.65
+  0.04 % of itself, every esd with it, and the nineteenth is a lost fit (3 %, five esds missing). So `replay` does not extract again where the schema is under 0.65
   (1.15.0 wrote 0.64) and the step had a stop. A step a development version wrote at 0.65 before this change cannot be told apart, and is extracted again.
 - `cherry_pick` refits, by the new rule, and moves a by up to 0.86 esd, 0.1 at the median, and some background and width terms by up to 7 esd.
 
@@ -936,7 +936,10 @@ where it started at 0.02. On this WP's bench those fits are still far off when t
 The last row goes the other way, and the smaller start was chosen for a scan that 0.02 broke. So neither number is safe, and the stages before it are what
 fail. It is part of why Pawley loses 12 of 130 here, where the 21st session counted 2 of 112.
 
-*Gates.* GATES
+*Gates.* The fast suite on `main` at `a1199a40b7` merged in, alone on the machine as far as the suite lock sees: 30 123 passed, 668 skipped, 31 xfailed, 1 failed.
+The failure was the quoted R_Bragg of `guides/qpa.md`, six values that moved by 0.005 at most. The page is updated and its test passes. Ten added tests take 12 s in all,
+and none joins the slow tail. The slow rows of `test_acceptance_srm660c.py` and `test_cell_runaway_safety.py` passed (36) before the code review's fixes. Lint, `vale`, the manual
+build and the audit delta are clean, and `tests.reader_output` is unchanged. Not run here: the full slow suite, dispatched on the branch and linked from the PR.
 
 *Code review* (`/code-review high --fix`). Five findings, all fixed: the stop scaled by unlifted counts, the validation record's two SRM 660c rows, the
 manual's R_Bragg denominator (Σ|I_o|), the wording of `lebail_tol = 0` in three places, and a stored step that drew a line at the range's end it had no
@@ -958,7 +961,7 @@ Nothing fails and no tier changes. The full report is long, so this is its summa
 *Next.*
 1. Whether #2774 merges, with the one lost start known.
 2. The axial start above needs an owner. WP-2012, which chose it, is closed.
-3. What the slow suite (RUN) finds. A further lost start there reopens the choice of extraction.
+3. What the slow suite linked from PR #2774 finds. A further lost start there reopens the choice of extraction.
 
 ### 2027-01-01 (22nd session) — the extraction stops dropping the counts below the background
 
