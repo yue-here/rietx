@@ -895,7 +895,7 @@ clause here only if it changes behavior outside `indexing/`.** Three do:
   `best_or_none()`; `determine_extinction_symbol` returns ranked classes each carrying a *list* of
   space groups — the extinction symbol, not the space group, is what a powder measures.
 - **`quick` is `index_pattern`'s default** (WP-1042): all engines, all requested systems under a
-  whole-run ceiling, with progress and a graded shortlist streamed on the event ladder, so GUI, CLI
+  whole-run ceiling, with progress and a ranked shortlist streamed on the event ladder, so GUI, CLI
   and agent inherit a bounded, anytime first click. A caller's own `total_budget_seconds` is never
   overridden (the result records `preset="custom"`); `preset="full"` is the unbounded pre-1.0 run,
   and a test asserting a complete search declares it explicitly.

@@ -2997,8 +2997,9 @@ ROWS: tuple[Row, ...] = (
                  "not want. Ruled by Mike on #1059, 2026-12-27: the warning stays.")),
     Row("INDEX_BUDGET_EXHAUSTED", "code", tier=1, ambiguity=1,
         evidence=("a statement about the run: fires exactly when the run's own clock, and not "
-                  "a caller's cancel, stopped it, and names each engine, system and candidate "
-                  "left; the budgets are constants with their own rows")),
+                  "a caller's cancel, stopped it, names each engine and system left, and counts "
+                  "the candidates left without a fit and the leading ones left without an "
+                  "ambiguity check (#1059, answer 1); the budgets are constants with their own rows")),
     Row("INDEX_CANDIDATES_TRUNCATED", "code", tier=1, ambiguity=1,
         evidence=("a statement about the run: fires exactly when the merge held more distinct "
                   "lattices than the list, which it counts, or a unit returned a full pool, "
@@ -3030,9 +3031,10 @@ ROWS: tuple[Row, ...] = (
                   "picks none. The grade is the caveats', each with its own row")),
     Row("INDEX_NOT_VALIDATED", "code", tier=1, ambiguity=1,
         evidence=("a statement about the run: fires exactly when result.validated is False: "
-                  "no pattern or no instrument, validate=False, or a list refused before the "
-                  "search. A run cut short before its first fit reads validated and is "
-                  "INDEX_BUDGET_EXHAUSTED's to report. Until WP-2007 the text said no pattern "
+                  "no pattern or no instrument, validate=False, a list refused before the "
+                  "search, or every fit that ran raised, which measured nothing (#1059, "
+                  "answer 2) and gets a message of its own. A run cut short before its first fit reads "
+                  "validated and is INDEX_BUDGET_EXHAUSTED's to report. Until WP-2007 the text said no pattern "
                   "was supplied, whichever it was")),
     Row("INDEX_PREDICTED_BUT_ABSENT", "code", tier=3, ambiguity=2,
         evidence=("warning; fires when a candidate's line screen counts a non-zero number of "
@@ -17697,9 +17699,10 @@ ROWS: tuple[Row, ...] = (
     Row("INDEX_MULTIPLE_SOLUTIONS.suggestion", "suggestion", tier=1, ambiguity=2, value=1,
         evidence=("arithmetic: names the recorded figures to compare, where the profile one "
                   "cannot compare, and the range that would separate them; picks none")),
-    Row("INDEX_NOT_VALIDATED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
-        evidence=("arithmetic: names the two arguments whose absence skipped the validation "
-                  "fit")),
+    Row("INDEX_NOT_VALIDATED.suggestion", "suggestion", tier=1, ambiguity=1, value=2,
+        evidence=("arithmetic: names what the validation fit needed and did not get, or, where "
+                  "every fit that ran raised, the inputs they share and the field that "
+                  "holds each error")),
     Row("INDEX_PREDICTED_BUT_ABSENT.suggestion", "suggestion", tier=1, ambiguity=2, value=1,
         evidence=("arithmetic: a cell that predicts every reflection of another has all of "
                   "its fit's freedom, so its converged Rwp is no worse and cannot separate "
@@ -17743,8 +17746,8 @@ ROWS: tuple[Row, ...] = (
         evidence=("arithmetic: splits the missing systems by whether the list can determine a "
                   "cell there, and names a search or more lines for each kind (WP-2149)")),
     Row("INDEX_VALIDATION_FAILED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
-        evidence=("arithmetic: names the two inputs every candidate's fit shares, so the ones "
-                  "that fail all alike")),
+        evidence=("arithmetic: sends the reader to the error, then to the inputs every "
+                  "candidate's fit shares, so a fault in one can fail all alike")),
     Row("INDEX_VOLUME_TOO_LARGE.suggestion", "suggestion", tier=1, ambiguity=3, value=1,
         evidence=("arithmetic: names missed weak lines first, since each raises Smith's "
                   "estimate, then a narrower max_volume, which drops the cell from the "
