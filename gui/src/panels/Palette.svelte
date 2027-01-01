@@ -1,5 +1,6 @@
 <script lang="ts">
   /** Cmd/Ctrl-K: every action this build has, each showing the call it makes. */
+  import { takeFocus } from "../lib/focus";
   import { rank, type Command } from "../lib/palette";
 
   let {
@@ -37,9 +38,8 @@
 <div class="backdrop" onclick={onclose}>
   <!-- svelte-ignore a11y_no_static_element_interactions -->
   <div class="panel" onclick={(event) => event.stopPropagation()}>
-    <!-- svelte-ignore a11y_autofocus -->
     <input
-      autofocus
+      use:takeFocus
       placeholder="what would you like to do?"
       bind:value={query}
       oninput={() => (cursor = 0)}

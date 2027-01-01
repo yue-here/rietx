@@ -1,6 +1,6 @@
 # WP-2427 — A meaning beside each field of the other models
 
-Milestone: unscheduled · Status: 🔄 2026-12-28 — claimed by @yue-here; three slices are written, 646 fields of 84 models, and 726 are left
+Milestone: unscheduled · Status: 🔄 2026-12-31 — claimed by @yue-here; six slices are written, 1105 fields of 135 models, and 252 are left
 Track: The repo's own process
 Depends on: 2027 (where the text lives, how the page shows it, the gate)
 Priority: P3 2026-12-28 — as WP-2027: a reader can still find most of these in the class's prose
@@ -14,35 +14,33 @@ gate in `tests/test_reference_pages.py` then takes no exceptions, as WP-2026 lef
 
 - WP-2027 settled the rules and wrote the everyday pages. Read `CONTRIBUTING.md` § An Attributes section under
   each model first. The text is a numpy `Attributes` section in the class docstring.
-- **What is left**, counted 2026-12-28 after the third slice: 726 fields of 70 models. By the module that holds them:
+- **What is left**, counted 2026-12-31 after the sixth slice: 252 fields of 19 models. An open PR edits each one, in the
+  class or on the manual page that lists its fields:
 
-  | Module | Models | Fields |
+  | Models | Fields | Open PRs |
   |---|---|---|
-  | `schemas/results.py`: `PatternResult`, `MicrostructureTerm`, `PhaseMicrostructure`, and four magnetic or distortion models | 7 | 94 |
-  | `schemas/indexing.py` | 20 | 263 |
-  | `schemas/structure.py`: magnetic and distortion models | 6 | 33 |
-  | `schemas/sequential.py`: `DirectionGap`, and two magnetic models | 3 | 30 |
-  | `schemas/history.py`: `RefinementState` and `ReflectionState` | 2 | 21 |
-  | `strategy/magnetic.py` | 4 | 76 |
-  | `schemas/instrument.py`, three of its nine models time of flight | 9 | 46 |
-  | `DistortionBlockTest` and `DistortionBlockTests` in `report/schemas.py` | 2 | 30 |
-  | `solve/fourier.py` | 3 | 24 |
-  | `crystallography/representation/distortion.py` | 3 | 23 |
-  | `ReflectionRow` 17, `StructureFigure` 12, `left_out.py` 12, `GuardFinding` and `PlanInfo` 11, `Provenance` 8, `PlanSpec` 8, `HelpEntry` 7, `DistortionCandidate` 7, `TieSpec` 4 | 11 | 86 |
+  | `PawleyValidation`, `CandidateEvidence`, `IndexingEvidence`, `ExtinctionScreen`, `ExtinctionCandidate`, `ExtinctionPrior`, `SupercellCheck` in `schemas/indexing.py` | 118 | #2735, #2730, #2667, #1472 |
+  | `PatternResult` in `schemas/results.py` | 24 | #2549 |
+  | `DirectionGap`, `MagneticOnset`, `MagneticTrajectory` in `schemas/sequential.py` | 30 | #2732, #2685, #2486 |
+  | `DistortionBlockTest`, `DistortionBlockTests` in `report/schemas.py` | 30 | #2556, #2533, #1575 |
+  | `TOFSource`, `ProfileTOF`, `IncidentSpectrum` in `schemas/instrument.py` | 24 | #2533, #1575 |
+  | `RefinementState` in `schemas/history.py` | 13 | #2549 |
+  | `DisplaciveStatement` in `crystallography/representation/distortion.py` | 8 | #2556, #2533, #1575 |
+  | `Moment` in `schemas/structure.py` | 5 | #2367 |
 
   The pages were cut by module at the first slice, and each holds its fields written in full under `PAGE_CHAR_CAP`.
   The largest will be `api-magnetic.md`, at about 45 000 of the 50 000 characters.
 - **One session writes about 200 fields**, each checked against the code that writes it and the code that reads
-  it. So three or four sessions are left, one group of models each, and the baseline shrinks in every commit.
-- **Text that exists already and moves.** 38 `Field(description=...)` strings, in `schemas/plan.py` (18) and
+  it. So one or two sessions are left, once those PRs have merged, and the baseline shrinks in every commit.
+- **Text that exists already and moves.** 32 `Field(description=...)` strings, in `schemas/plan.py` (12, on `StageSpec`) and
   `schemas/indexing.py` (20). Some class docstrings put a field's text on the `name :` line, which the
   renderer refuses for a model that has an `Attributes` section. `#:` comments hold most of the rest, for a developer and not a reader.
 - **Inherited fields.** A subclass's page shows its base's entry, unless the subclass writes its own. So
   `rx.Trajectory`'s section also serves `rx.MagneticTrajectory` and `rx.QPATrajectory`.
 - **Fields `rietx.help` owns** are linked and never restated. `FIELD_PATHS` and `FIELD_ARMS` in
-  `docs/reference_pages.py` hold the links. `rx.TOFSource` and the indexing controls (`SEARCH_FIELD_HELP`) need a row.
+  `docs/reference_pages.py` hold the links. `rx.TOFSource` needs a row.
 - **The mistake to expect.** Review found six of WP-2027's entries that gave only some of the reasons for an empty
-  value, one of the first slice's and five of the third's. Read every early return of the function that fills the model before writing what
+  value, one of the first slice's, five of the third's, three of the fourth's, two of the fifth's and one of the sixth's. Read every early return of the function that fills the model before writing what
   `None` means. Give each unit where one entry covers several values: that slice gave a squared width in degrees.
 - **A file with no open PR is rare**, and on 2026-12-28 only distortion and magnetic models had one. So choose by class: read which
   classes each open PR's hunks fall in, take the others, then run `git merge-tree` against every PR's head.
@@ -62,13 +60,17 @@ gate in `tests/test_reference_pages.py` then takes no exceptions, as WP-2026 lef
   fractions and the geometry table
 - [x] The third slice, 210 fields of 36 models: the fit range, the degeneracy, restraint, absorption and texture records
   of `schemas/results.py`, and the restraints, the rigid body and the extracted intensities of `schemas/structure.py`
-- [ ] `PatternResult` once #2549 has merged, `MicrostructureTerm` and `PhaseMicrostructure` once #2633 and #2556 have
-- [ ] `DirectionGap`, `RefinementState` and `ReflectionState`, once #2486, #2549 and #1843 have merged
-- [ ] `schemas/instrument.py` without time of flight, and the small modules, without
-  `DistortionCandidate` and `left_out.py`'s two (they serve the magnetic search)
-- [ ] `schemas/indexing.py`: 20 models, 263 fields
-- [ ] Magnetic, distortion and time of flight, with Mike (mustachefeeling), who has open PRs in those files
-- [ ] Move the 38 `Field(description=...)` strings
+- [ ] `PatternResult`, once #2549 has merged
+- [x] The fourth slice, 177 fields of 26 models: the distortion and moment-angle records, `ReflectionState`, the magnetic
+  symmetry and distortion modes of `schemas/structure.py`, `schemas/instrument.py` without time of flight, and the small modules
+- [ ] `DirectionGap` and `RefinementState`, once #2486 and #2549 have merged
+- [x] The fifth slice, 138 fields of 14 models: the peak list, the candidate cells, the search settings, the size and
+  strain readings and the density maps
+- [x] The sixth slice, 144 fields of 11 models: a peak list's fitness to index and its shift, the mode decomposition, the
+  distortion candidates and the magnetic structure solution
+- [ ] The rest of `schemas/indexing.py`: 7 models, 118 fields, once #2735, #2730, #2667 and #1472 have merged
+- [ ] The rest of magnetic, distortion and time of flight: 9 models, 88 fields, once the PRs in the table have merged
+- [ ] Move the 32 `Field(description=...)` strings that are left (`PlanSpec`'s six have moved)
 - [ ] Delete `docs/undescribed_fields.py` and its half of the gate
 
 ## Acceptance
@@ -85,6 +87,144 @@ gate in `tests/test_reference_pages.py` then takes no exceptions, as WP-2026 lef
 - numpydoc, *Style guide* § Attributes, numpydoc.readthedocs.io/en/latest/format.html.
 
 ## Handover log
+
+### 2026-12-31 (7th session) — the sixth slice
+
+The API pages now say what 144 more fields mean. They are what a reader meets when they ask whether a peak list can be
+indexed, solve a magnetic structure from powder data, or split a distorted structure into its symmetry modes. No code
+path of the package changed. Two fields read as an answer where nothing was measured, and their text now says so. Every
+model still without meanings, 252 fields of 19 models, is one that an open pull request edits, so the next slice waits for merges.
+
+*Done.*
+- `schemas/indexing.py`: `ShiftTemplateFit`, `ReflectionPairScreen`, `ShiftScreen` and `DataQualityReport`.
+- `strategy/magnetic.py`: `MomentRow`, `MomentMinimum`, `MagneticTrial` and `MagneticSolution`.
+- `ModeAmplitude` and `ModeDecomposition` in `representation/distortion.py`, and `DistortionCandidate` in `magnetic/isotropy.py`.
+- What moved into a section left the prose and the comments above it. The baseline went from 396 to 252.
+
+*Left out*, because an open PR edits the class or the manual page that lists its fields. The table under "What is left"
+names each model with its PRs. `git merge-tree` against the 24 open heads gives the same conflicts as `main` does.
+
+*Found, and worded without a code change.*
+- `MagneticSolution.n_residual_peaks` and the three counts below it are 0 where the caller passes `k=`, or where no
+  satellite arm could run. Nothing was counted there, so `None` would be the honest value. The text and the manual say it.
+- `ShiftTemplateFit.stderr` and `.r2` are 0 from reflection pairs where they were not computed. The same holds.
+- `MagneticSolution.k_trials` was called "in the order tried". `_score_k_trials` sorts it, best first.
+- `ShiftScreen.pairs` was said to be there only when the pairs gave the shift. It is there whenever they were tried.
+
+*Review.* `/code-review high --fix` found three faults in the new text, and all were corrected. A winner can read
+`max_iter`, since its status is that of the last stage, run after the ranking. A class lists one magnetic group once for each site that allows it.
+A mode's isotropy group belongs to the modes, so a row with no amplitude has one too.
+
+*Measured.* On Windows 11, a Python 3.12 venv with `[dev]`: 1562 passed, 1 skipped, 1 xfailed and 1 failed over the
+fast tests of the manual, the pages, the help, schemas, skill, portability, audit table, indexing quality and pairs, distortion
+and magnetic solve. The failure was this entry's own line wrap. With it mended, `test_docs_consistency.py` gives 60 passed and 1 skipped. The manual builds with no warning,
+and Vale gives no error. `tests.reader_output` is unchanged. No test was added.
+
+*Skipped, with the reason.* The full suite: with the docstrings taken out, every file changed under `src/` parses to the same
+tree as `main`'s, so no measured number can move. The generality judge: no row of the audit table and no heuristic changed.
+
+*Next.* Read the open PRs again and take each model whose PRs have merged. `RefinementState` and `PatternResult` wait
+for #2549 alone, and `Moment` for #2367. Then the 32 `Field(description=...)` strings. Whoever owns the four counts and
+the two zeros above decides whether they become `None`, since that changes what a caller reads.
+
+### 2026-12-30 (6th session) — the fifth slice
+
+The API pages now say what 138 more fields mean. They are what a reader meets when they pick peaks and index an unknown
+cell, set up that search, read a domain size or a strain, or look at a density map. Four entries of the manual and the
+source said something the code does not do, and they are corrected. No field was found holding a wrong value. No code
+path of the package changed. 396 fields of 30 models are still without a meaning.
+
+*Done.*
+- `schemas/indexing.py`: `ObservedPeak`, `PeakList`, `FigureOfMerit`, `AmbiguityPartner`, `BravaisOpinion`, `CellCandidate`,
+  `CaveatEvidence` and `IndexingControls.search`.
+- `SearchSpecSpec` and the other five fields of `IndexingControls` link to the search settings, which `help.py` already
+  described. `FIELD_ARMS` gains a row, and `owned_fields` an arm. The 20 `Field(description=...)` strings stay for now,
+  since #2667 edits them.
+- `schemas/results.py`: `MicrostructureTerm` and `PhaseMicrostructure`. #2556 edits one bullet of the first's prose, and
+  that bullet is untouched.
+- `solve/fourier.py`: `MapPeak`, `FourierMap` and `FourierMaps`.
+- What moved into a section left the prose and the comments above it. The baseline went from 534 to 396.
+
+*Left out*, because an open PR edits the class: `PatternResult`, `RefinementState`, `DirectionGap`, `PawleyValidation`,
+`ExtinctionScreen`, `SupercellCheck`, `CandidateEvidence` and `IndexingEvidence`. #2735 changes which caveats count against
+a cell, so no entry here lists them. `git merge-tree` against the heads of the 30 open PRs gives the same conflicts with
+this branch as with `main`.
+
+*Text corrected on the way.*
+- `FigureOfMerit.mean_discrepancy` was called the mean of the matched lines. It uses every line and no window. It is
+  also -1 for the three coverage fractions, which never compute it.
+- `FigureOfMerit.k_sigma` was called the window each figure was computed at. Only the coverage fractions use it. The manual
+  also said `predicted_seen_fraction` matches in the search's window. It matches at the peak width.
+- `AmbiguityPartner.discriminating_reflections` was said to hold either cell's indices, lowest angle first. It holds the
+  partner's, nearest the measured range first.
+- The manual gave every phase four size and strain rows. A phase with a `microstrain` has three. On a time-of-flight bank
+  the size coefficients are in Å⁻¹ and Å⁻².
+
+*Review.* `/code-review high --fix` found two faults, and both were corrected. The `k_sigma` entry left out that the two
+indexed fractions widen the esd by the shift allowance first, which is about 11 times on the round-robin corundum. The
+longer rows had also taken the manual's indexing page over its cap of 50 000 characters.
+**That page is now close to its cap**, so the next text added there needs a cut or a split.
+
+*Measured.* On Windows 11, a Python 3.12 venv with `[dev]`: the fast suite gave 29500 passed, 666 skipped, 30 xfailed and 1 failed, on the tree before the review's fixes. The failure was the page over its cap. With the fixes and current `main` merged in, 1940 passed and 1 skipped over the manual, page, help, schema, skill, indexing, density map and microstructure tests. The manual builds with no warning, and Vale gives no
+error. `tests.reader_output` is within its budget. No test was added.
+
+*Skipped, with the reason.* The full suite: with the docstrings taken out, every file changed under `src/` parses to the same
+tree as `main`'s, so no measured number can move. The generality judge: no row of the audit table and no heuristic changed.
+
+*Next.* The rest of `schemas/indexing.py` in one session: `DataQualityReport`, `ShiftScreen`, `ShiftTemplateFit`,
+`ReflectionPairScreen`, `ExtinctionCandidate` and `ExtinctionPrior`, 81 fields, had no open PR on this day. The other five wait
+for #2735, #2667 and #1472. Then the 20 strings. The magnetic, distortion and time-of-flight models follow Mike's PRs. PR #2757.
+
+### 2026-12-30 (5th session) — the fourth slice
+
+The API pages now say what 177 more fields mean. They are what a reader meets when they read the reflection table, ask
+which phase or symmetry a magnetic structure was stated in, read a distortion's amplitude, or look up a preset plan. One
+stored value turned out to mislead: an indexing result names a least-squares driver it did not use. No code path of the
+package changed. 534 fields of 44 models are still without a meaning.
+
+*Done.*
+- `schemas/results.py`: `DistortionTotal`, `MomentAngleTest`, `FlatRotationCheck` and `MagneticWidthRungs`.
+- `schemas/history.py`: `ReflectionState`.
+- `schemas/structure.py`: `MagneticParent`, `MagneticSymmetry`, `DistortionMode`, `DistortionModes` and `ParentCell`.
+- `schemas/instrument.py`: `EmissionLine`, `Harmonic`, the two surface-roughness forms, `HumpComponent` and
+  `PeakComponent`. `FIELD_PATHS` gains seven rows, since `help.py` already described 15 of these fields.
+- `ReflectionRow`, `StructureFigure`, `RivalDifference`, `ReflectionDifference`, `GuardFinding`, `PlanInfo`,
+  `Provenance`, `PlanSpec`, `HelpEntry` and `TieSpec`.
+- `PlanSpec`'s six `Field(description=...)` strings moved into its section. Nothing in the tree read them.
+- What moved into a section left the prose and the comments above it.
+- The baseline went from 726 to 534. `DistortionTotal` stood in it under two names, so 192 lines went for 177 fields.
+
+*Left out of the brief, 57 fields of five models.* An open PR edits the same docstring of each: `PatternResult` and
+`RefinementState` (#2549, which writes a section of its own), `MicrostructureTerm` and `PhaseMicrostructure`
+(#2633, #2556 and #2733), and `Moment` (#2367). `git merge-tree` against the heads of the 38 other open PRs gives the same
+conflicts with this branch as with `main`.
+
+*Field found wrong*, filed in WP-2425 § Inherited: `IndexingResult.provenance.solver` reads `trf` on every indexing
+result. The search never sets it, and its Le Bail fits run on `lm`. The entry says so until that is fixed.
+
+*Text corrected on the way.*
+- The manual said `GuardFinding.detail` is empty unless the finding is about a bound. Five kinds of finding write it.
+- A comment said `GuardFinding.value` is `None` at a bound. It holds the cosine between the residual and the column.
+- `RefinementPlan`'s entries for `shift_over_esd_tol` and `intermediate_lorentz_window_tol` left out that a stage's own
+  setting comes first, that the share is on each side, and that `None` means 1e-4.
+
+*Review.* `/code-review high --fix` found nine entries that gave part of the meaning, and all were corrected. Three left
+out a reason for an empty or infinite value. The others left out a squared unit, a tie that a stage makes, a second way
+to build a reference cell, a path that names a block, and the conditions the moved plan strings had stated.
+
+*Measured.* On Windows 11, a Python 3.12 venv with `[dev]`, 6 workers: 1329 passed over 19 files, which are
+the page, manual, help, schema, skill and tree-wide checks and the suites of the models described. The manual builds with
+no warning, and Vale gives no error. `tests.reader_output` is unchanged. No test was added. CI's fast suite was dispatched on
+the branch by hand, since a draft runs lint alone.
+
+*Skipped, with the reason.* The full suite: with the docstrings taken out, every changed file under `src/` parses to the
+same tree as `main`'s, `schemas/plan.py` apart from the six strings, so no measured number can move. The generality
+judge: no row of the audit table and no heuristic changed.
+
+*Next.* `solve/fourier.py` (24 fields), `report/schemas.py`'s two block tests (30) and
+`crystallography/representation/distortion.py` (23) wait for nothing that is certain: read which classes the open PRs edit
+that day. Then `schemas/indexing.py`, 263 fields in two sessions, once its open drafts have merged. The magnetic and
+time-of-flight models follow Mike's PRs. PR #2741.
 
 ### 2026-12-28 (4th session) — the third slice
 

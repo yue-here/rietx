@@ -1554,7 +1554,51 @@ fired on, in series order.  It is ``None`` in a document stored before the field
 ``SeriesResult.to_table`` has a ``carried`` column after ``gof``, and a printed series says
 ``carried=yes`` or ``carried=no`` on each pattern's line.  An older build refuses a series holding the key.
 
-0.64 → 0.65 (WP-1910): ``ExtinctionScreen.n_prefit_starts`` is new, how many cells the cell-free fit
+0.64 → 0.65 (WP-2420, #2528), the first change after 1.15.0 shipped 0.64:
+``Phase.modulation``, a ``Modulation`` holding ``vectors``, a list of
+``ModulationVector`` (``line``, the declared line in the conventional reciprocal
+basis, and ``qx``, ``qy`` and ``qz``, one ``Parameter`` each for the components of
+q in units of a*, b* and c*), and ``satellite_orders``, the orders |m| whose
+satellites are reflections (no default). All three components are stored. A
+document may leave out one that ``line`` ties or holds exact, which is then filled
+in, and one that disagrees with ``line`` is refused. A list of more than one vector
+is refused by name for now, so a second one will need no format change. Additive
+and defaulted to ``None``; an older build refuses a document carrying the key. The
+type is provisional by declaration. Nothing about what is modulated is stored.
+Apart from the extinction screen's two fields and the restraint fields at the end of this
+entry, no other field or default of the pydantic models differs from 1.15.0's.
+
+Also in 0.65, three changes of value or of what is accepted, with no field added.  A
+``Parameter`` in a nested dict that leaves out ``min``, ``max`` or ``unit``
+takes its field's declared one again on pydantic 2.12 and later, so a value
+outside that range is refused there (#2701).  ``SeriesEntry.floored`` also
+names a pattern whose moment modulus was under its floor and raised to it
+(#2736).  W, ``gauss_size`` and ``gauss_strain`` have no esd where all three are
+refined, and ``PhaseMicrostructure.size_agreement`` and ``strain_agreement`` are ``None``
+where a refined width has none (#2733).
+
+Also in 0.65 (#1059, Mike's ruling of 2026-12-23): two members of
+``IndexCaveat``, ``ambiguity_unchecked`` and ``validation_raised``.
+``IndexingResult.validated`` is ``False`` too where every validation fit that
+ran stopped with an error, and ``CandidateEvidence.validated`` is ``False`` on
+a candidate whose own fit did.  A stored record keeps the caveats and the grade
+its writer gave it, and an older build refuses one carrying a new caveat name.
+The event schema moves 5 → 6: the candidates a ``consensus:<system>`` unit streams
+no longer carry ``confidence``.
+
+Also in 0.65 (WP-1910): ``ExtinctionScreen.n_prefit_starts`` is new, how many cells the cell-free fit
 started from (1 or 5), and ``ExtinctionScreen.relative_cell_change``, the screened a, b and c
 over the given ones, less 1.  Both are ``None`` where the cell was held, and in a document
 stored before them.  An older build refuses a screen holding the keys.
+
+Also in 0.65 (WP-2435, Yue's ruling on #2719), and not additive: a restraint names a symmetry
+image by its CIF code, ``"2_655"``, counted in the space group's own list of operations.
+``BondRestraint``, ``TetherRestraint`` and ``AntiBumpRestraint`` take ``symmetry_j`` where they
+took ``op_index`` and ``translation``, ``AngleRestraint`` takes ``symmetry_i`` and
+``symmetry_k``, and ``PlanarityRestraint`` and ``TorsionRestraint`` take ``symmetries``.  A
+restraint written with an old field is refused, and the message names the code.  A stored
+document is read onto codes, each number through the structure beside it.  That goes by the old
+fields' names and not by the version, so a document an earlier 0.65 build wrote is read the same
+way.  A history keeps a number that fits two images as both codes joined by ``|``, and
+``HISTORY_RESTRAINT_IMAGE_UNSTATED`` names it; a ``Structure`` dump alone opens on the image
+release 1.15 fitted, with a Python warning.  An older build refuses a restraint holding the new fields.

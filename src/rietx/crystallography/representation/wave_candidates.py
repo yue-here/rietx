@@ -196,7 +196,7 @@ def candidate_groups(space_group, q, *, lambdas, kind: str, sites,
     ``space_group`` is the parent (any symbol gemmi resolves; one that names no
     setting where the tables hold several, such as ``"P 4/n m m"``, is read in
     the first, with a warning that names the others); ``q`` the
-    declared line (``"(0,β,0)"`` or a :class:`.ModulationVector`); ``lambdas``
+    declared line (``"(0,β,0)"`` or a :class:`.ModulationLine`); ``lambdas``
     the position on it, which the little group needs to be built at (the
     groups do not depend on it); ``kind`` one of :data:`WAVE_KINDS` (a moment
     gives magnetic groups, containing {1′|000½}; a displacement or an

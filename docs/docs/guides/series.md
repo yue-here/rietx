@@ -33,7 +33,20 @@ The standard was made with a zero shift of 0.008° and W of 0.00025 deg².
 [How to calibrate an instrument on a standard](calibrate.md) covers the calibration and how to save it for later sessions.
 With no standard, calibrate on the pattern of the series with the sharpest peaks, and hold what it gives.
 A pattern whose peaks the specimen has broadened gives an instrument wider than the real one, and the sharper patterns then cannot be fitted.
-Refining that one pattern with `plan="mccusker_default"` is enough, because no certified cell is there to hold.
+Refine that one pattern with `plan="mccusker_default"`, because no certified cell is there to hold.
+That plan leaves the axial-divergence ratios S/L and H/L at the values you set, 0 by default.
+If the low-angle peaks lean to low angle, refine the ratios with the widths in one more stage before you hold them:
+
+<!-- api-doc: no-exec — it needs a pattern of your own series -->
+```python
+calibration.fit(sharpest, plan="mccusker_default")
+calibration.run_stage(sharpest, rx.Stage(
+    "axial", ["instrument.geometry.axial_sl", "instrument.profile.*"],
+    tie_axial_ratios="auto"))
+calibrated = calibration.instrument
+```
+
+On a published laboratory series of Sc₂(WO₄)₃ (COD 4001182 to 4001205), the lattice parameters at 550 K were 220 to 260 ppm short of the published ones without that stage, and 40 ppm long with it.
 
 ## Fit the series
 
@@ -217,6 +230,8 @@ Trajectory: qpa.CeO2, 4 point(s)
 `in_air` is the same ramp with CeO₂ forming at 600 K, and `oxide()` returns the CeO₂ structure.
 The three patterns below 600 K have no CeO₂ in their model, so its trajectory starts at 600 K.
 The first pattern that has the phase starts it from your structure, and each later one from its neighbour's answer.
+A fitted value goes to the next pattern with its own atom and phase, also where `prepare` renamed them.
+An atom or phase that `prepare` replaces by a new one under a new name starts from the values you gave.
 
 Without the function every pattern keeps both phases.
 Where the data show no CeO₂, its cell and widths are held, the fraction reads near zero, and `PHASE_UNCONSTRAINED` says so on each of those patterns.

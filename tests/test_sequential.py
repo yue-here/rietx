@@ -972,6 +972,26 @@ def test_a_value_a_hook_sets_on_the_cold_rung_wins_over_the_kept_hold(
     assert held == [None, 0.0, 0.005, 0.005]
 
 
+def test_a_tensor_a_hook_declares_keeps_the_fix_of_its_biso(thermal_patterns):
+    """``prepare`` is the other place a displacement changes form, and a fixed Biso
+    stays fixed there as it does in ``Refinement.edit`` (WP-2435).  La's, which
+    nobody fixed, is left to the plan."""
+    from rietx.schemas.structure import AnisoU
+
+    def prepare(index, data, structure, instrument):
+        phase = structure.phases[0]
+        for atom in phase.atoms:
+            atom.aniso = AnisoU.isotropic(0.006, phase.cell)
+
+    structure, instrument = _start_models()
+    la, b = structure.phases[0].atoms
+    la.biso.vary, b.biso.vary = None, False
+    runner = SequentialRefinement(structure, instrument)
+    runner.fit(thermal_patterns[:2], plan=_CHEAP, prepare=prepare)
+    assert [[a.aniso.u11.vary for a in s.phases[0].atoms]
+            for s in runner.fitted_structures] == [[None, False]] * 2
+
+
 def test_a_hold_the_carry_globs_exclude_restarts_on_every_rung(thermal_patterns):
     """The kept value is limited by ``carry`` as the warm start is: a path no
     glob carries holds the caller's value on the cold rung too."""

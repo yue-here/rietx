@@ -46,22 +46,33 @@ class ReflectionDifference:
     proportion to how much each one's whole intensity differs between the two
     models, so the parts add up to the total, and a line on which the models
     agree gets almost none.
+
+    Attributes
+    ----------
+    hkl
+        The leading model's strongest reflection at that d-spacing, or the rival's
+        where the leading model has none there.
+    line
+        The place of the emission line in the source's list. 0 is the primary line.
+    two_theta
+        Where the model draws the line, in degrees.
+    left_out
+        This line's share of ``RivalDifference.left_out``.
+    cell_of
+        The ``class_index`` of the model whose cell ``hkl`` refers to.
+    phase
+        The name of the phase the line belongs to, as the nuclear fit has it. Where
+        another phase has that name too, the phase's place in the list is added.
     """
 
-    #: the leader's strongest reflection at that d, or the rival's where the
-    #: leader lists none
     hkl: tuple[int, int, int]
-    #: the emission line's index, 0 the primary
     line: int
-    #: where the model draws it, ° 2θ
     two_theta: float
-    #: its part of :attr:`RivalDifference.left_out`
     left_out: float
-    #: the :attr:`~rietx.strategy.magnetic.MagneticTrial.class_index` of the
-    #: model whose cell ``hkl`` is stated in: the leader's, or the rival's for
-    #: a line the leader does not list
+    #: a :attr:`~rietx.strategy.magnetic.MagneticTrial.class_index`: the
+    #: leader's, or the rival's for a line the leader does not list
     cell_of: int
-    #: the phase the line belongs to, by its name in the nuclear fit.  It equals
+    #: It equals
     #: :attr:`~rietx.strategy.magnetic.MagneticSolution.phase` for a line of
     #: the solved phase alone, whose supercell carries a longer name at k ≠ 0.
     #: Another phase the fit holds, which two models can also refine
@@ -73,11 +84,11 @@ class ReflectionDifference:
 class RivalDifference:
     """How far one class's calculated pattern is from the leading class's.
 
-    ``left_out`` and ``fitted`` are Σ((y_rival − y_leader)/σ)² over the
-    channels the fit left out and over those it took, y the phases' calculated
+    ``left_out`` and ``fitted`` are Σ((y_rival − y_leader)/σ)², y the phases'
+    calculated
     intensity without the background, both models as they were ranked.  A
     ``left_out`` that is large beside ``fitted`` says the cut holds channels
-    that separate the two models, and ``reflections`` names them, largest first.
+    that separate the two models, and ``reflections`` names them.
 
     **A small number does not show that the cut was harmless.**  It compares
     two models with each other and neither with the data, so a line that every
@@ -86,9 +97,26 @@ class RivalDifference:
 
     σ in a fitted channel is the fit's.  In a channel left out it is
     :func:`sigma_left_out`'s, never the channel's own.
+
+    Attributes
+    ----------
+    leader
+        The ``class_index`` of the leading model, the one compared with.
+    left_out
+        The squared difference between the two calculated patterns, each point
+        divided by its σ, summed over the points the fit left out. It has no unit
+        and is not a χ².
+    fitted
+        The same sum over the points the fit used.
+    n_left_out
+        How many points the fit left out.
+    n_fitted
+        How many points the fit used.
+    reflections
+        The lines that ``left_out`` comes from, largest share first.
     """
 
-    #: ``class_index`` of the leading class, the eligible one with the highest ΔBIC
+    #: the eligible class with the highest ΔBIC
     leader: int
     left_out: float
     fitted: float

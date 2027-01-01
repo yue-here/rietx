@@ -320,7 +320,21 @@ A time budget of 0 is refused where it meant no limit.
 ``IndexingResult.engine_stats`` gains counts for trials a size cap dropped, and
 ``Provenance.notes`` gains ``max_ambiguity_index``.
 
-1.16 (WP-1910, by Mike's review on PR #2674).  The extinction screen's bound on its
+1.16 (#1059, Mike's ruling of 2026-12-23): a question nobody asked, a
+validation fit that stopped with an error, and a panel whose members disagree
+cap a cell at ``medium`` and no longer refute it.  Two caveats are new.
+``ambiguity_unchecked`` is written where the ambiguity check did not cover the
+cell, which was ``geometric_ambiguity``; that name now means that a partner was
+found, and refutes as before.  ``validation_raised`` is written where the
+validation fit raised, which was ``validation_failed``; that name now means
+that the fit ran and diverged, and refutes as before.  ``fom_panel_disagrees``
+left ``INDEX_REFUTING_CAVEATS``.  So a cell that two engines found and nothing
+speaks against, ``low`` under 1.15 on one of these three alone, grades
+``medium``.  ``high`` still needs zero caveats, so no cell reaches
+``best_or_none()`` that did not before.  No threshold and no rank moves, and
+``MIN_AGREEMENT`` stays 2.
+
+Also in 1.16 (WP-1910, by Mike's review on PR #2674).  The extinction screen's bound on its
 reference fit, ``REFERENCE_NET_RWP_MAX``, is 0.55, where it was 0.7071.  Past it, or where
 a fit raised, the cell-free fit starts again from the given a, b and c times 0.99, 0.995,
 1.005 and 1.01 (``PREFIT_RESTART_SCALES``), and the start with the lowest Rwp is screened.

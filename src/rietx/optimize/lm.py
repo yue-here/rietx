@@ -133,7 +133,7 @@ from typing import Callable
 import numpy as np
 from scipy import sparse
 from scipy.linalg import LinAlgError, cho_factor
-from scipy.optimize import lsq_linear, nnls
+from scipy.optimize import nnls
 
 from ..backend.linalg64 import require_fp64, to_host_fp64
 from . import bccg, interior, lapack, statistics
@@ -1105,7 +1105,7 @@ def _limits_holding(ineqs: list[LinearInequality], x: np.ndarray,
     n_rows = len(G)
     holds = z[n_rows:] > 0.0
     top = float(np.max(z, initial=0.0))
-    if top > 0.0 and np.linalg.matrix_rank(N) < N.shape[1]:
+    if top > 0.0 and lapack.matrix_rank(N) < N.shape[1]:
         for j in range(len(touched)):
             c = np.zeros(N.shape[1])
             c[n_rows + j] = 1.0
@@ -1624,10 +1624,10 @@ def _solve_step(A: np.ndarray, b: np.ndarray, lam: float, x: np.ndarray,
     R = root[:, None] * Vk.T
     c = (Vk.T @ b_s) / root
     lb, ub = (lo - x) * d, (hi - x) * d
-    out = lsq_linear(R, c, bounds=(lb, ub), method="bvls")
-    side[out.active_mask < 0] = -1
-    side[out.active_mask > 0] = 1
-    return out.x * inv_d, side
+    y, held = lapack.lsq_linear(R, c, lb, ub)
+    side[held < 0] = -1
+    side[held > 0] = 1
+    return y * inv_d, side
 
 
 class _NoConstrainedStep(RuntimeError):

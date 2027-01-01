@@ -1,10 +1,11 @@
 {
  "comment": "rx.diagnostics_summary over rietx.viz.compare.STANDARDS' reference fits, a prompt and never a verdict (tests/suite_alarms.py). Re-pin with python -m tests.suite_alarms --write.",
- "written_on": "win32/AMD64, rietx 1.15.0.dev0",
+ "written_on": "win32/AMD64, rietx 1.15.0",
  "standards": {
   "brucite": {
    "BISO_UNUSUALLY_LARGE": "info",
    "BOUND_HIT": "warning",
+   "COVARIANCE_DIRECTION_DISCARDED": "warning",
    "DISPERSION_NEGLECTED": "info",
    "FLAT_DIRECTION": "warning",
    "FLOOR_HIT": "warning",
@@ -12,6 +13,7 @@
    "INSTRUMENT_WIDTH_HELD": "warning"
   },
   "corundum": {
+   "COVARIANCE_DIRECTION_DISCARDED": "warning",
    "DISPERSION_NEGLECTED": "info",
    "FLAT_DIRECTION": "warning",
    "FLOOR_HIT": "warning",
@@ -60,6 +62,7 @@
   "BOUND_HIT": 1,
   "CAPILLARY_OFFSET_UNAVAILABLE": 2,
   "CONSTRAINT_ACTIVE": 2,
+  "COVARIANCE_DIRECTION_DISCARDED": 2,
   "DISPERSION_NEGLECTED": 8,
   "FLAT_DIRECTION": 4,
   "FLOOR_HIT": 4,
@@ -76,8 +79,8 @@
   "qpa": 0.75,
   "structure": 0.75,
   "cell": 0.5,
-  "microstructure": 2.5,
-  "calibration": 2.75,
+  "microstructure": 2.75,
+  "calibration": 3.0,
   "magnetic": 0.625
  }
 }

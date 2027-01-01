@@ -861,8 +861,8 @@ def candidate_diagnostics(cand) -> list[Diagnostic]:
     # count outside de Wolff's window is said, at ``info``, rather than lost
     validation = cand.pawley
     in_window = outside = 0
-    # a diverged fit is as unread as a failed one: consensus.caveats_for
-    # reports both as validation_failed, and this block must not say otherwise
+    # a diverged fit's counts are as unread as a raised one's:
+    # consensus.caveats_for reads neither, and this block must not say otherwise
     if validation is not None and validation.status not in ("failed", "diverged"):
         if validation.absent_source == "line_screen":
             in_window = validation.predicted_but_absent_uncancellable_in_window or 0
@@ -1002,7 +1002,24 @@ def index_diagnostics(result) -> list[Diagnostic]:
             suggestion=("Read search_complete before you treat the absence as "
                         "evidence.")))
 
-    if not result.validated:
+    raised = [c for c in result.candidates
+              if c.pawley is not None and c.pawley.status == "failed"]
+    if not result.validated and raised:
+        errors = dict.fromkeys(d.message for c in raised
+                               for d in c.pawley.diagnostics
+                               if d.code == "INDEX_VALIDATION_FAILED")
+        out.append(Diagnostic(
+            level="warning", code="INDEX_NOT_VALIDATED",
+            message=(f"Every whole-pattern fit that ran stopped with an error "
+                     f"({len(raised)}), so no candidate was tested against the "
+                     "whole profile."),
+            where=[f"{len(result.candidates)} candidate(s), none tested",
+                   *list(errors)[:1]],
+            suggestion=("Read the error first. What every fit shares, "
+                        "the pattern, two_theta_limits and the instrument, "
+                        "can fail all candidates alike. Each candidate's "
+                        "pawley.diagnostics carries its own error.")))
+    elif not result.validated:
         out.append(Diagnostic(
             level="warning", code="INDEX_NOT_VALIDATED",
             message=("No whole-pattern fit ran, so no candidate was tested "

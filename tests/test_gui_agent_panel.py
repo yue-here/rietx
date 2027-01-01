@@ -284,6 +284,10 @@ COMMITS = {
     ("PATCH", "/api/instrument"): lambda s: {
         "instrument": s.project.refinement.instrument.model_dump(mode="json")},
     ("POST", "/api/structure/aniso"): lambda s: {"path": "phases.0.atoms.CA1", "on": True},
+    ("POST", "/api/structure/feature"): lambda s: {
+        "phase": 0, "feature": "stephens_strain"},
+    ("POST", "/api/instrument/feature"): lambda s: {
+        "feature": "peak", "two_theta": float(s.project.data.two_theta[5])},
     ("POST", "/api/structure/position"): lambda s: {
         "atom": "phases.0.atoms.O5", "xyz": [0.33, 0.48, 0.25]},
     ("POST", "/api/structure/method"): lambda s: {"phase": 0, "method": "pawley"},
@@ -917,6 +921,147 @@ def test_an_agent_is_told_when_the_window_has_another_project(window, tmp_path):
         with pytest.raises(AttachError, match="attach"):
             call()
     assert session.agent()["attached"] is False
+
+
+def test_an_agents_fit_goes_on_while_the_person_looks_at_another_project(
+        window, tmp_path, monkeypatch):  # noqa: F811
+    """WP-2438: a click in the project bar left the fit running and lost to the
+    window. The other project is a copy the person saved, whose steps begin as
+    these do, so it could take the agent's steps for its own."""
+    monkeypatch.setenv("RIETX_TELEMETRY", "1")
+    session, state, _ = window
+    mine, other = session.project.path, tmp_path / "other.rex"
+    shutil.copytree(mine, other)
+    live = attach(state_dir=state)
+    copy = live.copy_project()
+    live.working("From a worse start")
+    let_go = _fit_standing_at(1, copy, plan="mccusker_default")
+    session.agent_note({"text": "wait for me"})
+    session.project_open({"path": str(other)})
+    # nothing of it is said of the project on screen
+    assert session.agent_live({})["run"] is None and session.agent()["rows"] == []
+    assert not session.agent()["attached"]
+
+    def row(path):
+        listed = session.projects()
+        return next(r for r in [*listed["projects"], *listed["elsewhere"]]
+                    if r["path"] == str(path.resolve()))
+
+    under = row(mine)["copies"]
+    assert [(c["title"], c["run"]["index"], c["path"]) for c in under] == [
+        ("From a worse start", 1, str(copy.path))]
+    assert row(other)["copies"] == []
+    # it is told so, and is not sent on to the project on screen
+    steps = len(session.project.history)
+    for call in (lambda: live.propose(copy, "w", title="t"), lambda: live.wait_for_reply(0)):
+        with pytest.raises(AttachError, match="a fit running in it goes on") as exc:
+            call()
+        assert exc.value.code == "OTHER_PROJECT"
+    assert len(session.project.history) == steps
+
+    session.project_open({"path": str(mine)})
+    assert session.agent_live({})["run"]["index"] == 1
+    assert session.agent()["agent"]["title"] == "From a worse start"
+    assert [r.text for r in live.wait_for_reply(0)] == ["wait for me"]
+    assert let_go() == []
+    assert session.agent_live({})["run"] is None
+    assert [r["kind"] for r in session.agent()["rows"]] == ["fit"]
+    live.propose(copy, "it fits from there too", title="A worse start ends in one place")
+    done = row(mine)["copies"][0]
+    assert (done["title"], done["run"]) == ("A worse start ends in one place", None)
+    assert done["rwp"] == copy.history["head"].metrics.statistics.rwp
+
+
+def test_an_agent_goes_on_with_a_project_the_person_renamed(window, tmp_path):  # noqa: F811
+    """The agent names the project by where it was, and no project can be opened
+    there again, so a refusal would never end."""
+    session, state, _ = window
+    old = session.project.path
+    live = attach(state_dir=state)
+    copy = live.copy_project()
+    session.project_rename({"name": "renamed"})
+    new = session.project.path
+    session.agent_note({"text": "I renamed it"})
+    assert [r.text for r in live.wait_for_reply(0)] == ["I renamed it"]
+    assert live.copy_project().path.name == "renamed.rex"
+    copy.refinement.set_values({"instrument.zero_shift": 0.03})
+    assert live.propose(copy, "why", title="From before the rename").node in session.project.history.nodes
+    # it is this project's old name and no other's
+    shutil.copytree(new, tmp_path / "other.rex")
+    session.project_open({"path": str(tmp_path / "other.rex")})
+    with pytest.raises(AttachError) as exc:
+        live.wait_for_reply(0)
+    assert exc.value.code == "OTHER_PROJECT"
+    # an agent at a project opened since at the old place means that one
+    shutil.copytree(new, old)
+    session.project_open({"path": str(old)})
+    attach(state_dir=state)
+    session.project_open({"path": str(new)})
+    with pytest.raises(GuiError) as err:
+        session.agents_project(str(old))
+    assert err.value.code == "OTHER_PROJECT"
+
+
+def test_a_note_is_not_told_to_another_projects_agent(window, tmp_path, monkeypatch):  # noqa: F811
+    """A switch as a stop is looked up: the agent that is told is the one whose
+    fit was stopped."""
+    import rietx.gui.session as gui_session
+
+    session, state, _ = window
+    mine, other = session.project.path, tmp_path / "other.rex"
+    shutil.copytree(mine, other)
+    session.project_open({"path": str(other)})
+    attach(state_dir=state)
+    session.project_open({"path": str(mine)})
+    copy = attach(state_dir=state).copy_project()
+    (copy.path / "live" / "a run").mkdir(parents=True)
+
+    def asked(folder, who):
+        session.project_open({"path": str(other)})
+
+    monkeypatch.setattr(gui_session.runs, "request_cancel", asked)
+    session.agent_stop({"run": gui_session.runs.run_id_for(copy.path / "live" / "a run")})
+    assert session._desk.unread() == []
+    session.project_open({"path": str(mine)})
+    assert [i["kind"] for i in session._desk.unread()] == ["stopped"]
+
+
+def test_a_note_sent_as_the_project_closes_waits_for_it(window, tmp_path):  # noqa: F811
+    """The wait that ends because another project opened gave the note to nobody
+    and called it read."""
+    session, state, _ = window
+    mine = session.project.path
+    shutil.copytree(mine, tmp_path / "other.rex")
+    live = attach(state_dir=state)
+    waiter = threading.Thread(target=lambda: pytest.raises(AttachError, live.wait_for_reply, 30))
+    waiter.start()
+    while session.agent()["agent"]["state"] != "waiting":
+        time.sleep(0.02)
+    with session._cond:     # both before the wait looks again
+        session.agent_note({"text": "one more thing"})
+        session.project_open({"path": str(tmp_path / "other.rex")})
+    waiter.join(20)
+    session.project_open({"path": str(mine)})
+    assert session.agent()["notes"][0]["read"] is False
+    assert [r.text for r in live.wait_for_reply(0)] == ["one more thing"]
+
+
+def test_the_agent_of_a_project_made_anew_in_its_folder_is_not_its_agent(window, tmp_path):  # noqa: F811
+    session, state, _ = window
+    mine = session.project.path
+    shutil.copytree(mine, tmp_path / "other.rex")
+    attach(state_dir=state).copy_project()
+    session.project_close()
+    session.project_open({"path": str(mine)})
+    assert session.agent()["attached"]
+    session.project_open({"path": str(tmp_path / "other.rex")})
+    log = mine / "history.jsonl"
+    text = log.read_text(encoding="utf-8")
+    made = re.search(r'"created_utc":\s*"([^"]+)"', text).group(1)
+    log.write_text(text.replace(made, "2020-01-01T00:00:00+00:00", 1), encoding="utf-8")
+    session.project_open({"path": str(mine)})
+    assert not session.agent()["attached"]
+    assert session.projects()["projects"][0]["copies"] == []
 
 
 def test_a_window_that_lost_the_project_takes_no_proposal(window):  # noqa: F811
