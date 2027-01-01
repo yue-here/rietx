@@ -9,6 +9,10 @@ The choice is about what the background is allowed to imitate.
 `Instrument.background` is a union discriminated on `kind`.
 `BackgroundChebyshev.kind`, `BackgroundPSpline.kind`, `BackgroundFixedPlusChebyshev.kind` and `BackgroundManual.kind` make a saved instrument come back as the model it was.
 
+A parameter path names a term by its number, so `instrument.background.c3` is another quantity in another kind of background.
+When `Refinement.edit` changes the kind, it drops each tie and restraint on the old terms, and a warning names them.
+A background replaced in `ref.instrument` itself is refused at the next fit where a tie or a restraint names one of its terms.
+
 ## Chebyshev polynomial
 
 `BackgroundChebyshev` is a shifted Chebyshev polynomial over the fitted range.
@@ -33,6 +37,10 @@ It does not make the penalty's cost independent of the counts: on a well-counted
 
 The air term is absent unless you declare it, for example with `Parameter(value=1e-3, min=0.0)`.
 Absent, it has no parameter name, so no plan can free it.
+
+Adding or removing a knot renumbers the coefficients after it.
+`Refinement.edit` moves each tie and restraint to its coefficient's new number, a coefficient told by the knots its cubic stands on.
+One on a cubic that the new knots do not have is dropped, and a warning names it.
 
 `BackgroundPSpline.for_range` builds uniform knots over a 2θ range, about `knot_step_deg` apart (default 5°), with no air term.
 
@@ -136,6 +144,6 @@ assert bkg.curve == "cubic"
 
 To fix a height you trust, set it fixed: `ref.set_vary("instrument.background.h2", False)`, which `ref.hold` also does.
 Adding or deleting a point renumbers the heights after it.
-A fix is the height's own setting, so it moves with its point, and `Refinement.edit` moves each tie and free path to its point's new number, a point told by its 2θ.
+A fix is the height's own setting, so it moves with its point, and `Refinement.edit` moves each tie, restraint and free path to its point's new number, a point told by its 2θ.
 The report names every held height (`BACKGROUND_POINTS_HELD`), since the background-absorption screen cannot see one.
 It warns where a held point sits above the data (`BACKGROUND_POINT_ABOVE_DATA`).

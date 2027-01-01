@@ -222,7 +222,9 @@ describe("the rebuilt frame's one-column threshold (WP-2231)", () => {
       fileURLToPath(new URL("../next/Frame.svelte", import.meta.url)), "utf-8");
     expect(svelte).toContain("frameStacks(windowWidth, graphsMin, modelMin)");
     expect(svelte).toContain("keep={stacked ? FRAME_MIN_HEIGHT : graphsMin}");
-    expect(svelte).toContain('setProperty("--frame-min-width", `${graphsMin}px`)');
+    // the window's own floor never passes the default stop's: a window that
+    // narrow has its graph tabs in the rail, whatever the words' size
+    expect(svelte).toContain("Math.min(graphsMin, GRAPHS_MIN_BY_DENSITY.default)");
   });
 
   // the model's floor is the action bar at its narrowest at the stop's

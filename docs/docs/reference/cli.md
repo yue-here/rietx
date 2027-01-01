@@ -96,7 +96,7 @@ Exit 0 says that something was printed, not that a cell is right.
 Each row prints its grade and the caveats that hold it down, and choosing among the rows is yours.
 To branch on the grade, write the result with `--json` and read each candidate's `confidence`, or call [`IndexingResult.best_or_none`](indexing.md#the-result-object) from Python.
 
-This run on the round-robin corundum scan took the 45 s it was given (2026-12-22, a Windows desktop):
+This run on the round-robin corundum scan took the 45 s it was given (2026-12-24, a Linux workstation):
 
 ```console
 $ rietx index corundum.prn --wavelength 1.540596 --systems trigonal --total-budget 45
@@ -104,14 +104,14 @@ engines: dichotomy, svd, trial_error   systems: trigonal   lines: 63   validated
 search INCOMPLETE in: trigonal — a negative result there is not evidence
 
  1. [ low  ] trigonal R   4.75954 4.75954 12.99279 Å  90.000 90.000 120.000°   V = 254.90 Å³
-      found by dichotomy;  indexed 44/63 lines;  chi2_red 1.14;  Pawley Rwp 0.2610, 17 of 70 lines absent
-      not higher because: engines_disagree, geometric_ambiguity, fom_panel_disagrees, indexed_lines_low, search_incomplete, shift_allowance_assumed
+      found by dichotomy (one engine found it, so it grades low);  indexed 44/63 lines;  chi2_red 1.14;  Pawley Rwp 0.2610, 17 of 70 lines absent
+      not higher because: engines_disagree, ambiguity_unchecked, fom_panel_disagrees, indexed_lines_low, search_incomplete, shift_allowance_assumed
 ...
 $ echo $?
 0
 ```
 
-The corundum cell is candidate 1, and its row grades it `low` with six caveats.
+The corundum cell is candidate 1, and it grades `low` because one engine found it; none of its six caveats speaks against the cell.
 The list and the ranking depend on the wall clock a run is given, so a second run can differ.
 
 ## `rietx watch`
@@ -149,6 +149,7 @@ $ rietx watch ./my_sample.rex/live
 The list is one panel and the selected run is the other.
 With no run in the URL the page follows the newest run, so opening it beside an agent's job shows what is happening now.
 Selecting a run pins it.
+The list holds the 500 runs written to last, and in a folder with more the top bar says how many there are.
 
 The list has seven columns:
 
@@ -276,7 +277,7 @@ These routes carry everything the page shows, and any of them can be read direct
 
 | Route | Returns |
 |---|---|
-| `/api/runs` | every run under the scanned root, with its state |
+| `/api/runs` | the runs the page lists, each with its state, and how many there are |
 | `/api/run/<id>` | one run's row |
 | `/api/run/<id>/events?offset=&limit=&end=` | events from a byte offset, with the next offset. `limit` keeps the newest that many and counts the rest in `skipped`; `end=1` starts from the end of the file |
 | `/api/run/<id>/snapshot` | the stage's curves, ticks and statistics as JSON |
@@ -531,7 +532,7 @@ A project that will not open exits 2 and prints the reason.
 | `--port N` | the port to serve on (default 8731) |
 | `--no-open` | do not open a browser |
 | `--scratch` | open a copy of the project in a temporary directory; the project you named is never written to |
-| `--watch` | follow a project another process is refining, or the newest run in a folder, and change nothing in it; needs the path, and a project's need not exist yet |
+| `--watch` | follow a project another process is refining, or the runs in a folder, the newest first, and change nothing in it; needs the path, and a project's need not exist yet |
 | `--state-dir PATH` | keep the recent list and the theme here; default `$RIETX_STATE_DIR`, else `~/.rietx` |
 | `--machine` | print one JSON boot line (`url`, `port`, `project`, `pid`, `scratch_of`) and nothing else, for a supervising process; `url` carries {ref}`the key <gui-key>` |
 | `--backend`, `--solver` | the Jacobian backend and the least-squares driver, by the names `capabilities()` reports |

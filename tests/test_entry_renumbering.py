@@ -20,13 +20,27 @@ from __future__ import annotations
 
 import warnings
 
+import numpy as np
 import pytest
 
 import rietx as rx
-from rietx.crystallography.bodies import add_body
+from rietx.crystallography.bodies import add_body, body_from_atoms
 from rietx.schemas.common import Parameter
-from rietx.schemas.instrument import BackgroundManual, HumpComponent
+from rietx.schemas.instrument import (
+    BackgroundManual,
+    EmissionLine,
+    HumpComponent,
+    RoughnessSuortti,
+)
 from rietx.schemas.peak_equation import PeakEquation
+from rietx.schemas.structure import (
+    AnisoU,
+    BodyTorsion,
+    LinearRestraint,
+    PreferredOrientation,
+    SphericalHarmonicTexture,
+    ValueRestraint,
+)
 from tests.test_schemas import make_lab6
 
 H = "instrument.background.h{}"
@@ -265,6 +279,341 @@ def test_a_line_inserted_ahead_of_a_held_secondary_carries_its_hold():
     assert "instrument.source.lines.1.weight" not in _fixed(ref)
 
 
+# ----------------------------------------------------------------------
+# restraints, free rows and rows that go with no list to follow (WP-2378)
+#
+# Each restraint is told by its target, since its path is what moves.
+# ----------------------------------------------------------------------
+C = "instrument.extra_components.{}.{}"
+
+
+def _humps(*places):
+    return [HumpComponent(position=Parameter(value=p), height=Parameter(value=10.0, min=0.0),
+                          fwhm=Parameter(value=5.0, min=1.0)) for p in places]
+
+
+def _with_humps(*places) -> rx.Refinement:
+    ref = _refinement()
+    ins = ref.instrument.model_copy(deep=True)
+    ins.extra_components = _humps(*places)
+    ref.edit(instrument=ins)
+    return ref
+
+
+def _restrain(ref, *paths, terms=()) -> None:
+    s = ref.structure.model_copy(deep=True)
+    s.phases[0].restraints = [ValueRestraint(path=p, target=float(k), sigma=1.0)
+                              for k, p in enumerate(paths)]
+    s.restraints = [LinearRestraint(terms=list(terms), sigma=1.0)] if terms else []
+    ref.edit(structure=s)
+
+
+def _restrained(ref) -> dict[float, str]:
+    return {r.target: r.path for r in ref.structure.phases[0].restraints}
+
+
+def _changed(ref, change) -> list[str]:
+    """``change`` applied to copies of both models, those it changed edited in."""
+    models = {"instrument": ref.instrument.model_copy(deep=True),
+              "structure": ref.structure.model_copy(deep=True)}
+    change(models["instrument"], models["structure"])
+    return _edit(ref, **{k: m for k, m in models.items() if m != getattr(ref, k)})
+
+
+def test_restraints_follow_a_component_and_leave_with_it():
+    """Before, every restraint kept its number, so the one on the 22° hump pulled the
+    32° hump after the 12° one was deleted, and nothing said so."""
+    ref = _with_humps(12.0, 22.0, 32.0)
+    _restrain(ref, *(C.format(i, "height") for i in range(3)),
+              terms=[(C.format(1, "fwhm"), 2.0), (C.format(2, "fwhm"), 3.0)])
+    dropped = _changed(ref, lambda ins, s: ins.extra_components.pop(0))
+    assert _restrained(ref) == {1.0: C.format(0, "height"), 2.0: C.format(1, "height")}
+    assert ref.structure.restraints[0].terms == [(C.format(0, "fwhm"), 2.0),
+                                                 (C.format(1, "fwhm"), 3.0)]
+    assert len(dropped) == 1 and C.format(0, "height") in dropped[0]
+    # the last one too, whose number no other component takes
+    dropped = _changed(ref, lambda ins, s: ins.extra_components.pop(1))
+    assert _restrained(ref) == {1.0: C.format(0, "height")} and not ref.structure.restraints
+    assert len(dropped) == 1 and "2 restraint(s)" in dropped[0]
+
+
+@pytest.mark.parametrize("route", ["edit", "a series' prepare"])
+def test_the_restrained_fit_after_a_delete_pulls_the_component_it_was_written_for(route):
+    """The fit, end to end: 22° is held at the height its restraint names, a value the
+    data do not give it, and 32° goes to its own.  Before, 22° went to 44 and 32° was
+    held at 25.  A series' ``prepare`` hook edits the models it is handed, and its
+    restraints are carried the same way."""
+    ref = _with_humps(12.0, 22.0, 32.0)
+    _restrain(ref, C.format(1, "height"))
+    ref.structure.phases[0].restraints[0].target = 25.0
+    ref.structure.phases[0].restraints[0].sigma = 1e-4
+    if route == "edit":
+        _changed(ref, lambda ins, s: ins.extra_components.pop(0))
+    tt = np.arange(8.0, 45.0, 0.05)
+    y = np.asarray(ref.predict(tt)) + 100.0
+    data = rx.PatternData(two_theta=tt.tolist(), intensity=y.tolist(), sigma=np.sqrt(y).tolist())
+    plan = rx.RefinementPlan(stages=[rx.Stage(
+        "heights", [C.format("*", "height"), H.format("*")])])
+    if route == "edit":
+        ref.fit(data, plan=plan)
+        first, second = (c.height.value for c in ref.instrument.extra_components)
+    else:
+        with pytest.warns(UserWarning, match="after prepare.*extra_components.0.height"):
+            chain = rx.SequentialRefinement(ref.structure, ref.instrument)
+            series = chain.fit([data], plan=plan, prepare=lambda i, d, s, ins:
+                               ins.extra_components.pop(0))
+        first, second = (series.trajectory(C.format(k, "height")).value[0] for k in (0, 1))
+    assert first == pytest.approx(25.0, abs=0.01) and abs(second - 25.0) > 5.0
+
+
+def test_a_restraint_the_caller_renumbered_is_read_as_written():
+    """A careful caller corrects the paths in the same edit, which worked before."""
+    ref = _with_humps(12.0, 22.0, 32.0)
+    _restrain(ref, *(C.format(i, "height") for i in range(3)))
+
+    def change(ins, s):
+        ins.extra_components.pop(0)
+        s.phases[0].restraints = [ValueRestraint(path=C.format(i, "height"), target=i + 1.0,
+                                                 sigma=1.0) for i in range(2)]
+        s.phases[0].restraints.append(
+            ValueRestraint(path=C.format(0, "fwhm"), target=9.0, sigma=1.0))
+    assert not _changed(ref, change)
+    assert _restrained(ref) == {1.0: C.format(0, "height"), 2.0: C.format(1, "height"),
+                                9.0: C.format(0, "fwhm")}
+
+
+def test_a_restraint_changed_beside_the_delete_that_moves_it_refuses_the_edit():
+    ref = _with_humps(12.0, 22.0)
+    _restrain(ref, C.format(1, "height"))
+    before = ref.instrument.model_copy(deep=True)
+
+    def change(ins, s):
+        ins.extra_components.pop(0)
+        s.phases[0].restraints[0].target = 7.0
+    with pytest.raises(ValueError, match="could mean either"):
+        _changed(ref, change)
+    assert ref.instrument == before and _restrained(ref) == {0.0: C.format(1, "height")}
+
+
+@pytest.mark.parametrize("how", ["tie", "restraint"])
+def test_one_of_two_alike_deleted_is_refused_until_they_are_told_apart(how):
+    """Two humps holding the same numbers.  The edit dropped the tie on each, though
+    one of them is still there.  A label tells them apart, and then the tie or
+    restraint on the one that stays follows it."""
+    ref = _with_humps(20.0, 20.0)
+    path = C.format(1, "fwhm")
+    if how == "tie":
+        ref.tie(path, {"phases.0.scale": 5.0 / ref.structure.phases[0].scale.value})
+    else:
+        _restrain(ref, path)
+    before = ref.instrument.model_copy(deep=True)
+    with pytest.raises(ValueError, match="hold the same values.*label"):
+        _changed(ref, lambda ins, s: ins.extra_components.pop(0))
+    assert ref.instrument == before
+    assert set(ref._ties) == ({path} if how == "tie" else set())
+
+    def name(ins, s):
+        ins.extra_components[0].label = "stray"
+    assert not _changed(ref, name)
+    assert not _changed(ref, lambda ins, s: ins.extra_components.pop(0))
+    now = C.format(0, "fwhm")
+    assert (set(ref._ties) == {now}) if how == "tie" else (_restrained(ref) == {0.0: now})
+
+
+def test_an_instrument_without_esds_holds_the_same_components():
+    """A history step stores no esd, so an instrument read from one has none.  Its
+    components are the working ones, and a tie on the second follows it (WP-2429)."""
+    ref = _with_humps(12.0, 22.0)
+    ref.tie(C.format(1, "fwhm"), {"phases.0.scale": 5.0 / ref.structure.phases[0].scale.value})
+    for hump in ref.instrument.extra_components:
+        hump.height.stderr = 0.5
+
+    def cut(ins, s):
+        for hump in ins.extra_components:
+            hump.height.stderr = None
+        ins.extra_components.pop(0)
+    assert not _changed(ref, cut)
+    assert set(ref._ties) == {C.format(0, "fwhm")}
+
+
+def test_a_double_added_leaves_the_tie_on_the_first():
+    """A copy appended was read as one entry gone and two come, and refused."""
+    ref = _with_humps(20.0)
+    ref.tie(C.format(0, "fwhm"), {"phases.0.scale": 5.0 / ref.structure.phases[0].scale.value})
+    assert not _changed(ref, lambda ins, s: ins.extra_components.extend(_humps(20.0)))
+    assert set(ref._ties) == {C.format(0, "fwhm")}
+
+
+def _line(wavelength, weight):
+    return EmissionLine(wavelength=Parameter(value=wavelength),
+                        weight=Parameter(value=weight, min=0.0))
+
+
+def test_a_restraint_follows_an_emission_line_a_height_and_a_peak_equation():
+    ref = _refinement()
+
+    def add(ins, s):
+        ins.source.lines += [_line(0.71, 0.5), _line(0.63, 0.1)]
+        s.phases[0].peak_equations = [
+            PeakEquation(target=t, expression=f"a{k}",
+                         coefficients={f"a{k}": Parameter(value=0.0)})
+            for k, t in enumerate(("shift", "lor_fwhm"))]
+    _changed(ref, add)
+    _restrain(ref, "instrument.source.lines.2.weight", H.format(3),
+              "phases.0.peak_equations.1.a1")
+
+    def cut(ins, s):
+        del ins.source.lines[1], s.phases[0].peak_equations[0]
+        ins.background = BackgroundManual(two_theta=[5.0, 30.0, 45.0], heights=[
+            ins.background.heights[k] for k in (0, 2, 3)])
+    assert not _changed(ref, cut)
+    assert _restrained(ref) == {0.0: "instrument.source.lines.1.weight", 1.0: H.format(2),
+                                2.0: "phases.0.peak_equations.0.a1"}
+
+
+def test_what_names_a_rigid_body_follows_it():
+    """A body's path counts bodies, and its name says which it is."""
+    phase = make_lab6().phases[0]
+    phase = phase.model_copy(update={"space_group": "P 1", "atoms": [
+        rx.Atom(label=f"{x}{k}", species="C", x=Parameter(value=0.1 + 0.4 * n),
+                y=Parameter(value=0.1 + 0.1 * k), z=Parameter(value=0.2 + 0.07 * k * k))
+        for n, x in enumerate("AB") for k in range(3)]}, deep=True)
+    phase.rigid_bodies = [body_from_atoms(phase, [f"{x}{k}" for k in range(3)], x) for x in "AB"]
+    phase.rigid_bodies[1].torsions = [
+        BodyTorsion(name=n, axis=("B0", "B1"), moves=["B2"]) for n in ("t", "u")]
+    ref = rx.Refinement(rx.Structure(phases=[phase]), rx.Instrument.debye_scherrer(
+        wavelength=0.7), history=False)
+    B = "phases.0.rigid_bodies.{}."
+    _restrain(ref, B.format(1) + "origin.x", B.format(0) + "origin.x")
+    ref._free_paths = [B.format(1) + "rotation.0", B.format(0) + "rotation.1",
+                       B.format(1) + "torsions.1.twist"]
+
+    def cut(ins, s):
+        del s.phases[0].rigid_bodies[0]
+        del s.phases[0].rigid_bodies[0].torsions[0]
+    assert len(_changed(ref, cut)) == 1
+    assert _restrained(ref) == {0.0: B.format(0) + "origin.x"}
+    assert ref._free_paths == [B.format(0) + "rotation.0", B.format(0) + "torsions.0.twist"]
+
+
+def test_a_distortion_mode_is_told_by_what_names_it():
+    from rietx.crystallography.twins import entry_moves, renumber_entry
+    from tests.test_distortion_block import _instrument, _phase
+
+    phase = _phase(0.0)
+    [mode] = phase.distortion_modes.modes
+    old = rx.Structure(phases=[phase]).model_copy(deep=True)
+    old.phases[0].distortion_modes.modes = [
+        mode.model_copy(update={"index": k}, deep=True) for k in range(3)]
+    new = old.model_copy(deep=True)
+    del new.phases[0].distortion_modes.modes[0]
+    ins = _instrument()
+    at = "phases.0.distortion_modes.modes.{}.amplitude"
+    moves = entry_moves(old, new, ins, ins)
+    assert [renumber_entry(at.format(k), moves) for k in range(3)] == [
+        None, at.format(0), at.format(1)]
+
+
+def _switch(field, value):
+    """A phase's correction, put on where it is off and taken off where it is on."""
+    def change(ins, s):
+        phase = s.phases[0]
+        setattr(phase, field, value() if getattr(phase, field) is None else None)
+    return change
+
+
+def _aniso(ins, s):
+    atom = s.phases[0].atoms[1]
+    atom.aniso = AnisoU.isotropic(0.01, s.phases[0].cell) if atom.aniso is None else None
+
+
+def _roughness(ins, s):
+    ins.geometry.surface_roughness = (
+        RoughnessSuortti() if ins.geometry.surface_roughness is None else None)
+
+
+def _last_hump(ins, s):
+    if ins.extra_components:
+        ins.extra_components.pop()
+    else:
+        ins.extra_components = _humps(20.0)
+
+
+def _second_phase(ins, s):
+    if len(s.phases) == 2:
+        s.phases.pop()
+    else:
+        s.phases.append(s.phases[0].model_copy(update={"name": "two"}, deep=True))
+
+
+@pytest.mark.parametrize("change, row", [
+    (_switch("extinction", lambda: Parameter(value=0.0)), "phases.0.extinction"),
+    (_switch("preferred_orientation", lambda: PreferredOrientation(axis=(0, 0, 1))),
+     "phases.0.preferred_orientation.r"),
+    (_aniso, "phases.0.atoms.B.adp.0"),
+    (_roughness, "instrument.geometry.surface_roughness.a"),
+    (_last_hump, C.format(0, "height")), (_second_phase, "phases.1.scale")],
+    ids=["extinction", "orientation", "tensor", "roughness", "component", "phase"])
+def test_a_row_switched_off_and_on_comes_back_left_to_the_plan(change, row):
+    """What a run left free is that parameter's, and goes with it.  It stayed in the
+    free set, so the next stage refined a row nobody had asked for.  A restraint on
+    it goes too: one left stopped the next fit."""
+    ref = rx.Refinement(make_lab6(), rx.Instrument.model_validate(
+        rx.Instrument.debye_scherrer(wavelength=0.7).model_dump()
+        | {"geometry": {"kind": "bragg_brentano", "goniometer_radius_mm": 217.5}}),
+        history=False)
+    _changed(ref, change)
+    _restrain(ref, row, "phases.0.scale")
+    assert ref._free_again([row, "phases.0.scale"]) == sorted([row, "phases.0.scale"])
+    dropped = _changed(ref, change)
+    assert len(dropped) == 1 and row in dropped[0]
+    assert list(_restrained(ref).values()) == ["phases.0.scale"]
+    _changed(ref, change)
+    assert row in {r.path for r in ref.parameters()}
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")          # nor a warning over a row that went
+        assert ref._working_table().free_paths == ["phases.0.scale"]
+
+
+@pytest.mark.parametrize("make, same, other, kept", [
+    (lambda axis: {"preferred_orientation": PreferredOrientation(axis=axis)},
+     (0, 0, 1), (1, 1, 0), []),
+    (lambda order: {"texture": SphericalHarmonicTexture(order=order)},
+     6, 8, ["phases.0.texture.c4_1", "phases.0.texture.c6_1"]),
+    (lambda order: {"texture": SphericalHarmonicTexture(order=order)},
+     6, 4, ["phases.0.texture.c4_1"])], ids=["axis", "higher order", "lower order"])
+def test_a_texture_keeps_the_free_rows_that_name_what_they_did(make, same, other, kept):
+    """r about another axis is another parameter under the same name.  c4_1 is degree
+    4 at any order."""
+    ref = _refinement()
+
+    def put(value):
+        return lambda ins, s: [setattr(s.phases[0], k, v) for k, v in make(value).items()]
+    _changed(ref, put(same))
+    rows = ref._free_again([r.path for r in ref.parameters()
+                            if ".texture." in r.path or r.path.endswith("orientation.r")])
+    assert rows
+    _changed(ref, put(same))
+    assert ref._free_paths == rows
+    _changed(ref, put(other))
+    assert ref._free_paths == kept
+
+
+def test_a_restraint_on_a_background_term_cut_off_is_dropped():
+    """A term's number is its order, so cutting the list short moves none."""
+    ref = _refinement()
+
+    def cheb(n):
+        def change(ins, s):
+            ins.background = rx.BackgroundChebyshev.with_terms(n)
+        return change
+    _changed(ref, cheb(5))
+    _restrain(ref, "instrument.background.c1", "instrument.background.c4")
+    dropped = _changed(ref, cheb(3))
+    assert len(dropped) == 1 and "instrument.background.c4" in dropped[0]
+    assert _restrained(ref) == {0.0: "instrument.background.c1"}
+
+
 def _three_bodies():
     """A ``Refinement`` on bodies A, B and C of one phase, C's turn tied to B's."""
     phase = make_lab6().phases[0].model_copy(update={"space_group": "P 1"})
@@ -388,5 +737,5 @@ def test_a_restraint_rewritten_with_its_bodies_is_refused_in_their_words():
     new = _with_bodies(ref, "C", "B", "A")
     new.phases[0].restraints = [
         ValueRestraint(path=f"{BODY.format(0)}.origin.x", target=0.7, sigma=0.01)]
-    with pytest.raises(ValueError, match="atoms, phases or bodies alone.*prepare hook leaves"):
+    with pytest.raises(ValueError, match="Make the other change alone"):
         ref.edit(structure=new)

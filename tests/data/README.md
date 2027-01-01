@@ -2292,6 +2292,15 @@ saved plan holds a literal, a set (`atoms.[01]`) and a wildcard that reached not
 is what 1.14.0 held at each node and what its fit of that plan gave. `documents.json` is the text document that rietx
 1.14.0 from PyPI drew at each node. `tests/test_stored_atom_places.py` opens it.
 
+## `stored_1_14_0_restraint_images/` — a history a 1.14.0 source wrote, whose restraints number their images
+
+`history.jsonl` written by the source tree of tag `v1.14.0` (its `src/` exported alone): a made-up Mn-O cell in
+`C 1 2/c 1` with a synthetic pattern computed by that same source. O1 starts beside the twofold axis as two half atoms
+and lands on it in the first fit; its occupancy is then restated, and later fits run, one with two anti-bump rows that
+1.14.0 built on the landed atom. It holds a bond, a tether, an anti-bump, an angle, a planarity and a torsion restraint,
+each naming its image by `op_index`. `expected.json` is the distance or angle 1.14.0 measured for each row at each step.
+No stored document in the tree named an image before. `tests/test_stored_restraint_images.py` opens it.
+
 ## `stored_1_14_0_bare_ion/` — a project a 1.14.0 source wrote, with `Moment(ion="Fe")`
 
 `project.json`, `history.jsonl` and `fef2.xye` of a project written by the source tree of tag `v1.14.0`

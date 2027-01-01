@@ -420,7 +420,9 @@ def build_report(result: RefinementResult, *, model=None, values=None,
         ``FitReport.residual_peaks``, in units of the esd of the intensity there.
     covariance
         The live covariance of the fit that produced ``result``, which
-        ``Refinement.report()`` passes and nothing serializes.  With it, a
+        ``Refinement.report()`` passes and nothing serializes.
+        ``JointRefinement.report()`` passes the pattern's part of the joint
+        covariance.  With it, a
         powder-degenerate moment pair whose moduli lie on a discarded
         direction still folds into its quadrature sum when the data determine
         that sum, and the moment arm propagates the esd of a

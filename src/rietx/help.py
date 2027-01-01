@@ -2010,11 +2010,23 @@ CELL_RELATION_HELP: dict[str, HelpEntry] = {
 #: no threshold.
 _CONFIDENCE_GATE = "reference/indexing.html#the-confidence-gate"
 
+#: What the grade ``medium`` says, in the manual's words.  No entry is about
+#: the grade itself, so two that a reader of one meets carry it: the caveat
+#: of a cell some engine missed, and the run no fit tested.
+_MEDIUM_MEANS = (
+    "`medium` means that nothing has been found against the cell so far. Several "
+    "cells can be `medium`, and the true one may not be listed."
+)
+
 INDEXING_CAVEAT_HELP: dict[str, HelpEntry] = {
     "engines_disagree": HelpEntry(
         title="Engines disagree",
         label="engines disagree",
-        description="Some engine that ran did not find this lattice. It caps the grade.",
+        description=(
+            "Some engine that ran did not find this lattice. It caps the grade. A cell "
+            "only one engine found grades low whatever its caveats. That is a label on a "
+            "listed cell, not evidence against it. " + _MEDIUM_MEANS
+        ),
         anchor=_CONFIDENCE_GATE,
     ),
     "geometric_ambiguity": HelpEntry(
@@ -2022,8 +2034,18 @@ INDEXING_CAVEAT_HELP: dict[str, HelpEntry] = {
         label="another cell fits as well",
         description=(
             "The candidate has an ambiguity partner, a different cell that indexes "
-            "the same lines, or the ambiguity walk never reached it. It refutes the "
-            "candidate."
+            "the same lines. It refutes the candidate."
+        ),
+        anchor=_CONFIDENCE_GATE,
+    ),
+    "ambiguity_unchecked": HelpEntry(
+        title="Not checked for another cell",
+        label="not checked for another cell that fits",
+        description=(
+            "Nobody looked for a different cell that indexes the same lines: the "
+            "candidate was outside the checked set, or the run stopped or the check "
+            "refused the cell first. It caps the grade, since an unasked question is "
+            "not evidence against the cell."
         ),
         anchor=_CONFIDENCE_GATE,
     ),
@@ -2032,7 +2054,8 @@ INDEXING_CAVEAT_HELP: dict[str, HelpEntry] = {
         label="figures of merit disagree",
         description=(
             "The figures of merit put different candidates first. It is written on "
-            "every candidate of the run, and it refutes."
+            "every candidate of the run, so it says nothing about one cell. It caps "
+            "the grade."
         ),
         anchor=_CONFIDENCE_GATE,
     ),
@@ -2070,8 +2093,19 @@ INDEXING_CAVEAT_HELP: dict[str, HelpEntry] = {
         title="Whole-pattern check failed",
         label="whole-pattern check failed",
         description=(
-            "The whole-profile fit on this candidate failed or diverged. It refutes "
+            "The whole-profile fit on this candidate ran and diverged. It refutes "
             "the candidate."
+        ),
+        anchor=_CONFIDENCE_GATE,
+    ),
+    "validation_raised": HelpEntry(
+        title="Whole-pattern check stopped with an error",
+        label="whole-pattern check stopped with an error",
+        description=(
+            "The whole-profile fit on this candidate raised an error, so nothing was "
+            "measured. It caps the grade. An error on every candidate points at what the "
+            "fits share, the pattern, `two_theta_limits` and the instrument, not at "
+            "the cells."
         ),
         anchor=_CONFIDENCE_GATE,
     ),
@@ -3939,15 +3973,18 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         ),
     ),
     "HISTORY_RESTRAINT_IMAGE_UNSTATED": HelpEntry(
-        title="Stored restraint with a translation and no operation",
+        title="Stored restraint with no single symmetry image",
         description=(
-            "A restraint's translation is added to the image of the atom that its "
-            "symmetry operation gives. A history from release 1.14 or earlier can hold a "
-            "restraint with a translation and no operation. The fit that saved it dropped "
-            "the translation and took the nearest image, so the atoms may have been "
-            "pulled towards a distance or an angle meant for another image. The history "
-            "opens and its curves are drawn as they were. A Rietveld fit or an edit is "
-            "refused until you name the operation or set the translation to zero."
+            "Release 1.15 and earlier named the symmetry image in a restraint by a "
+            "number. The number counted a list that gets shorter when the atom sits on "
+            "a special position. The history reader turns each number into a CIF "
+            "symmetry code. It names a restraint here when the file does not say which "
+            "image was meant: the number fits two images, or the restraint has a "
+            "translation and no operation, or the translation is too long for a code. "
+            "The history opens and its curves are drawn as they were. A call that "
+            "uses the restraint, such as fit, evaluate or suggest, and an edit are "
+            "refused until you set the code. One edit sets the code of every restraint "
+            "named."
         ),
     ),
     "HISTORY_MOMENT_ION_UNSTATED": HelpEntry(
@@ -4077,7 +4114,8 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         description=(
             "The whole-run time limit ended the search, or the validation fits used up "
             "their share of it. Some systems were searched in part, some were never "
-            "reached, and some candidates were not validated. A missing cell or a "
+            "reached, and some candidates were not validated, or not checked for another "
+            "cell that fits as well. A missing cell or a "
             "missing system is then no evidence of absence. Raise the limit, or narrow "
             "the systems to where the cell can live."
         ),
@@ -4152,11 +4190,14 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
     "INDEX_NOT_VALIDATED": HelpEntry(
         title="Candidates were not checked against the pattern",
         description=(
-            "No whole-pattern fit ran, so no candidate was tested against the whole "
-            "profile. The figure-of-merit panel sees only the strongest lines. It is "
+            "No whole-pattern fit ran, or every one that ran stopped with an error, so no "
+            "candidate was tested against the whole profile. The figure-of-merit panel sees only the strongest lines. It is "
             "blind to impurity peaks and to reflections a cell predicts where the "
-            "pattern has none. Every candidate is capped below high confidence. To "
-            "validate them, pass the data and the instrument and leave `validate` on."
+            "pattern has none. Every candidate is capped below high confidence. "
+            + _MEDIUM_MEANS + " To "
+            "validate them, pass the data and the instrument and leave `validate` on. "
+            "Where the fits stopped with an error, read it first, then check "
+            "the pattern, `two_theta_limits` and the instrument."
         ),
     ),
     "INDEX_PREDICTED_BUT_ABSENT": HelpEntry(
@@ -4290,8 +4331,9 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         description=(
             "The whole-pattern fit that validates this candidate raised an "
             "error, so nothing was measured for it. The candidate is neither supported "
-            "nor refuted. A mis-declared instrument profile, or a wavelength on an "
-            "absorption edge, fails every candidate alike. Check those first."
+            "nor refuted, and `validation_raised` caps its grade. Read the error "
+            "first. If every candidate fails alike, check what the fits share: "
+            "the pattern, `two_theta_limits` and the instrument."
         ),
     ),
     "INDEX_VOLUME_TOO_LARGE": HelpEntry(
@@ -5935,9 +5977,10 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         ),
     ),
     "RESTRAINT_BODY_CONTACTS_UNCHECKED": HelpEntry(
-        title="A torsion turned, and the body's own contacts are not checked",
+        title="A torsion or Z-matrix internal moved, and the body's own contacts are not checked",
         description=(
-            "A rigid body's torsion turned during the run, and the anti-bump checks do not "
+            "A rigid body's torsion turned during the run, or a Z-matrix body's length, "
+            "angle or dihedral moved, and the anti-bump checks do not "
             "search the pairs inside that body's own molecule (its atoms, plus their images "
             "under the site's symmetry when its origin sits on a special position). The builder, "
             "`anti_bump_restraints`, skips those pairs by default, and the end-of-run contact "
@@ -5951,7 +5994,9 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "you allow, add an anti-bump row for that pair, with a minimum you state for it, or "
             "restrain or hold the torsion. Keep such a row off the two end atoms of a torsion: "
             "they sit 2.5 to 3.9 Å apart in real molecules, and a floor there pushes the "
-            "torsion towards anti."
+            "torsion towards anti. A Z-matrix body's internals do the same: a freed dihedral, "
+            "angle or length moves its atoms relative to each other, and the message names "
+            "each internal that moved, with its line and atom."
         ),
     ),
     "RESTRAINT_ON_FIXED_BODY_GEOMETRY": HelpEntry(
@@ -5988,9 +6033,7 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "is not restrained. A contact already inside its minimum when the run "
             "started, such as a bond you left out of the list, is not reported. Either rebuild the list with "
             "`anti_bump_restraints` from these coordinates, or with a wider margin, and refit; or, if "
-            "the contact is real (a hydrogen bond, say), lower that species pair's minimum distance. "
-            "If the same result has `SITE_MULTIPLICITY_KEPT`, settle the site it names before you "
-            "rebuild, or the new rows can hold other contacts."
+            "the contact is real (a hydrogen bond, say), lower that species pair's minimum distance."
         ),
     ),
     "RIGID_BODY_UNSUPPORTED": HelpEntry(
@@ -6722,7 +6765,7 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
     "TOPAS_VALUE_UNSETTLED": HelpEntry(
         title="A TOPAS value was read that may not be the one TOPAS uses",
         description=(
-            "The message quotes the statement in the file and the number the reader "
+            "The message quotes the statement in the file and the number or law the reader "
             "used. There are four causes. An `existing_prm` changes a parameter in a way "
             "the reader does not follow, such as inside a loop, so the change was left "
             "out. Or the file gives one parameter several values, as a `local` may have "
@@ -6734,7 +6777,8 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "the reader cannot read is refused. For an equation, run the file in TOPAS with a `: 0` after it, and "
             "read the output file, where the value stands in place of the `0`. For any of "
             "them, write the value as a number in place of the equation, name or macro, "
-            "which drops any tie it states."
+            "which drops any tie it states. A law of `D_spacing` has no one value, so keep it "
+            "as an equation and give it a name of its own."
         ),
     ),
     "VARIABLE_NOT_FREED": HelpEntry(

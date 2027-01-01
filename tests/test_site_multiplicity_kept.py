@@ -173,14 +173,15 @@ def test_a_joint_fit_keeps_the_split_too(truth):
 @pytest.mark.parametrize("call", ["fit", "run_stage", "joint"])
 def test_an_atom_that_lands_leaves_its_anti_bump_rows_readable(truth, call):
     """The rows name images of the general position, and the closing search for a
-    contact no row holds read them in the mirror's shorter list: ``op_index 5 is
-    out of range for atom 2``, with the answer in hand."""
+    contact no row holds once read them in the mirror's shorter list and raised, with
+    the answer in hand.  A code counts the group's list, whatever the position."""
     from rietx import JointRefinement
     from rietx.model.restraints import anti_bump_restraints
 
     phase = _toy(0.262, occ=0.5, free=None)
     phase.restraints = anti_bump_restraints(phase, {("Mn", "O"): 1.7}, margin=1.0)
-    assert max(r.op_index for r in phase.restraints if r.atom_j == "O1") > 3
+    assert max(int(r.symmetry_j.split("_")[0]) for r in phase.restraints
+               if r.atom_j == "O1" and r.symmetry_j != ".") > 4
     structure, plan = rx.Structure(phases=[phase]), rx.RefinementPlan(stages=[ALL])
     if call == "joint":
         multi = JointRefinement(structure, [_instrument(), _instrument()])
@@ -212,7 +213,8 @@ def test_a_limit_beside_the_position_does_not_stop_the_closing_search(truth):
 
 @pytest.mark.parametrize("call", ["fit", "run_stage", "joint"])
 def test_a_body_whose_atom_lands_still_gets_its_contacts_warning(call):
-    """The rows inside a turned body are counted in the fit's own images too."""
+    """The rows inside a turned body are read by their codes, so an atom that lands
+    does not hide the warning."""
     from rietx import JointRefinement
     from rietx.crystallography.bodies import add_body
     from rietx.model.restraints import anti_bump_restraints
@@ -261,11 +263,10 @@ def test_a_body_whose_atom_lands_still_gets_its_contacts_warning(call):
 
 
 def test_rows_rebuilt_as_the_stale_finding_says_hold_the_contacts_they_were_built_for():
-    """New rows count the axis's 4 images and a refit reads the kept 8, so the finding
-    says to settle the site first.  Rebuilt without that, the contact at 3.353 Å was
-    held at 9.365 Å."""
-    from rietx.crystallography.structure_factor import phase_orbit_split
-    from rietx.model.restraints import _metric_g, anti_bump_restraints
+    """O1 lands on the axis and keeps its count of 8, and rows rebuilt there are read in
+    the group's list by the refit.  As places in the atom's own list of 4 they were read
+    in the kept 8, and the contact at 3.353 Å was held at 9.365 Å."""
+    from rietx.model.restraints import _metric_g, _phase_symops, anti_bump_restraints
 
     def phase(dx, y, occ):
         def atom(lab, sp, x, y, z, o=1.0):
@@ -289,14 +290,17 @@ def test_rows_rebuilt_as_the_stale_finding_says_hold_the_contacts_they_were_buil
     ref = rx.Refinement(rx.Structure(phases=[start]), _instrument(), history=False)
     [stale] = [d for d in ref.fit(data, plan=plan, telemetry=False).diagnostics
                if d.code == "RESTRAINT_PAIRS_STALE"]
-    assert "but settle O1 first as SITE_MULTIPLICITY_KEPT says" in stale.suggestion
+    assert "rebuild" in stale.suggestion
 
-    ref.set_values({"phases.0.atoms.O1.occ": 1.0})
     at = ref.structure.phases[0]
     at.restraints = [r for r in anti_bump_restraints(at, rule, margin=0.0) if r.atom_j == "O1"]
-    (rot, tran), g = phase_orbit_split(at)[2], _metric_g(at.cell.lengths_angles())
+    symops, g = _phase_symops(at), _metric_g(at.cell.lengths_angles())
     mn, o1 = (np.array([a.x.value, a.y.value, a.z.value]) for a in (at.atoms[0], at.atoms[2]))
-    away = [rot[r.op_index] @ o1 + tran[r.op_index] + r.translation - mn for r in at.restraints]
+    away = []
+    for r in at.restraints:
+        n, _, klm = r.symmetry_j.replace(".", "1_555").partition("_")
+        rot, tran = symops[int(n) - 1]
+        away.append(rot @ o1 + tran + [int(c) - 5 for c in klm] - mn)
     meant = [float(np.sqrt(d @ g @ d)) for d in away]
     assert max(meant) == pytest.approx(3.353, abs=1e-3)
     again = ref.fit(data, plan=plan, telemetry=False)

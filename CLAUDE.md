@@ -18,8 +18,8 @@ docstring or milestone record the clause names.
 ```sh
 uv venv --python 3.12 && uv pip install --python .venv -e ".[dev]"   # setup (once; Windows: bin/ is Scripts/); a WORKTREE needs its own venv; --python stops an inherited VIRTUAL_ENV retargeting main's; an arm64 Mac names the arch, cpython-3.12-macos-aarch64-none, or a probe's x86_64 interpreter makes it a Rosetta venv (session_start.python_request)
 uv pip install --python .venv -e ".[dev,jax,torch]"   # + optional jax/torch backends
-.venv/bin/python -m pytest -n auto --dist loadgroup    # full suite ~15-30 min, incl. real-data acceptance (counts: § Numbers)
-.venv/bin/python -m pytest -n auto --dist loadgroup -m "not slow"   # skip acceptance, ~3-5 min
+.venv/bin/python -m pytest -n auto --dist loadgroup    # full suite ~4 h in CI, incl. real-data acceptance (counts: § Numbers)
+.venv/bin/python -m pytest -n auto --dist loadgroup -m "not slow"   # skip acceptance, ~20 min on a 12-core desktop
 .venv/bin/python -m pytest tests/test_cross_backend.py # Jacobian agreement matrix; rows self-skip without their backend
 .venv/bin/python -m tests.bethanechol_benchmark        # the graded indexing benchmark (~1 h; run it ALONE — engine budgets are wall-clock)
 .venv/bin/python -m ruff check src tests examples      # lint (must be clean)
@@ -895,7 +895,7 @@ clause here only if it changes behavior outside `indexing/`.** Three do:
   `best_or_none()`; `determine_extinction_symbol` returns ranked classes each carrying a *list* of
   space groups — the extinction symbol, not the space group, is what a powder measures.
 - **`quick` is `index_pattern`'s default** (WP-1042): all engines, all requested systems under a
-  whole-run ceiling, with progress and a graded shortlist streamed on the event ladder, so GUI, CLI
+  whole-run ceiling, with progress and a ranked shortlist streamed on the event ladder, so GUI, CLI
   and agent inherit a bounded, anytime first click. A caller's own `total_budget_seconds` is never
   overridden (the result records `preset="custom"`); `preset="full"` is the unbounded pre-1.0 run,
   and a test asserting a complete search declares it explicitly.

@@ -70,6 +70,8 @@ from .crystallography.symmetry import (
     site_stabilizer_indices,
 )
 from .crystallography.twins import (
+    EntryMoves,
+    HookedEntries,
     NumberingMoves,
     as_stated_bodies,
     atom_moves,
@@ -77,31 +79,39 @@ from .crystallography.twins import (
     carry_action_constraints,
     carry_body_sites,
     carry_constraints,
+    carry_displacement_fix,
     carry_landed_tensors,
     carry_restraints,
     carry_state_constraints,
     constraints_followed_message,
     coordinate_snapshot,
+    drop_restraints_on,
     entry_moves,
     follow_the_cell,
+    instrument_lists,
+    instrument_moves,
     keep_body_sites,
     keep_landed_tensors,
     keeps_landed_tensor,
     merge_site_twins,
+    names_taken,
     numbering_moves,
     recount_bodies,
+    references,
     refuse_unplaced,
     renumber_entry,
     renumber_path,
     restate_landed_tensors,
     restraint_images_moved,
     restraint_images_moved_message,
+    restraint_paths,
     restraints_dropped_message,
     same_body,
     same_body_atoms,
     site_of,
     state_renames,
-    unplaced_atoms,
+    through_entries,
+    unplaced_items,
 )
 from .crystallography.wyckoff import axial_basis, coordinate_basis, stabilizer_rotations
 from .help import help_key_for, undeclared_opt_in
@@ -4178,6 +4188,32 @@ def _landed_diagnostics(landed) -> list[Diagnostic]:
     return out
 
 
+def _free_entry(path: str, entries: EntryMoves) -> str | None:
+    """``path`` of the free set read through ``entries``, a background's ``c`` terms as they are.
+
+    The free set is no one's declaration, and its ``c`` terms go on by number, as
+    they did before WP-2439 told one kind's from another's.
+    """
+    return path if path.startswith("instrument.background.c") else renumber_entry(path, entries)
+
+
+def _declared_anew(old: Structure, new: Structure, moves: NumberingMoves) -> tuple[str, ...]:
+    """The path prefixes of the March-Dollase blocks an edit gives another axis: r
+    about it is another quantity under the same name.  A harmonic coefficient is
+    named by its degree and term, so another order leaves it the one it was."""
+    out = []
+    for i, was in enumerate(old.phases):
+        at = moves.renumber(f"phases.{i}")
+        n = None if at is None else int(at.split(".")[1])
+        if n is None or n >= len(new.phases):
+            continue
+        now = new.phases[n]
+        a, b = was.preferred_orientation, now.preferred_orientation
+        if a is not None and b is not None and a.axis != b.axis:
+            out.append(f"{at}.preferred_orientation.")
+    return tuple(out)
+
+
 class Refinement:
     """Refine ``structure`` + ``instrument`` against a powder pattern.
 
@@ -4521,6 +4557,19 @@ class Refinement:
         #: plan line: ``None`` (not one), ``"single"``, ``"fallback"``, or the
         #: paths that made it run staged
         self._refit_how: str | list[str] | None = None
+        #: ``(name, phase)`` of each phase in the order the constraints number
+        #: them, and each restraint then with the paths it names: how
+        #: :meth:`_settle_phases` sees a phase list changed in place (WP-2429)
+        self._phases_known: list[tuple[str, Phase]] = []
+        #: a series pattern's: where the declared paths are in this structure,
+        #: past ``prepare``, and back (``twins.value_moves``)
+        self._from_declared: tuple[dict | None, dict | None] = (None, None)
+        self._rows_known: list[tuple[object, list[str]]] = []
+        #: the same for the instrument's lists and its background (WP-2439)
+        self._lists_known = instrument_lists(self.instrument)
+        #: a series pattern's: what ``prepare`` did to the entries of its lists
+        self._entries_from_declared = HookedEntries()
+        self._note_phases()
 
     # ------------------------------------------------------------------
     # history plumbing
@@ -5090,6 +5139,11 @@ class Refinement:
         self._twin_findings.extend(found)
         for said in restate_landed_tensors(self.structure):
             warnings.warn(said, UserWarning, stacklevel=4)
+        # the merge may hand back a copy of the phases it is told by
+        if "_phases_known" in self.__dict__ and not self._phases_moved():
+            lists = self._lists_known       # a merge moves no list entry
+            self._note_phases()
+            self._lists_known = lists
 
     def _carry_twin_moves(self, moves: dict, found: list[Diagnostic],
                           followed: dict[str, str] | None = None) -> None:
@@ -5116,7 +5170,7 @@ class Refinement:
         if "_ties" not in self.__dict__:
             return            # construction: no constraint has been declared yet
         if isinstance(moves, NumberingMoves) and moves.atoms:
-            self._renumber_registers(moves.renumber, "an atom", followed=followed)
+            self._renumber_registers(moves.renumber, _NO_ATOM, followed=followed)
             moves = moves.in_new_numbering()
         sites = sorted({site_of(path) for path in moves})
         for site in sites:
@@ -5156,7 +5210,8 @@ class Refinement:
 
     def _renumber_registers(self, renumber: Callable[[str], str | None],
                             what: str, *, stacklevel: int = 4,
-                            followed: dict[str, str] | None = None) -> None:
+                            followed: dict[str, str] | None = None,
+                            free: Callable[[str], str | None] | None = None) -> None:
         """Read every constraint register through ``renumber``, onto its new paths.
 
         ``renumber`` is :meth:`NumberingMoves.renumber` for atoms and phases,
@@ -5173,11 +5228,12 @@ class Refinement:
         warning at the caller's line: four through :meth:`_carry_twin_moves`,
         three from :meth:`edit` itself.  ``followed``, where given, gains each
         tie whose paths changed, its new target to the tie as it read before,
-        for :meth:`edit` to say.
+        for :meth:`edit` to say.  ``free`` reads the free set instead of
+        ``renumber``, where given (:func:`_free_entry`).
         """
         dropped: list[str] = []
         self._free_paths = list(dict.fromkeys(
-            new for p in self._free_paths if (new := renumber(p))))
+            new for p in self._free_paths if (new := (free or renumber)(p))))
         self._held = [new for p in self._held if (new := renumber(p))]
         ties: dict[str, TieSpec] = {}
         # apart from what an earlier pass named, since a tie can take the path
@@ -5198,10 +5254,8 @@ class Refinement:
             followed.clear()
             followed.update(named | moved)
         if dropped:
-            warnings.warn(
-                f"{len(dropped)} constraint(s) named {what} this model no longer "
-                f"has and were dropped: {'; '.join(dropped)}.", UserWarning,
-                stacklevel=stacklevel)
+            warnings.warn(_ties_dropped_message(dropped, what), UserWarning,
+                          stacklevel=stacklevel)
 
     def _drain_twin_findings(self) -> list[Diagnostic]:
         """The merges no result has reported yet; each is reported once."""
@@ -5236,6 +5290,7 @@ class Refinement:
             self._settle_old_holds(state.holds)
         self._pending_reflections = [r.model_copy(deep=True) for r in state.reflections]
         self._merge_twins()
+        self._note_phases()
         self._invalidate_fit()
         self._answer_split = None
 
@@ -5458,6 +5513,24 @@ class Refinement:
         ref._variables = {n: v.model_copy(deep=True)
                           for n, v in self._variables.items()}
         ref._pending_reflections = [r.model_copy(deep=True) for r in self._pending_reflections]
+        moved = self._phases_moved()
+        if moved:       # its ties are in the numbering this tree last noted
+            ref._phases_known = [
+                (name, ref.structure.phases[int(now.split(".")[1])]
+                 if (now := moved.get(f"phases.{i}", f"phases.{i}")) else phase)
+                for i, (name, phase) in enumerate(self._phases_known)]
+        known, lists = self._lists_known, instrument_lists(self.instrument)
+        entries = instrument_moves(known, lists)
+        if entries or entries.unsure:
+            copied = instrument_lists(ref.instrument)
+            at = {id(x): y for x, y in zip((*lists.components, *lists.lines),
+                                           (*copied.components, *copied.lines), strict=False)}
+            ref._lists_known = known._replace(
+                components=tuple(at.get(id(x), x) for x in known.components),
+                lines=tuple(at.get(id(x), x) for x in known.lines))
+            moved = True
+        if moved:
+            ref._rows_known = list(self._rows_known)
         # and the settings the last fit ran under, so a trial's refits hold
         # an absent phase by the caller's rule (WP-2002, B1)
         ref._plan_settings = dict(self._plan_settings)
@@ -5557,10 +5630,24 @@ class Refinement:
         refuses the edit, since a list changed in place re-ran no check.  So
         does a tie on an atom the working list lost in place, which a fit
         refuses too.
-        A carried restraint whose ``op_index`` numbers an orbit the edit
-        changed, by moving its atom onto or off a special position, refuses
-        the edit too and names the restraint
-        (:func:`~.crystallography.twins.restraint_images_moved`, WP-2140).
+
+        **Phases are matched the same way, by name** (WP-2429).  A phase's path
+        is its number, so what names one is renumbered when phases are added,
+        removed or reordered.  A phase under a new name that is otherwise
+        unchanged was renamed.  An edit that takes a phase away and brings in one
+        that is not it, unchanged, is refused where a tie or a restraint names
+        the missing phase.  A bare cell put in a model's place is no rename, so
+        what named the phase is dropped with a warning.  A reference stays with
+        its name or label: where the edit gives that to another phase or atom, a
+        warning says so.  A phase list reordered, or a phase taken out, in
+        ``ref.structure`` itself is refused here, by :meth:`fit` and
+        :meth:`run_stage`, and by every verb that records a step, where a
+        constraint names a phase that moved.
+        A carried restraint keeps its symmetry image when its atom moves onto
+        or off a special position.  An edit that changes the space group's
+        operations, so that the restraint's code names another one, is refused
+        and names the restraint
+        (:func:`~.crystallography.twins.restraint_images_moved`, WP-2435).
 
         **A site keeps the count its fit used.**  A fit that carried an atom onto
         a special position goes on counting it by the orbit it started with
@@ -5569,27 +5656,48 @@ class Refinement:
         space group counts that site afresh, and a tensor the fit left there is
         then made the position's own, with a warning (WP-2418).
 
-        **Holds and ties follow a list entry the same way.**  A manual
+        **A fixed displacement stays fixed when its form changes.**  An atom
+        whose Biso is fixed and that this edit gives a tensor has the tensor
+        fixed too, and the other way round
+        (:func:`~.crystallography.twins.carry_displacement_fix`).  Set the new
+        form's ``vary`` to ``True`` in the edit to refine it.
+
+        **Ties and restraints follow a list entry the same way.**  A manual
         background's height is named by its point's place in 2θ order
         (``instrument.background.h3``), and an extra component, a peak
-        equation and an emission line by their place in their lists, so adding
-        or removing one renumbers those after it.  Each hold, tie and free path
+        equation, an emission line, a rigid body and a distortion mode by their
+        place in their lists, so adding
+        or removing one renumbers those after it.  Each tie, restraint and free path
         is read into the new numbering, a point told by its 2θ, a peak equation
-        by its target, line 0 by its role as the primary, and a component or
-        another line by its content
+        by its target, a body by its name, line 0 by its role as the primary,
+        and a component or another line by its content
         (:func:`~.crystallography.twins.entry_moves`, WP-2382).  One on an
-        entry the edit removed, whose number another entry now has, is dropped,
+        entry the edit removed is dropped,
         and a warning names it.  An edit that both removes or changes an entry
-        and adds another cannot say which went, so a hold or tie on such an
-        entry refuses it: make one change per edit.
+        and adds another cannot say which went, so a tie or restraint on such an
+        entry refuses it: make one change per edit.  So does one that removes one of
+        several components holding the same values, since nothing says which: give
+        each its own ``label`` in an edit before it.
+
+        **A background of another kind has other terms** (WP-2439).  ``c3`` is a
+        Chebyshev's fourth polynomial and a P-spline's fourth cubic, so a tie or a
+        restraint on a term of the old background is dropped, and a warning names
+        it.  One on a P-spline's coefficient follows the cubic when a knot is added
+        or removed, and is dropped with a cubic the change took away.  A list
+        changed in ``ref.instrument`` itself is refused as a phase list is.
+
+        **A parameter the edit removes takes everything said about it along.**
+        A tie or a restraint on it is dropped, and a warning names it.  What a
+        run left free is dropped too, so a correction switched off and on again
+        comes back left to the plan.
         """
         self._before_write()
+        self._settle_phases("the edit is refused rather than recorded: ")
         # a certified standard's size follows the wavelength, so an edit of the
         # instrument alone can move it
         candidate = with_own_width(
             self.structure if structure is None else structure,
             (self.instrument if instrument is None else instrument).source)
-        resized = structure is None and candidate is not self.structure
         # every edit writes a node holding the structure, so one that leaves a
         # stored bare ion in place is a new write of it (an instrument-only
         # edit included)
@@ -5605,11 +5713,15 @@ class Refinement:
         restraints_dropped: list[str] = []
         followed: list[str] = []
         ties_followed: dict[str, str] = {}
+        renamed_apart: list[str] = []
+        ties_lost: dict[str, TieSpec] = {}
         if structure is not None:
             # a copy, since the next lines write marks and tensors on it
             candidate = candidate.model_copy(deep=True)
             state_renames(self.structure, candidate)
+            renamed_apart = self._stays_with_a_taken_name(candidate)
             carry_landed_tensors(self.structure, candidate)
+            carry_displacement_fix(self.structure, candidate)
             carry_body_sites(self.structure, candidate)
             follow_the_cell(self.structure, candidate)
             candidate = merge_site_twins(candidate, diagnostics=merged)
@@ -5621,13 +5733,17 @@ class Refinement:
             # validator (WP-2121).  The two refusals say different things: the
             # first that the edit does not say which atom a restraint is on,
             # the second that a record names an atom the structure lacks.
+            entries = self._entry_moves(candidate, instrument)
             try:
-                unplaced = unplaced_atoms(self.structure, candidate)
+                unplaced = unplaced_items(self.structure, candidate)
                 for path, spec in self._ties.items():
                     refuse_unplaced(unplaced, [path, *spec.sources],
                                     f"the tie {path} = {spec.describe()}")
+                    if any(unplaced.get(".".join(p.split(".")[:2]), "") is None
+                           for p in [path, *spec.sources]):
+                        ties_lost[path] = spec      # its phase went, or a bare cell has its place
                 candidate, restraints_dropped, followed = carry_restraints(
-                    self.structure, candidate)
+                    self.structure, candidate, entries)
             except ValueError as exc:
                 raise ValueError(
                     f"the edit is refused rather than recorded: {exc}") from None
@@ -5635,16 +5751,24 @@ class Refinement:
                 candidate._check_atom_references()
             except ValueError as exc:
                 raise ValueError(
-                    f"this model names its atoms in a way a structure may not, "
-                    f"so the edit is refused rather than recorded: {exc}") from None
-            # a restraint's op_index numbers its atom's orbit split, which an
-            # edit moving the atom onto or off a special position changes
-            # (WP-2140)
+                    f"the edit is refused rather than recorded: {exc}") from None
+            # a restraint's code counts the group's operations, which an edit
+            # of the group changes (WP-2140, WP-2435)
             moved = restraint_images_moved(self.structure, candidate)
             if moved:
                 raise ValueError(
                     f"the edit is refused rather than recorded: "
                     f"{restraint_images_moved_message(moved)}")
+        else:
+            # the restraints live on the structure, so an instrument's edit
+            # alone can renumber what they name too
+            entries = self._entry_moves(candidate, instrument)
+            try:
+                candidate, restraints_dropped, followed = carry_restraints(
+                    self.structure, candidate, entries)
+            except ValueError as exc:
+                raise ValueError(
+                    f"the edit is refused rather than recorded: {exc}") from None
         # No magnetic-group judgement here: ``edit`` receives refined state
         # plus one change (the GUI's funnel for every model edit), which is the
         # case :func:`_refined_state` exists for (issue #597).
@@ -5656,12 +5780,9 @@ class Refinement:
                 f"this model has no parameter table, so the edit is refused "
                 f"rather than recorded: {exc}") from None
         moves = numbering_moves(self.structure, candidate)
-        # the lists whose entries carry no label (WP-2382), in the new phase
-        # numbering; a constraint on an entry they cannot tell is refused here
-        entries = entry_moves(self.structure, candidate, self.instrument,
-                              self.instrument if instrument is None else instrument)
+        # a tie on an entry of an unlabelled list that nothing tells (WP-2382)
         if entries.unsure:
-            self._refuse_unsure_entries(entries.unsure, moves)
+            self._refuse_unsure_entries(entries, moves)
         self._refuse_ties_on_no_atom(candidate, "the edit is refused rather than recorded: ",
                                      moves=moves)
         origin_before = self._origin_held_now(moves, candidate)
@@ -5670,6 +5791,7 @@ class Refinement:
         registers = {k: type(self.__dict__[k])(self.__dict__[k]) for k in
                      ("_ties", "_free_paths", "_held")
                      if k in self.__dict__}
+        rows = self._rows_named(candidate)
         # Reconcile the user constraints with the model being accepted, here
         # rather than at the next table build: this is the recorded verb, so the
         # register it leaves is the one the node carries, and a tie that stopped
@@ -5678,18 +5800,31 @@ class Refinement:
         # dropped is said only once the edit is accepted, since a refused edit
         # drops nothing (WP-2029's refusal below).
         with warnings.catch_warnings(record=True) as said:
+            if ties_lost:
+                self._ties = {p: s for p, s in self._ties.items() if p not in ties_lost}
+                warnings.warn(_ties_dropped_message(
+                    [f"the tie {p} = {s.describe()}" for p, s in ties_lost.items()],
+                    _NO_ATOM), UserWarning, stacklevel=2)
+            if rows is not None:
+                self._free_paths = [p for p in self._free_paths
+                                    if p in rows or is_variable_path(p)]
             self._carry_twin_moves(moves, merged, ties_followed)
             # the lists whose entries carry no label follow their entries the
             # same way, in the new phase numbering the carry above left
             if entries:
                 self._renumber_registers(
-                    lambda p: renumber_entry(p, entries),
-                    "a list entry (a manual background point, an extra "
-                    "component, a peak equation, an emission line or a rigid body)",
-                    stacklevel=3, followed=ties_followed)
+                    lambda p: renumber_entry(p, entries), _NO_ENTRY,
+                    stacklevel=3, followed=ties_followed,
+                    free=lambda p: _free_entry(p, entries))
             self._declare_variables(table)
             applied = self._apply_ties(table)
             self._ties = {p: s for p, s in self._ties.items() if p in applied}
+            # What a run left free is that parameter's: one the edit removes or
+            # declares anew takes it along, so a correction switched off and on
+            # again comes back left to the plan, as a new model's rows do.
+            anew = _declared_anew(self.structure, candidate, moves)
+            self._free_paths = [p for p in self._free_paths
+                                if p in table._paths and not p.startswith(anew)]
             # A fix needs no reconciling: it is the parameter's own refine
             # setting, so it moves with its atom or entry and leaves with
             # it (WP-2341).
@@ -5701,6 +5836,12 @@ class Refinement:
             self.__dict__.update(registers)
             raise ValueError(
                 f"the edit is refused rather than recorded: {exc}") from None
+        if rows is not None:
+            now = {q for p in rows
+                   if (q := moves.renumber(p)) and (q := renumber_entry(q, entries))}
+            candidate, went = drop_restraints_on(
+                candidate, lambda p: p in now and p not in table._paths)
+            restraints_dropped += went
         if restraints_dropped:
             warnings.warn(restraints_dropped_message(restraints_dropped), UserWarning,
                           stacklevel=2)
@@ -5709,6 +5850,13 @@ class Refinement:
         if followed:
             warnings.warn(constraints_followed_message(followed), UserWarning,
                           stacklevel=2)
+        if renamed_apart:
+            warnings.warn(
+                f"{len(renamed_apart)} constraint(s) stay with a name that this change "
+                f"gave to another atom, phase, rigid body or torsion: "
+                f"{'; '.join(renamed_apart)}. To keep one on "
+                f"what it was declared for, release it and declare it again.",
+                UserWarning, stacklevel=2)
         for sentence in restated:
             warnings.warn(sentence, UserWarning, stacklevel=2)
         for w in said:
@@ -5716,13 +5864,20 @@ class Refinement:
                                    source=w.source)
         self._release_origin_fixed(table, origin_before)
         self._carry_split(candidate)
-        if structure is not None or resized:
+        if candidate is not self.structure:
+            if self._pending_reflections:
+                self._pending_reflections = _on_their_phases(
+                    self._pending_reflections,
+                    atom_moves(self.structure, candidate, placed=False), candidate)
             self.structure = candidate.model_copy(deep=True)
+            self.structure._phases_matched = None
             for phase in self.structure.phases:
                 phase._atoms_renamed = None
+            self._note_phases()
             self._twin_findings.extend(merged)
         if instrument is not None:
             self.instrument = instrument.model_copy(deep=True)
+            self._lists_known = instrument_lists(self.instrument)
             # An instrument edit is a deliberate redefinition of the instrument
             # this Refinement is built with — swapping the anode changes the
             # emission lines outright — so the declared reference the calibration
@@ -5741,6 +5896,122 @@ class Refinement:
         if isinstance(self._answer_split, str):
             self._answer_split = node.id    # still to look up, through the edit
         return node.id
+
+    def _stays_with_a_taken_name(self, new: Structure) -> list[str]:
+        """Each constraint on an atom or phase whose name ``new`` gives to another one,
+        in words (:func:`~.crystallography.twins.names_taken`, WP-2429)."""
+        named = list(references(self.structure, self._ties))
+        taken = names_taken(self.structure, new) if named else {}
+        if not taken:
+            return []
+        kept = [*new.restraints, *(r for phase in new.phases for r in phase.restraints)]
+        return [f"{said} names {what}" for said, r, paths in named if r is None or r in kept
+                for what in dict.fromkeys(what for p in paths for at, what in taken.items()
+                                          if p == at or p.startswith(at + "."))]
+
+    def _note_phases(self) -> None:
+        """Remember which phase, and which list entry, each number is, for
+        :meth:`_settle_phases`."""
+        self._phases_known = [(p.name, p) for p in self.structure.phases]
+        self._lists_known = instrument_lists(self.instrument)
+        self._rows_known = [(r, paths) for _, r, paths in references(self.structure, {})]
+
+    def _phases_moved(self) -> dict[str, str | None]:
+        """``{phases.i: phases.k, or None}`` for each phase that a change made in
+        ``ref.structure`` itself put at another place in the list, or took out.
+
+        A phase is told by being the same object, so one renamed where it stands
+        is not here, and one put in its place under the same name is not either.
+        """
+        now = self.structure.phases
+        at = {id(p): i for i, p in enumerate(now)}
+        known = {id(p) for _, p in self._phases_known}
+        fresh = [(i, p.name) for i, p in enumerate(now) if id(p) not in known]
+        out: dict[str, str | None] = {}
+        for i, (name, phase) in enumerate(self._phases_known):
+            k = at.get(id(phase))
+            if k is None:
+                k = i if (i, name) in fresh else next(
+                    (j for j, given in fresh if given == name), None)
+            if k != i:
+                out[f"phases.{i}"] = None if k is None else f"phases.{k}"
+        return out
+
+    def _settle_phases(self, why: str = "", *, released: Sequence[str] = ()) -> None:
+        """Refuse a tie or restraint whose number now names another phase or list entry,
+        or none.
+
+        A path numbers its phase, so taking a phase out of ``ref.structure``
+        itself, or putting one in ahead of others, left every constraint on the
+        later ones on the wrong phase, or skipped a tie with a warning.  An atom
+        lost in place is refused the same way (:meth:`_refuse_ties_on_no_atom`,
+        WP-2140, WP-2429).  A restraint written since the change names what it says.  The
+        free set and the recorded intensities are nobody's declaration, so they
+        follow their phases.  The instrument's lists and its background are asked
+        the same way (:func:`~.crystallography.twins.instrument_moves`, WP-2439).
+
+        Every verb that records a step asks first.  A step recorded with a
+        constraint on the wrong phase would be taken as right by the next checkout.
+        ``released`` holds the ties :meth:`untie` is about to take off.
+        """
+        moved = self._phases_moved()
+        entries = instrument_moves(self._lists_known, instrument_lists(self.instrument))
+        if moved or entries or entries.unsure:
+            def elsewhere(path: str) -> bool:
+                return (".".join(path.split(".")[:2]) in moved
+                        or renumber_entry(path, entries) != path or entries.is_unsure(path))
+
+            ties = {p: spec for p, spec in self._ties.items() if p not in released}
+            # all of them at once, since untie() refuses while one is left
+            off = [*released, *(p for p, spec in ties.items()
+                                if any(map(elsewhere, (p, *spec.sources))))]
+            for said, r, paths in references(self.structure, ties):
+                if r is not None and (not isinstance(
+                        r, (ValueRestraint, LinearRestraint, ExpressionRestraint))
+                        or not self._row_is_known(r, paths)):
+                    continue
+                for p in filter(elsewhere, paths):
+                    which = "instrument" if p.startswith("instrument.") else "structure"
+                    raise ValueError(
+                        f"{why}{said} names {self._said_elsewhere(p)}" + (
+                            f". Release it with untie({off if len(off) > 1 else off[0]!r}) and "
+                            f"tie it again" if r is None else
+                            f". Take it out of the structure, then add it for the "
+                            f"{'terms' if which == 'instrument' else 'phases'} as "
+                            f"they are now with edit(structure=...)")
+                        + f", or check out the last step. A change made on a copy and handed "
+                          f"to edit({which}=...) takes the constraints along")
+            self._free_paths = [q for p in self._free_paths
+                                if (q := renumber_path(p, moved)) is not None
+                                and (q := _free_entry(q, entries)) is not None]
+            self._held = [q for p in self._held
+                          if (q := renumber_path(p, moved)) is not None]
+            self._pending_reflections = _on_their_phases(
+                self._pending_reflections, moved, self.structure)
+        self._note_phases()
+
+    def _said_elsewhere(self, path: str) -> str:
+        """What ``path``, which a change made in place moved, was on and is now."""
+        now = self.instrument.background.kind
+        if path.startswith("instrument.background."):
+            was = self._lists_known.background
+            return f"{path}, and the background was changed in place since: " + (
+                f"it was {was!r} and is now {now!r}, whose terms are others" if was != now else
+                "that path is now another term, or none")
+        if path.startswith("instrument."):
+            return (f"{path}, and the list it counts in was changed in place since: "
+                    f"that path is now another entry, or none")
+        at = ".".join(path.split(".")[:2])
+        i = int(at.split(".")[1])
+        names = [q.name for q in self.structure.phases]
+        return (f"phase {self._phases_known[i][0]!r} as {at}, and "
+                f"the phase list was changed in place since: " + (
+                    f"{at} is now {names[i]!r}" if i < len(names) else f"there is no {at}"))
+
+    def _row_is_known(self, r, paths: list[str]) -> bool:
+        """Whether restraint ``r`` was there, naming ``paths``, when the phases were noted."""
+        same = [was for q, was in self._rows_known if q is r]
+        return paths in (same or [was for _, was in self._rows_known])
 
     def _carry_split(self, new: Structure) -> None:
         """Take the last answer's site counts over to an edited structure.
@@ -5796,31 +6067,53 @@ class Refinement:
                     f"removal made on a copy and handed to edit(structure=...) takes "
                     f"the ties along")
 
-    def _refuse_unsure_entries(self, unsure: set[str], moves) -> None:
+    def _entry_moves(self, structure: Structure, instrument: Instrument | None):
+        """:func:`~.crystallography.twins.entry_moves` of the edit to these models."""
+        return entry_moves(self.structure, structure, self.instrument,
+                           self.instrument if instrument is None else instrument)
+
+    def _rows_named(self, candidate: Structure) -> set[str] | None:
+        """The rows the working models have, where an edit needs to tell a row it
+        removes: something was left free, or ``candidate`` restrains a parameter.
+
+        ``None`` where neither holds, so no other edit pays a table build, and
+        where the working models have no table, which an edit may be repairing.
+        """
+        if not (self._free_paths or any(
+                restraint_paths(r) for holder in (candidate, *candidate.phases)
+                for r in holder.restraints)):
+            return None
+        try:
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore", UserWarning)
+                return set(ParameterTable(self.structure, self.instrument)._paths)
+        except ValueError:
+            return None
+
+    def _refuse_unsure_entries(self, entries, moves) -> None:
         """Refuse an edit that leaves a tied list entry unidentifiable.
 
-        ``unsure`` is :class:`~.crystallography.twins.EntryMoves`' set: entries
-        with no partner in a list that also gained one, so each was removed or
-        changed into a new entry, and nothing says which.  Dropping a tie on
+        ``entries`` is :func:`~.crystallography.twins.entry_moves`', whose
+        ``unsure`` holds the entries the edit does not say the fate of: one
+        with no partner in a list that also gained one, or one of several alike
+        that the edit left fewer of.  Dropping a tie on
         one would drop a constraint its caller declared, if the entry is still
         there, and carrying it would guess.  So the edit is refused and names
         the fix, as one that changes a restraint while moving its path is
-        (WP-2121).  A fix is not asked about: it is the entry's own refine
+        (WP-2121), and as a restraint on such an entry is
+        (:func:`~.crystallography.twins.carry_restraints`).  A fix is not asked
+        about: it is the entry's own refine
         setting, carried in the model the edit supplies (WP-2341).
         """
         renumber = (moves.renumber if isinstance(moves, NumberingMoves) and moves.atoms
                     else (lambda p: p))
-        named = sorted({p for p in [*self._ties,
-                                    *(q for s in self._ties.values() for q, _ in s.terms)]
-                        if (q := renumber(p)) is not None
-                        and any(q == k or q.startswith(k + ".") for k in unsure)})
-        if named:
+        try:
+            entries.refuse([q for p in (*self._ties,
+                                        *(q for s in self._ties.values() for q, _ in s.terms))
+                            if (q := renumber(p)) is not None], "untie those paths")
+        except ValueError as exc:
             raise ValueError(
-                f"the edit is refused rather than recorded: it removes or changes "
-                f"a list entry and adds another in one go, so it cannot say "
-                f"whether {', '.join(named)} still names the entry it was "
-                f"declared on.  Make one change per edit, or untie those paths "
-                f"first")
+                f"the edit is refused rather than recorded: {exc}") from None
 
     def _origin_held_now(self, moves, candidate: Structure) -> list[str]:
         """The paths the working table holds to fix a floating origin, on the
@@ -6140,6 +6433,7 @@ class Refinement:
                 f"set_vary takes vary=True (refine in every fit), False (fixed) "
                 f"or None (left to the plan), not {vary!r}")
         self._before_write()
+        self._settle_phases()
         globs = [path_globs] if isinstance(path_globs, str) else list(path_globs)
         hits, findings = self._write_vary(globs, vary)
         for message in findings:
@@ -6269,6 +6563,7 @@ class Refinement:
         as ``ref.fit(data, plan="instrument_calibrate")``.
         """
         self._before_write()
+        self._settle_phases()
         preset = current_preset(preset)
         check_choice("preset", preset, tuple(PLAN_PRESETS))
         plan = resolve_plan(preset, "rietveld", self.instrument.geometry.kind)
@@ -6298,6 +6593,7 @@ class Refinement:
         node is recorded when there are none.
         """
         self._before_write()
+        self._settle_phases()
         before = set(self._working_table().free_paths)
         self._free_paths = list(dict.fromkeys([*self._free_paths, *paths]))
         now = set(self._working_table().free_paths)
@@ -6403,6 +6699,7 @@ class Refinement:
         computed row outside its limits: a warm start from an answer that
         ended there (``sequential._carry_variables``) goes on from it."""
         self._before_write()
+        self._settle_phases()
         table = self._working_table()
         by_path = self._refuse_value_edits(table, values)
         before = {p: e.value for p, e in by_path.items()}
@@ -6773,6 +7070,7 @@ class Refinement:
         first, so the history records that the old one ended.
         """
         self._before_write()
+        self._settle_phases()
         if not name or not name.isidentifier():
             raise ValueError(
                 f"variable name {name!r} must be a single identifier — no dots "
@@ -6823,6 +7121,7 @@ class Refinement:
         Returns the path removed.
         """
         self._before_write()
+        self._settle_phases()
         if name not in self._variables:
             raise ValueError(
                 f"no variable named {name!r}; declared: "
@@ -6951,6 +7250,7 @@ class Refinement:
         once the history tree exists.
         """
         self._before_write()
+        self._settle_phases()
         if expression is not None:
             if source is not None:
                 raise TypeError("tie() takes a source or an expression, not both")
@@ -7065,6 +7365,7 @@ class Refinement:
         all raises.
         """
         self._before_write()
+        self._settle_phases()
         globs = [paths] if isinstance(paths, str) else list(paths)
         table = self._working_table()
         self._refuse_unknown_literals(globs, table)
@@ -7135,6 +7436,7 @@ class Refinement:
         if not hits:
             _warn_each(empty)
             return []
+        self._settle_phases(released=hits)
         derived = table.derived_paths()
         previous = dict(self._ties)
         for path in hits:
@@ -7199,6 +7501,7 @@ class Refinement:
         ``declare=rietx.Declaration(held=[...])`` (WP-2300).
         """
         self._before_write()
+        self._settle_phases()
         globs = [path_globs] if isinstance(path_globs, str) else list(path_globs)
         table = self._working_table()
         table.refuse_numbered(globs, past_end=True)
@@ -7363,6 +7666,7 @@ class Refinement:
         ``ParameterTable.held_by``'s answer.
         """
         self._before_write()
+        self._settle_phases()
         globs = [path_globs] if isinstance(path_globs, str) else list(path_globs)
         table = self._working_table()
         ties = set(self._applied_ties)
@@ -8140,14 +8444,17 @@ class Refinement:
         takes that side's value; a path changed on both takes ``prefer``
         ("ours" = current head, "theirs" = the merged branch).  The merged
         node records *both* parents — the reason ``HistoryNode.parents`` has
-        always been a list.
+        always been a list.  A path follows its phase and its atom through
+        every rename and reordering on either branch.
 
         Only parameter values merge; the model *composition* (which phases,
         background type, free set, mode) comes from ``prefer``'s side whole —
         merging a phase-added branch into a phase-removed one path-by-path is
-        not meaningful.  Returns the merge node's id.
+        not meaningful.  A value on an atom or phase that side does not have is
+        left out.  Returns the merge node's id.
         """
         self._before_write()
+        self._settle_phases()
         check_choice("prefer", prefer, ("ours", "theirs"))
         tree = self._require_history()
         ours_id = self._head_id
@@ -8158,9 +8465,18 @@ class Refinement:
         if base is None:
             raise ValueError(f"{ours_id} and {theirs_id} share no ancestor")
 
-        values_base = tree._values(tree[base])
-        values_ours = tree._values(tree[ours_id])
-        values_theirs = tree._values(tree[theirs_id])
+        kept = ours_id if prefer == "ours" else theirs_id
+
+        def values_of(node_id: str) -> dict[str, float]:
+            """The step's values under the kept side's paths, since a phase
+            number may be another phase there, and a list entry's another entry
+            (WP-2429, WP-2439)."""
+            moves = _paths_since(tree, node_id, kept, tree[kept].state.structure)
+            entries = _entries_since(tree, node_id, kept, tree[kept].state.instrument)
+            return {now: v for p, v in tree._values(tree[node_id]).items()
+                    if (now := through_entries(renumber_path(p, moves), entries)) is not None}
+
+        values_base, values_ours, values_theirs = map(values_of, (base, ours_id, theirs_id))
 
         # composition from the preferred side
         if prefer == "theirs":
@@ -8223,26 +8539,36 @@ class Refinement:
         # which a site on a special position here does not share (WP-2418)
         action = node.action
         if node.parents:
-            moves = numbering_moves(tree[node.parents[0]].state.structure,
-                                    self.structure)
-            if moves or moves.atoms:
+            # an atom or a phase that only has the same place is another one
+            before = node.parents[0]
+            moves = numbering_moves(
+                tree[before].state.structure, self.structure, placed=False,
+                through=_paths_since(tree, before, self._head_id or before, self.structure))
+            entries = [m for m in _entries_since(tree, before, self._head_id or before,
+                                                 self.instrument) if m]
+            if moves or moves.atoms or entries:
                 action = action.model_copy(deep=True)
-                if moves.atoms:
-                    # an atom renamed or removed since, or a phase with another
-                    # number, read first and once for the whole action, as
-                    # ``_carry_twin_moves`` reads the registers (#1264)
+                if moves.atoms or entries:
+                    # an atom renamed or removed since, or a phase or a list
+                    # entry with another number, read first and once for the
+                    # whole action, as ``_carry_twin_moves`` reads the registers
+                    # (#1264)
+                    def read(path: str) -> str | None:
+                        return through_entries(moves.renumber(path), entries)
+
                     named = [*action.turn_on, *action.turn_off]
-                    gone = [p for p in named if moves.renumber(p) is None]
+                    gone = [p for p in named if read(p) is None]
                     for field in ("turn_on", "turn_off"):
                         setattr(action, field, [
                             new for p in getattr(action, field)
-                            if (new := moves.renumber(p)) is not None])
+                            if (new := read(p)) is not None])
                     if gone:
                         warnings.warn(
-                            f"{node.id} names {len(gone)} path(s) on an atom or "
-                            f"phase this model does not have, and they were "
+                            f"{node.id} names {len(gone)} path(s) on an atom, a "
+                            f"phase or a list entry this model does not have, and they were "
                             f"dropped: {_name_paths(gone)}.",
                             UserWarning, stacklevel=2)
+                if moves.atoms:
                     moves = moves.in_new_numbering()
                 for site, notes in carry_action_constraints(action, moves).items():
                     self._say_on_site(site, notes, self._twin_findings)
@@ -9724,6 +10050,7 @@ class Refinement:
         # ion is picked for it, so the fit waits until one is stated
         self.structure._refuse_unstated_moment_ions()
         check_mode(mode)
+        self._settle_phases()
         # evaluate() asks for itself; the rows of reflection_table(data) are
         # positions a cell gives
         if not self._evaluating:
@@ -11246,6 +11573,7 @@ class Refinement:
         if mode is not None:
             check_mode(mode)
         _refuse_without_phases(self.structure, "run_stage")
+        self._settle_phases()
         _refuse_modulation_outside_pawley(self.structure, mode or self._mode,
                                           "run_stage")
         _refuse_without_atoms(self.structure, mode or self._mode, "run_stage()")
@@ -16785,10 +17113,8 @@ def _answer_diagnostics(model: CompiledModel, table: ParameterTable,
     out += _origin_diagnostics(table, stages, origins=origins)
     out += _window_loss_diagnostics(stages)
     if model.mode == "rietveld":
-        # the rows' op_index counts the images this model was solved with
-        sites = [cp.sites for cp in model.phases]
-        out += _restraint_pairs_stale_diagnostics(structure, since, sites)
-        out += _body_contacts_unchecked_diagnostics(structure, since, sites)
+        out += _restraint_pairs_stale_diagnostics(structure, since)
+        out += _body_contacts_unchecked_diagnostics(structure, since)
     out += _restraints_not_applied_diagnostics(
         structure, model.mode, _moved_paths(table, (p for s in stages for p in s.freed)))
     return out
@@ -17176,6 +17502,30 @@ def _on_answer_windows(solved: CompiledModel, fresh: CompiledModel,
         fresh.build_pawley_restraint()
         solve_pawley_intensities(fresh, values)
     return fresh, None
+
+
+#: what a dropped constraint was on, for :func:`_ties_dropped_message`
+_NO_ATOM = "an atom or a phase"
+_NO_ENTRY = ("a background term or a list entry (a manual background point, an extra "
+             "component, a peak equation, an emission line, a rigid body "
+             "or a distortion mode)")
+
+
+def _ties_dropped_message(dropped: Sequence[str], what: str) -> str:
+    """The warning naming each tie on ``what`` the model no longer has."""
+    return (f"{len(dropped)} constraint(s) named {what} this model no longer "
+            f"has and were dropped: {'; '.join(dropped)}.")
+
+
+def _on_their_phases(states: list[ReflectionState], moves: dict[str, str | None],
+                     structure: Structure) -> list[ReflectionState]:
+    """Recorded intensities under the numbers ``moves`` gives their phases in ``structure``."""
+    out = []
+    for state in states:
+        now = renumber_path(f"phases.{state.phase_index}", moves)
+        if now is not None and (i := int(now.split(".")[1])) < len(structure.phases):
+            out.append(state.model_copy(update={"phase_index": i}))
+    return out
 
 
 def _restore_lebail(states: list[ReflectionState], model: CompiledModel) -> None:
@@ -17907,9 +18257,7 @@ def _rwp_without_phases(model: AnyCompiledModel, values: dict, y_bkg,
             rhs = np.concatenate([resid, -(pen[:, ~free] @ coeffs[~free])])
         sol = lapack.lstsq(rows, rhs, rcond=None)[0]
         if np.any(sol < lo) or np.any(sol > hi):
-            from scipy.optimize import lsq_linear
-
-            sol = lsq_linear(rows, rhs, bounds=(lo, hi), method="bvls").x
+            sol, _ = lapack.lsq_linear(rows, rhs, lo, hi)
         resid = resid - a @ sol
     scaled = y_obs / sig
     return float(np.sqrt((resid @ resid) / (scaled @ scaled)))
@@ -19834,8 +20182,8 @@ def _contact_geometry(phase) -> tuple:
             phase.cell.lengths_angles())
 
 
-def _restraint_pairs_stale_diagnostics(structure: Structure, since: list,
-                                       sites: list | None = None) -> list[Diagnostic]:
+def _restraint_pairs_stale_diagnostics(structure: Structure,
+                                       since: list) -> list[Diagnostic]:
     """``RESTRAINT_PAIRS_STALE`` — a contact inside r₀ that no row restrains.
 
     The anti-bump pair list is built by the caller, once, so the plan's row
@@ -19852,31 +20200,20 @@ def _restraint_pairs_stale_diagnostics(structure: Structure, since: list,
     never named, which makes "entered" true.  A phase whose coordinates and
     cell are bit-for-bit where they started has the same contacts, so none
     entered and neither search runs.  ``run_stage`` runs it too, one stage's
-    start being its own ``since``.  ``sites`` is, per phase, what the rows'
-    images are counted in; ``None`` counts them afresh.
+    start being its own ``since``.
     """
-    from .model.restraints import anti_bump_contact_keys, landed_atoms, stale_anti_bump_pairs
-    from .schemas.structure import AntiBumpRestraint
+    from .model.restraints import anti_bump_contact_keys, stale_anti_bump_pairs
 
     out: list[Diagnostic] = []
-    for phase, start, at in zip(structure.phases, since,
-                                sites or [None] * len(since), strict=True):
+    for phase, start in zip(structure.phases, since, strict=True):
         if start is None or _contact_geometry(start) == _contact_geometry(phase):
             continue
-        stale = stale_anti_bump_pairs(phase, since=anti_bump_contact_keys(start, sites=at),
-                                      sites=at)
+        stale = stale_anti_bump_pairs(phase, since=anti_bump_contact_keys(start))
         if not stale:
             continue
         shown = "; ".join(f"{i}–{j} {d:.3f} Å (r₀ {r0:.3g})"
                           for i, j, d, r0 in stale[:RESTRAINT_PAIRS_STALE_LISTED])
         more = len(stale) - RESTRAINT_PAIRS_STALE_LISTED
-        # rows rebuilt now number the shorter list, and a refit reads the longer
-        ends = {k for r in phase.restraints if isinstance(r, AntiBumpRestraint)
-                for k in (r.atom_i, r.atom_j)}
-        species = {a.species for a in phase.atoms if a.label in ends}
-        kept = [] if at is None else [
-            phase.atoms[j].label for j in landed_atoms(phase, at)
-            if phase.atoms[j].species in species]
         out.append(Diagnostic(
             level="warning", code="RESTRAINT_PAIRS_STALE",
             where=sorted({f"{phase.name} {k}" for i, j, _, _ in stale
@@ -19887,15 +20224,9 @@ def _restraint_pairs_stale_diagnostics(structure: Structure, since: list,
                      f"in the pair list: "
                      f"{shown}" + (f"; and {more} more" if more > 0 else "")),
             suggestion="rebuild the list with anti_bump_restraints from these "
-                       "coordinates (or with a wider margin) and refit"
-                       + ("" if not kept else
-                          f", but settle {', '.join(kept)} first as "
-                          "SITE_MULTIPLICITY_KEPT says, since until then a refit reads "
-                          "new rows in the images from before the atom came onto its "
-                          "position, and they can hold other contacts")
-                       + "; or, if the contact is real, lower that species pair's "
-                       "minimum distance"
-                       + (" in the rows as they are, with nothing settled" if kept else "")))
+                       "coordinates (or with a wider margin) and refit; or, if "
+                       "the contact is real, lower that species pair's minimum "
+                       "distance"))
     return out
 
 
@@ -19942,38 +20273,46 @@ def _linear_stale_diagnostics(structure: Structure, values: dict) -> list[Diagno
     return out
 
 
-def _body_contacts_unchecked_diagnostics(structure: Structure, since: list,
-                                          sites: list | None = None) -> list[Diagnostic]:
-    """``RESTRAINT_BODY_CONTACTS_UNCHECKED`` — a torsion turned inside a body
-    whose own contacts the anti-bump checks do not search (WP-2144, #1507).
+def _body_contacts_unchecked_diagnostics(structure: Structure,
+                                          since: list) -> list[Diagnostic]:
+    """``RESTRAINT_BODY_CONTACTS_UNCHECKED`` — a torsion turned, or a Z-matrix
+    internal moved, inside a body whose own contacts the anti-bump checks do
+    not search (WP-2144, #1507; Z-matrix internals WP-1814).
 
     The anti-bump builder skips two atoms of one rigid body in the body's own
     molecule (:func:`rietx.model.restraints.body_molecules`) by default, and :func:`_restraint_pairs_stale_diagnostics` skips
     them always, so a torsion that folds the molecule onto itself is
     restrained only by a row the caller wrote for that pair, and is never
-    named.  One warning per body with a torsion whose ``angle`` moved during
-    the run, in a phase with an anti-bump row; the message counts the rows
-    the list holds inside the body
-    (:func:`rietx.model.restraints.body_own_rows`).  ``since`` is each phase
-    as the run started (:func:`_anti_bump_start_phases`), so a phase without
-    an anti-bump row is never searched, and a torsion that did not move
-    cannot have folded anything the caller did not start from.  ``sites`` is
-    as in :func:`_restraint_pairs_stale_diagnostics`.
+    named.  A Z-matrix body's freed length, angle or dihedral moves its pairs
+    the same way.  One warning per body with a torsion whose ``angle`` moved,
+    or a Z-matrix internal whose value moved, during the run, in a phase with
+    an anti-bump row; the message counts the rows the list holds inside the
+    body (:func:`rietx.model.restraints.body_own_rows`).  ``since`` is each
+    phase as the run started (:func:`_anti_bump_start_phases`), so a phase
+    without an anti-bump row is never searched, and a torsion or internal
+    that did not move cannot have folded anything the caller did not start
+    from.  Dihedrals are compared wrapped, as torsion angles are.
     """
     from ._display import moved
     from .model.restraints import body_own_rows
     from .params.bodies import wrap_degrees
 
+    def internals(body) -> dict:
+        # every internal by (line, name), a dihedral wrapped like a torsion
+        return {(k, n): (wrap_degrees(p.value) if n == "dihedral" else p.value)
+                for k, line in enumerate(body.zmatrix) for n, p in line.internals()}
+
     out: list[Diagnostic] = []
-    for phase, start, at in zip(structure.phases, since,
-                                sites or [None] * len(since), strict=True):
+    for phase, start in zip(structure.phases, since, strict=True):
         if start is None:
             continue
         # wrapped on both sides: write-back stores every torsion's angle
         # wrapped, held or not, so a declared −180 comes back 180 unturned
         before = {b.name: {t.name: wrap_degrees(t.angle) for t in b.torsions}
                   for b in start.rigid_bodies}
+        before_z = {b.name: internals(b) for b in start.rigid_bodies}
         turned_in: dict[str, list] = {}
+        moved_in: dict[str, list] = {}
         for body in phase.rigid_bodies:
             was = before.get(body.name, {})
             turns = [(t.name, was[t.name], t.angle) for t in body.torsions
@@ -19982,17 +20321,39 @@ def _body_contacts_unchecked_diagnostics(structure: Structure, since: list,
                          rel_tol=1e-12, abs_tol=1e-12)]
             if turns:
                 turned_in[body.name] = turns
+            was_z = before_z.get(body.name, {})
+            moved_z = [(key, was_z[key], v) for key, v in internals(body).items()
+                       if key in was_z and not math.isclose(
+                           v, was_z[key], rel_tol=1e-12, abs_tol=1e-12)]
+            if moved_z:
+                moved_in[body.name] = moved_z
         # the row count reads every row's image, so it runs only where a
-        # torsion turned
-        if not turned_in:
+        # torsion turned or an internal moved
+        if not turned_in and not moved_in:
             continue
-        for name, rows in body_own_rows(phase, sites=at).items():
-            if name not in turned_in:
+        for name, rows in body_own_rows(phase).items():
+            if name not in turned_in and name not in moved_in:
                 continue
             body = next(b for b in phase.rigid_bodies if b.name == name)
-            turns = turned_in[name]
-            turned = ", ".join("{} {}° → {}°".format(t, *moved(a, b, ".1f"))
-                               for t, a, b in turns)
+            turns = turned_in.get(name, [])
+            moved_z = moved_in.get(name, [])
+            said = []
+            if turns:
+                turned = ", ".join("{} {}° → {}°".format(t, *moved(a, b, ".1f"))
+                                   for t, a, b in turns)
+                said.append(f"{len(turns)} torsion(s) turned during the run ({turned})")
+            if moved_z:
+                shifted = ", ".join(
+                    f"line {k} ({body.zmatrix[k].atom or 'dummy'}) {n} "
+                    + ("{} Å → {} Å".format(*moved(a, b, ".3f")) if n == "r"
+                       else "{}° → {}°".format(*moved(a, b, ".1f")))
+                    for (k, n), a, b in moved_z)
+                said.append(f"{len(moved_z)} Z-matrix internal(s) moved during the run "
+                            f"({shifted})")
+            # a body with torsions only keeps the words it had before Z bodies
+            what = ("torsion" if not moved_z else "Z-matrix internal" if not turns
+                    else "torsion or Z-matrix internal")
+            ends = "a torsion's" if turns else "a dihedral's"
             held = ("the anti-bump list has no row between two atoms of the "
                     "body's own molecule" if rows == 0 else
                     f"the anti-bump list holds {rows} row(s) inside the body's "
@@ -20001,19 +20362,18 @@ def _body_contacts_unchecked_diagnostics(structure: Structure, since: list,
             out.append(Diagnostic(
                 level="warning", code="RESTRAINT_BODY_CONTACTS_UNCHECKED",
                 where=[f"{phase.name} {label}" for label in body.atoms],
-                value=float(len(turns)),
+                value=float(len(turns) + len(moved_z)),
                 message=(f"phase {phase.name!r}, rigid body {name!r}: "
-                         f"{len(turns)} torsion(s) turned during the run "
-                         f"({turned}), and {held}, so contacts inside the "
+                         f"{' and '.join(said)}, and {held}, so contacts inside the "
                          "molecule are not checked."),
                 suggestion=("read the distances between the body's own atoms "
                             "in result.geometry.distances, bonds included (a "
                             "folded pair can be short enough to be listed as a "
-                            "bond); where a torsion brought "
+                            f"bond); where a {what} brought "
                             "two of its atoms closer than you allow, add an "
                             "AntiBumpRestraint row for that pair with its own "
-                            "minimum, or restrain or hold the torsion; a floor "
-                            "on a torsion's own two ends pushes it towards anti")))
+                            f"minimum, or restrain or hold the {what}; a floor "
+                            f"on {ends} own two ends pushes it towards anti")))
     return out
 
 
@@ -20363,9 +20723,10 @@ def _compile_step(node: HistoryNode, structure: Structure, instrument: Instrumen
     ``table`` gives the parameters that can move, ``None`` making no claim, and
     ``orbit_split`` is :func:`_fitted_sites`'.
 
-    A restraint whose translation has no operation is refused by a new fit.
-    The fit of a stored step took the nearest image, so the step is drawn with
-    that one (WP-2425).
+    A new fit refuses a restraint whose image no code states, and a stored step
+    is still drawn.  One whose translation has no operation takes the nearest
+    image, as its fit did (WP-2425).  Any other is left out
+    (:func:`~.schemas.structure.structure_as_it_ran`).
     """
     action, state = node.action, node.state
     return _compile_for(structure_as_it_ran(structure), instrument, data, mode=state.mode,
@@ -20659,6 +21020,81 @@ def _body_sites_began(tree: RefinementTree, node: HistoryNode, structure: Struct
                     break
                 step, at = before, partner
     return out
+
+
+def _steps_since(tree: RefinementTree, start: str, end: str) -> list[HistoryNode]:
+    """Each step from step ``start`` to step ``end``: up to the one they
+    share and down again.  None where they share none."""
+    def up(node_id: str, shared: str) -> list[HistoryNode]:
+        """The steps from ``node_id`` back to ``shared``."""
+        keep = tree.ancestors(shared) - {shared}
+        came: dict[str, str | None] = {node_id: None}
+        ahead = [node_id]
+        while shared not in came:
+            at = ahead.pop(0)
+            for parent in tree.nodes[at].parents:
+                if parent not in came and parent not in keep:
+                    came[parent] = at
+                    ahead.append(parent)
+        out, at = [], shared
+        while at is not None:
+            out.append(tree[at])
+            at = came[at]
+        return out[::-1]
+
+    start, end = tree.resolve(start), tree.resolve(end)
+    shared = tree.common_ancestor(start, end)
+    if shared is None:
+        return []
+    return [*up(start, shared), *up(end, shared)[-2::-1]]
+
+
+def _paths_since(tree: RefinementTree, start: str, end: str,
+                 now: Structure) -> dict[str, str | None]:
+    """Where each atom and phase of step ``start`` is in ``now``, the state after ``end``.
+
+    By name, read over each step between the two, up to the one they share and
+    down again.  A rename is exact at the step that made it
+    (:func:`~.crystallography.twins.atom_moves`) and no longer once a fit has
+    moved the values.  ``None`` is one that a step took out, or put another in
+    the place of.
+    """
+    states = [*(s.state.structure for s in _steps_since(tree, start, end)), now]
+    if len(states) == 1:
+        return atom_moves(tree[start].state.structure, now, placed=False)
+    paths: dict[str, str | None] = {
+        path: path for i, phase in enumerate(states[0].phases)
+        for path in (f"phases.{i}", *_atom_paths.bases(i, phase.atoms))}
+    for was, after in zip(states, states[1:]):
+        if was is after:
+            continue
+        moves, n = atom_moves(was, after, placed=False, recorded=True), len(after.phases)
+        for path, at in paths.items():
+            if at is not None:
+                at = renumber_path(at, moves)
+                paths[path] = at if at and int(at.split(".")[1]) < n else None
+    return paths
+
+
+def _entries_since(tree: RefinementTree, start: str, end: str,
+                   now: Instrument) -> list[EntryMoves]:
+    """What each step between ``start`` and ``now``, the state after ``end``, did to the
+    instrument's list entries and its background, to read a path through in turn.
+
+    Read over the same steps as :func:`_paths_since`, and for its reason: an entry has
+    no name, and its content says which it is only at the step that moved it.
+    """
+    steps = _steps_since(tree, start, end) or [tree[start]]
+    lists = [instrument_lists(s.state.instrument) for s in steps]
+    out = []
+    for (a, was), (b, after) in zip(zip(steps, lists), zip(steps[1:], lists[1:])):
+        # the walk goes up from a step to its parent, and down the other way
+        step, before, later = (b, was, after) if a.id in b.parents else (a, after, was)
+        out.append(instrument_moves(was, after, refitted=(
+            step.action.kind not in ("edit_model", "merge")
+            and len(later.components) >= len(before.components)
+            and len(later.lines) >= len(before.lines))))
+    return [*out, instrument_moves(lists[-1], instrument_lists(now))]
 
 
 def _through_edit(old: Structure, new: Structure,

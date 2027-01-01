@@ -110,12 +110,13 @@ _PROBE_POINTS = (
     (Fraction(821, 10007), Fraction(3179, 10009), Fraction(4317, 10037)),
 )
 
-#: spglib's matrix and origin come back as floats; the bound on the denominator that
-#: recovers each is the larger of the floor (every t-subgroup, index <= 4) and
-#: the per-index factor times the subgroup's index (12p leaves room above a hexagonal
-#: origin at 3p and an inversion centre's half of it).
-_PROBE_DENOMINATOR_FLOOR = 48
-_PROBE_DENOMINATOR_PER_INDEX = 12
+#: spglib's matrix and origin come back as floats, each recovered as the nearest
+#: ratio with a denominator up to this times the subgroup's index.  A group's
+#: translations are multiples of 1/24 (gemmi's grid), and moving its origin by p
+#: changes them by (I - W)p, whose largest elementary divisor over the 230 types
+#: is 6, so p is a multiple of 1/144 at the finest; an n-fold cell divides it by
+#: n at most.  A parent with its origin on an odd 1/24 needs 72 at index 1 (#2639).
+_PROBE_DENOMINATOR_PER_INDEX = 144
 
 #: A generic metric, averaged over G's point group into one G preserves.
 _GENERIC_METRIC = ((1.0, 0.13, 0.07), (0.13, 1.21, 0.11), (0.07, 0.11, 1.43))
@@ -682,7 +683,7 @@ def _standardise(H: _Group, metric: np.ndarray, index: int = 1, hall_number: int
     again on a reduced basis of H's lattice (:func:`_reduced_probe`) before
     this raises.
     """
-    bound = max(_PROBE_DENOMINATOR_FLOOR, _PROBE_DENOMINATOR_PER_INDEX * index)
+    bound = _PROBE_DENOMINATOR_PER_INDEX * index
 
     def place(p):
         return _short_origin(p, H)
@@ -1484,9 +1485,9 @@ def _spglib_letters(table: _Table, hall: int) -> None:
     if data is None or int(data.hall_number) != hall:
         raise RuntimeError(f"spglib does not name Hall setting {hall} for its own probe; "
                            "this is a bug")
-    M = tuple(tuple(Fraction(float(v)).limit_denominator(_PROBE_DENOMINATOR_FLOOR) for v in row)
+    M = tuple(tuple(Fraction(float(v)).limit_denominator(_PROBE_DENOMINATOR_PER_INDEX) for v in row)
               for row in data.transformation_matrix)
-    o = tuple(Fraction(float(v)).limit_denominator(_PROBE_DENOMINATOR_FLOOR)
+    o = tuple(Fraction(float(v)).limit_denominator(_PROBE_DENOMINATOR_PER_INDEX)
               for v in data.origin_shift)
     P = _inv(M)
     p = tuple(-v for v in _mv(P, o))

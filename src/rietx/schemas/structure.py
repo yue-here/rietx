@@ -23,6 +23,7 @@ import math
 import numbers
 import os
 import re
+import warnings
 from collections.abc import Mapping, Sequence
 from typing import Annotated, Any, ClassVar, Literal
 
@@ -36,7 +37,7 @@ from pydantic import (
     model_validator,
 )
 
-from .. import _atom_paths
+from .. import _atom_paths, _symcode
 from .._nearmiss import did_you_mean
 from .common import (
     SCHEMA_VERSION,
@@ -761,21 +762,53 @@ AtomPath = Annotated[str, BeforeValidator(_path_not_numbered)]
 class _ImagedRestraint(Base):
     """A restraint whose atoms are each taken at a symmetry image.
 
-    A ``translation`` is added to the image its ``op_index`` names.  Without
-    one the nearest image is taken, and the translation would be dropped, so
-    it is refused where the restraint is written (WP-2425).  A stored document
-    opens anyway (:data:`~rietx.schemas.common.STORED_DOCUMENT`), and an edit
-    candidate is left to ``Refinement.edit``; :meth:`Phase._check_restraint_atoms`
-    asks again there and where a stage compiles the rows.
+    The image is a CIF symmetry code, ``"2_655"``, whose operation counts in
+    the space group's own list, as the geometry table prints it (WP-2435;
+    Yue's ruling on #2719).  ``None`` takes the nearest image.
+
+    Up to 1.15 it was an ``op_index`` and a ``translation``.  The index counted
+    the operations that gave the atom its separate images, so it named another
+    image once the atom landed on a special position.  A stored document is
+    read onto codes by :meth:`Phase._restraints_in_todays_form`; a caller who
+    writes the old fields is told the code.  A code is checked where the
+    restraint is written, and against its group by
+    :meth:`Phase._check_restraint_atoms`.  A stored document opens whatever it
+    holds (:data:`~rietx.schemas.common.STORED_DOCUMENT`), and an edit
+    candidate is left to ``Refinement.edit``.
     """
 
-    @model_validator(mode="after")
-    def _translations_are_read(self, info: ValidationInfo):
+    @model_validator(mode="before")
+    @classmethod
+    def _old_image_refused(cls, data: Any) -> Any:
+        """Refuse the image fields a release up to 1.15 took, naming the code,
+        and a label paired with its code, naming the field the code goes in."""
+        if isinstance(data, Mapping):
+            said = _old_image_refusal(cls, data) or _code_beside_label(cls, data)
+            if said is not None:
+                raise ValueError(f"{_RESTRAINT_KIND[cls.__name__]} restraint: {said}")
+        return data
+
+    @field_validator("symmetry_j", "symmetry_i", "symmetry_k", "symmetries",
+                     check_fields=False)
+    @classmethod
+    def _image_is_a_code(cls, value: Any, info: ValidationInfo) -> Any:
+        # by field, so an angle's two unsettled images are set one after the other
         if not (reading_stored_document(info) or validating_edit_candidate(info)):
-            unread = _unread_translation_refusal(self)
-            if unread is not None:
-                raise ValueError(
-                    f"{_RESTRAINT_KIND[type(self).__name__]} restraint: {unread}")
+            for code in value if isinstance(value, list) else [value]:
+                said = None if code is None else _symcode.fault(code)
+                if said is not None:
+                    raise ValueError(f"{_RESTRAINT_KIND[cls.__name__]} restraint, "
+                                     f"{info.field_name}: {said}")
+        return value
+
+    @model_validator(mode="after")
+    def _one_image_per_atom(self):
+        if isinstance(self, (PlanarityRestraint, TorsionRestraint)) and (
+                self.symmetries is not None and len(self.symmetries) != len(self.atoms)):
+            raise ValueError(
+                f"{_RESTRAINT_KIND[type(self).__name__]} restraint: "
+                f"{len(self.symmetries)} symmetries for {len(self.atoms)} atoms; "
+                "give one per atom or none")
         return self
 
 
@@ -790,10 +823,11 @@ class BondRestraint(_ImagedRestraint):
     atom list is reordered (WP-2140).
 
     Distances obey periodic boundary conditions: the second atom is taken at
-    the symmetry image ``R·x_j + t + n``.  ``op_index`` selects the rotation
-    operation from the atom's frozen orbit subset (``PhaseSites.ops``) and
-    ``translation`` the lattice shift ``n``; leaving ``op_index`` ``None``
-    resolves the *minimum image* at the stage's compile-time coordinates and
+    the symmetry image ``R·x_j + t + n``.  ``symmetry_j`` names that image by
+    its CIF code ``"n_klm"``: operation n of the space group's own list, plus
+    the lattice shift (k−5, l−5, m−5).  The code is the one the geometry table
+    prints, and it names the same image wherever the atom moves.  Leaving it
+    ``None`` resolves the *minimum image* at the stage's compile-time coordinates and
     freezes that choice for the stage (frozen-per-stage discreteness — the
     positions still move smoothly, only the discrete op/translation is fixed).
 
@@ -807,13 +841,12 @@ class BondRestraint(_ImagedRestraint):
         How far from ``target`` counts as one σ, in Å. A smaller value pulls harder.
     weight
         A factor on the restraint's squared term. 0 turns the restraint off.
-    op_index
-        Which symmetry image of ``atom_j`` to measure to, counted from 0 in the list
-        of operations that give the atom's separate images. ``None`` takes the image
-        nearest ``atom_i``, chosen again at the start of each stage.
-    translation
-        The whole cells added to that image along a, b and c. One that is not zero
-        needs an ``op_index``, where 0 is ``atom_j`` as it is stored.
+    symmetry_j
+        Which symmetry image of ``atom_j`` to measure to, as the CIF symmetry code
+        ``Refinement.geometry()`` prints: in ``"2_655"``, 2 is the second operation of
+        the space group, and 655 adds one cell along a. ``"."`` is the atom as it is
+        stored. ``None`` takes the image nearest ``atom_i``, chosen again at the start
+        of each stage.
     """
 
     atom_i: AtomLabel
@@ -821,8 +854,7 @@ class BondRestraint(_ImagedRestraint):
     target: float  # Å
     sigma: float = Field(gt=0.0)  # Å
     weight: float = Field(default=1.0, ge=0.0)
-    op_index: int | None = None
-    translation: tuple[int, int, int] = (0, 0, 0)
+    symmetry_j: str | None = None
 
 
 class AngleRestraint(_ImagedRestraint):
@@ -832,9 +864,8 @@ class AngleRestraint(_ImagedRestraint):
     √weight·(angle − ``target_deg``)/sigma degrees.  The angle is formed by u = x_i' − x_j and v = x_k' − x_j, where x_i' and
     x_k' are the (optionally symmetry-imaged) neighbour positions and x_j the
     vertex atom, taken at its base position.  Each neighbour carries its own
-    PBC selection (``op_index_i``/``translation_i`` and
-    ``op_index_k``/``translation_k``), resolved to the minimum image at compile
-    time when the op index is ``None``, exactly as :class:`BondRestraint`.
+    image (``symmetry_i`` and ``symmetry_k``), resolved to the minimum image at
+    compile time when it is ``None``, exactly as :class:`BondRestraint`.
     Angles near 0°/180° are ill-conditioned (cos θ is clamped just inside
     [−1, 1] before ``arccos``) and are not a supported target.
 
@@ -850,10 +881,10 @@ class AngleRestraint(_ImagedRestraint):
         pulls harder.
     weight
         A factor on the restraint's squared term. 0 turns the restraint off.
-    op_index_i, translation_i
-        Which image of ``atom_i`` to use, as in ``BondRestraint``. The nearest image
-        is the one nearest the vertex.
-    op_index_k, translation_k
+    symmetry_i
+        Which image of ``atom_i`` to use, a CIF symmetry code as in
+        ``BondRestraint``. ``None`` takes the image nearest the vertex.
+    symmetry_k
         The same for ``atom_k``.
     """
 
@@ -863,10 +894,8 @@ class AngleRestraint(_ImagedRestraint):
     target_deg: float
     sigma: float = Field(gt=0.0)  # degrees
     weight: float = Field(default=1.0, ge=0.0)
-    op_index_i: int | None = None
-    translation_i: tuple[int, int, int] = (0, 0, 0)
-    op_index_k: int | None = None
-    translation_k: tuple[int, int, int] = (0, 0, 0)
+    symmetry_i: str | None = None
+    symmetry_k: str | None = None
 
 
 class ValueRestraint(Base):
@@ -1124,7 +1153,8 @@ class ExpressionRestraint(Base):
 #: The write-back stores what the map computed, so a fitted model drifts by
 #: roundoff only (≤ 1e-14 Å measured); anything past this is an edit of an atom
 #: the body owns, which is the body's to make (``crystallography.bodies.
-#: place_body_atoms``).
+#: place_body_atoms``).  ``crystallography.riding.set_riding_lengths`` reads a
+#: point another line places as moved past the same distance.
 RIGID_BODY_DRIFT_TOL = 1e-6
 
 #: The default box on each component of a body's rotation increment (rad).  The
@@ -1565,8 +1595,9 @@ class TetherRestraint(_ImagedRestraint):
         harder.
     weight
         A factor on the restraint's squared term. 0 turns the restraint off.
-    op_index, translation
-        Which image of ``atom_j`` to measure to, as in ``BondRestraint``.
+    symmetry_j
+        Which image of ``atom_j`` to measure to, a CIF symmetry code as in
+        ``BondRestraint``.
     """
 
     atom_i: AtomLabel
@@ -1574,8 +1605,7 @@ class TetherRestraint(_ImagedRestraint):
     max_distance: float = Field(gt=0.0)  # Å
     sigma: float = Field(gt=0.0)  # Å
     weight: float = Field(default=1.0, ge=0.0)
-    op_index: int | None = None
-    translation: tuple[int, int, int] = (0, 0, 0)
+    symmetry_j: str | None = None
 
 
 class AntiBumpRestraint(_ImagedRestraint):
@@ -1602,8 +1632,9 @@ class AntiBumpRestraint(_ImagedRestraint):
         harder.
     weight
         A factor on the restraint's squared term. 0 turns the restraint off.
-    op_index, translation
-        Which image of ``atom_j`` to measure to, as in ``BondRestraint``.
+    symmetry_j
+        Which image of ``atom_j`` to measure to, a CIF symmetry code as in
+        ``BondRestraint``.
     """
 
     atom_i: AtomLabel
@@ -1611,8 +1642,7 @@ class AntiBumpRestraint(_ImagedRestraint):
     min_distance: float = Field(gt=0.0)  # Å
     sigma: float = Field(gt=0.0)  # Å
     weight: float = Field(default=1.0, ge=0.0)
-    op_index: int | None = None
-    translation: tuple[int, int, int] = (0, 0, 0)
+    symmetry_j: str | None = None
 
 
 class PlanarityRestraint(_ImagedRestraint):
@@ -1631,12 +1661,11 @@ class PlanarityRestraint(_ImagedRestraint):
 
     ``atoms`` are site labels (``Atom.label``); a label may repeat
     under a different image (a ring across an inversion centre).  Each entry's
-    image is ``op_indices[k]``/``translations[k]`` as on
+    image is ``symmetries[k]``, a code as on
     :class:`BondRestraint`; an entry left ``None`` takes the minimum image
     relative to the centroid of the entries before it, so the plane stays in
     one molecule, and the first entry sits where it is stored unless named.
-    ``translations`` go with ``op_indices``: a translation on an entry other
-    than the first with no ``op_index`` is refused rather than ignored.  A set whose two smallest scatter eigenvalues are degenerate (the
+    A set whose two smallest scatter eigenvalues are degenerate (the
     points on a line or coincident, or spread alike in every direction like a
     regular tetrahedron's corners) has no plane, and compiling it raises.
 
@@ -1650,32 +1679,17 @@ class PlanarityRestraint(_ImagedRestraint):
         flattens harder.
     weight
         A factor on the squared term of each atom. 0 turns the restraint off.
-    op_indices
-        Which image of each atom to use, one entry per atom, counted as ``op_index``
-        in ``BondRestraint``. An entry of ``None`` takes the image nearest the
-        middle of the atoms before it, and the first atom where it is stored.
-        ``None`` for the whole field does so for every atom.
-    translations
-        The whole cells added to each image along a, b and c, one entry per atom.
-        After the first atom, one that is not zero needs its entry in
-        ``op_indices``. ``None`` adds none.
+    symmetries
+        Which image of each atom to use, one CIF symmetry code per atom as in
+        ``BondRestraint``. An entry of ``None`` takes the image nearest the middle of
+        the atoms before it, and the first atom where it is stored. ``None`` for the
+        whole field does so for every atom.
     """
 
     atoms: list[AtomLabel] = Field(min_length=4)
     sigma: float = Field(gt=0.0)  # Å
     weight: float = Field(default=1.0, ge=0.0)
-    op_indices: list[int | None] | None = None
-    translations: list[tuple[int, int, int]] | None = None
-
-    @model_validator(mode="after")
-    def _one_image_per_atom(self) -> "PlanarityRestraint":
-        for name in ("op_indices", "translations"):
-            got = getattr(self, name)
-            if got is not None and len(got) != len(self.atoms):
-                raise ValueError(
-                    f"planarity restraint: {len(got)} {name} for "
-                    f"{len(self.atoms)} atoms; give one per atom or none")
-        return self
+    symmetries: list[str | None] | None = None
 
 
 class TorsionRestraint(_ImagedRestraint):
@@ -1694,9 +1708,8 @@ class TorsionRestraint(_ImagedRestraint):
 
     ``atoms`` are four site labels (``Atom.label``) in chain order.
     Images are given or resolved entry by entry, as on
-    :class:`PlanarityRestraint`: ``op_indices[k]``/``translations[k]`` name an
-    entry's image (an index into the atom's orbit, as on
-    :class:`BondRestraint`); an entry left ``None`` takes the minimum image of
+    :class:`PlanarityRestraint`: ``symmetries[k]`` names an entry's image (a
+    code, as on :class:`BondRestraint`); an entry left ``None`` takes the minimum image of
     its atom relative to the entry before it, so the chain follows its bonds,
     and the first sits where it is stored unless named.  A chain with a
     straight bond angle (A–B–C or B–C–D at 180°) has no torsion, so compiling
@@ -1714,34 +1727,23 @@ class TorsionRestraint(_ImagedRestraint):
         round. A smaller value pulls harder.
     weight
         A factor on the restraint's squared term. 0 turns the restraint off.
-    op_indices
-        Which image of each atom to use, one entry per atom, counted as ``op_index``
-        in ``BondRestraint``. An entry of ``None`` takes the image nearest the atom
-        before it, and the first atom where it is stored. ``None`` for the whole
-        field does so for every atom.
-    translations
-        The whole cells added to each image along a, b and c, one entry per atom.
-        After the first atom, one that is not zero needs its entry in
-        ``op_indices``. ``None`` adds none.
+    symmetries
+        Which image of each atom to use, one CIF symmetry code per atom as in
+        ``BondRestraint``. An entry of ``None`` takes the image nearest the atom
+        before it, and the first atom where it is stored. ``None`` for the
+        whole field does so for every atom.
     """
 
     atoms: list[AtomLabel] = Field(min_length=4, max_length=4)
     target_deg: float
     sigma: float = Field(gt=0.0)  # degrees
     weight: float = Field(default=1.0, ge=0.0)
-    op_indices: list[int | None] | None = None
-    translations: list[tuple[int, int, int]] | None = None
+    symmetries: list[str | None] | None = None
 
     @model_validator(mode="after")
-    def _one_image_per_atom(self) -> "TorsionRestraint":
+    def _finite_target(self) -> "TorsionRestraint":
         if not math.isfinite(self.target_deg):
             raise ValueError("torsion restraint: target_deg must be finite")
-        for name in ("op_indices", "translations"):
-            got = getattr(self, name)
-            if got is not None and len(got) != 4:
-                raise ValueError(
-                    f"torsion restraint: {len(got)} {name} for 4 atoms; give "
-                    "one per atom or none")
         return self
 
 
@@ -1774,68 +1776,191 @@ def restraint_atoms(r: Restraint) -> list[tuple[str, str]]:
     return [(name, getattr(r, name)) for name in names]
 
 
-def unread_translations(r: Restraint) -> list[tuple[str, int | None, str, tuple]]:
-    """``(field, entry, index field, translation)`` for each that picks no image.
-
-    The one test for every kind that takes images.  The first entry of a
-    planarity or torsion restraint sits where it is stored, so its translation
-    is read with no ``op_index``.
-    """
+def restraint_images(r: Restraint) -> list[tuple[str, int | None, str, str]]:
+    """``(field, entry, atom label, code)`` for each image ``r`` names by its code."""
     if isinstance(r, ValueRestraint):
         return []
     if isinstance(r, (PlanarityRestraint, TorsionRestraint)):
-        shifts = r.translations or []
-        rows = [("translations", k, "op_index", op, tr) for k, (op, tr) in
-                enumerate(zip(r.op_indices or [None] * len(shifts), shifts, strict=False))
-                if k > 0]
+        rows = [("symmetries", k, label, code) for k, (label, code) in
+                enumerate(zip(r.atoms, r.symmetries or [], strict=False))]
     elif isinstance(r, AngleRestraint):
-        rows = [("translation_i", None, "op_index_i", r.op_index_i, r.translation_i),
-                ("translation_k", None, "op_index_k", r.op_index_k, r.translation_k)]
+        rows = [("symmetry_i", None, r.atom_i, r.symmetry_i),
+                ("symmetry_k", None, r.atom_k, r.symmetry_k)]
     else:
-        rows = [("translation", None, "op_index", r.op_index, r.translation)]
-    return [(field, k, index, tuple(tr)) for field, k, index, op, tr in rows
-            if op is None and tuple(tr) != (0, 0, 0)]
+        rows = [("symmetry_j", None, r.atom_j, r.symmetry_j)]
+    return [(*row, code) for *row, code in rows if code is not None]
 
 
-def _unread_translation_refusal(r: Restraint) -> str | None:
-    """What refuses the first translation of ``r`` that picks no image, if any."""
-    for field, k, index, tr in unread_translations(r):
-        said = field if k is None else "translation"
-        return (f"{said} {tr}{'' if k is None else f' on entry {k}'} has no {index}, "
-                "so it would be ignored and the nearest image taken; name the "
-                "operation (0 is the identity) or drop the translation")
-    return None
-
-
-def restraint_as_it_ran(r: Restraint) -> Restraint:
-    """``r`` as a release before WP-2425 compiled it: its unread translations dropped.
-
-    For a stored step, whose fit took the nearest image there.
-    """
+def restraint_with_images(r: Restraint, codes: Mapping[tuple[str, int | None], str | None]
+                          ) -> Restraint:
+    """``r`` with the code of each ``(field, entry)`` in ``codes`` replaced."""
     update: dict[str, Any] = {}
-    for field, k, _, _ in unread_translations(r):
+    for (field, k), code in codes.items():
         if k is None:
-            update[field] = (0, 0, 0)
+            update[field] = code
         else:
-            update.setdefault(field, list(r.translations))[k] = (0, 0, 0)
+            row = update.setdefault(field, list(r.symmetries or [None] * len(r.atoms)))
+            row[k] = code
     return r.model_copy(update=update) if update else r
+
+
+def restraint_as_it_ran(r: Restraint) -> Restraint | None:
+    """``r`` as the release that stored it compiled it, where it holds a text
+    that is no code (:mod:`rietx._symcode`).
+
+    A shift with no operation was dropped for the nearest image.  ``None``
+    where the file does not say which image ran, or the image is too many
+    cells away for a code.
+    """
+    codes: dict[tuple[str, int | None], str | None] = {}
+    for field, k, _, code in restraint_images(r):
+        if _symcode.no_operation(code):
+            codes[field, k] = None
+        elif _symcode.fault(code) is not None:
+            return None
+    return restraint_with_images(r, codes)
 
 
 def structure_as_it_ran(structure: Structure) -> Structure:
     """``structure`` with each phase's restraints as :func:`restraint_as_it_ran`
-    gives them, or itself where every one is read as written.
+    gives them, less each it gives none for, or itself where every one is read
+    as written.
 
     For a compile that draws a stored step, or a curve no restraint enters.  A
     new fit compiles the structure itself, which refuses such a restraint.
     """
     phases = []
     for phase in structure.phases:
-        rows = [restraint_as_it_ran(r) for r in phase.restraints]
-        same = all(r is was for r, was in zip(rows, phase.restraints, strict=True))
-        phases.append(phase if same else phase.model_copy(update={"restraints": rows}))
+        ran = [restraint_as_it_ran(r) for r in phase.restraints]
+        same = all(r is was for r, was in zip(ran, phase.restraints, strict=True))
+        phases.append(phase if same else phase.model_copy(
+            update={"restraints": [r for r in ran if r is not None]}))
     if all(p is was for p, was in zip(phases, structure.phases, strict=True)):
         return structure
     return structure.model_copy(update={"phases": phases})
+
+
+#: Each image field a release up to 1.15 wrote: (its index field, its shift
+#: field, the field a code goes in today).
+_OLD_IMAGE_FIELDS: tuple[tuple[str, str, str], ...] = (
+    ("op_index", "translation", "symmetry_j"),
+    ("op_index_i", "translation_i", "symmetry_i"),
+    ("op_index_k", "translation_k", "symmetry_k"),
+    ("op_indices", "translations", "symmetries"),
+)
+
+_OLD_IMAGE_NAMES = frozenset(name for index, shift, _ in _OLD_IMAGE_FIELDS for name in (index, shift))
+
+#: One image as such a release held it: (today's field, its entry in a list of
+#: atoms, the index, the shift).
+_OldImage = tuple[str, int | None, int | None, tuple[int, int, int]]
+
+
+def _old_images(row: Mapping) -> list[_OldImage]:
+    """The images ``row`` holds in the fields of a release up to 1.15.
+
+    One with neither index nor shift is the nearest image, ``None`` today, and
+    is left out.  Raises where a value is not of the form those releases took.
+    """
+    def one(op, shift) -> tuple[int | None, tuple[int, int, int]]:
+        shift = (0, 0, 0) if shift is None else shift
+        whole = [v for v in (op, *(shift if isinstance(shift, (list, tuple)) else [shift]))
+                 if v is not None]
+        if (not isinstance(shift, (list, tuple)) or len(shift) != 3
+                or not all(isinstance(v, numbers.Real) and not isinstance(v, bool)
+                           and float(v).is_integer() for v in whole)):
+            raise ValueError(f"op_index {op!r} with translation {shift!r} is not a whole "
+                             "number with three whole cells")
+        return None if op is None else int(op), tuple(int(v) for v in shift)
+
+    out: list[_OldImage] = []
+    for index, shift, field in _OLD_IMAGE_FIELDS:
+        if index not in row and shift not in row:
+            continue
+        ops, shifts = row.get(index), row.get(shift)
+        if field != "symmetries":
+            out.append((field, None, *one(ops, shifts)))
+            continue
+        n = len(row["atoms"]) if isinstance(row.get("atoms"), (list, tuple)) else None
+        for name, got in ((index, ops), (shift, shifts)):
+            if got is not None and (not isinstance(got, (list, tuple)) or
+                                    n is not None and len(got) != n):
+                raise ValueError(f"{name} {got!r} does not hold one entry per atom")
+        length = len(ops if ops is not None else shifts if shifts is not None else [])
+        for k in range(length):
+            op, tr = one(None if ops is None else ops[k], None if shifts is None else shifts[k])
+            out.append((field, k, op, tr))
+    return [x for x in out if x[2] is not None or any(x[3])]
+
+
+def _old_image_refusal(cls: type, data: Mapping) -> str | None:
+    """What refuses a restraint of class ``cls`` written with ``op_index``, if anything."""
+    if _OLD_IMAGE_NAMES.isdisjoint(data):      # asked of a row by each kind of restraint
+        return None
+    old = [name for index, shift, field in _OLD_IMAGE_FIELDS if field in cls.model_fields
+           for name in (index, shift) if name in data]
+    if not old:
+        return None
+    fields = [f for _, _, f in _OLD_IMAGE_FIELDS if f in cls.model_fields]
+    said = (f"{' and '.join(old)} no longer name{'s' if len(old) == 1 else ''} an image; "
+            f"give its CIF symmetry code as {' and '.join(fields)}")
+    try:
+        images = _old_images(data)
+    except ValueError:
+        return f"{said}, such as '2_655'"
+    if "symmetries" in fields and not isinstance(data.get("atoms"), (list, tuple)):
+        return f"{said}, one for each of its atoms"
+    if not images:
+        return f"{said}, or leave {'it' if len(fields) == 1 else 'them'} out for the nearest image"
+    now = {}
+    for field, k, op, shift in images:
+        # the first atom of a list sits where it is stored, plus its shift
+        op = 0 if op is None and k == 0 else op
+        code = None if op is None or op < 0 else _symcode.write(op, shift)
+        if code is None:
+            return f"{said}, such as '2_655'"
+        if k is None:
+            now[field] = code
+        else:
+            now.setdefault(field, [None] * len(data["atoms"]))[k] = code
+    return (f"{said}: {', '.join(f'{f}={c!r}' for f, c in now.items())} for an atom on a "
+            "general position. On a special position the old number counted fewer "
+            "operations, so take the code from Refinement.geometry(), which prints the "
+            "one of each contact")
+
+
+def _code_beside_label(cls: type, data: Mapping) -> str | None:
+    """What refuses a ``(label, code)`` pair for an atom, as a
+    :class:`~rietx.schemas.results.GeometryRequest` takes it, if anything.
+
+    Says where the code goes, or that this atom carries none.
+    """
+    def pair(v: Any) -> bool:
+        return (isinstance(v, (tuple, list)) and len(v) == 2
+                and all(isinstance(x, str) for x in v))
+
+    if not any(isinstance(data.get(f), (tuple, list)) for f in ("atoms", "atom_i", "atom_j", "atom_k")):
+        return None
+    alone = "a restraint names an atom by its label alone"
+    atoms = data.get("atoms")
+    for k, v in enumerate(atoms if isinstance(atoms, (list, tuple)) else ()):
+        if pair(v):
+            return f"{alone}: give atoms[{k}]={v[0]!r} and symmetries[{k}]={v[1]!r}"
+    for field in ("atom_i", "atom_j", "atom_k"):
+        v = data.get(field)
+        if not pair(v):
+            continue
+        image = field.replace("atom_", "symmetry_")
+        if image in cls.model_fields:
+            return f"{alone}: give {field}={v[0]!r} and {image}={v[1]!r}"
+        said = f"{alone}, and {field} is taken where it is stored. "
+        other = data.get("atom_j")
+        if field == "atom_i" and isinstance(other, str):
+            return (f"{said}Give the two the other way round: atom_i={other!r}, "
+                    f"atom_j={v[0]!r}, symmetry_j={v[1]!r}")
+        return (f"{said}Give {field}={v[0]!r} and the codes that place the other atoms "
+                "about it, as Refinement.geometry() prints them")
+    return None
 
 
 def restraint_on(r: Restraint, names: Mapping[str, str]) -> Restraint:
@@ -1923,6 +2048,55 @@ def _restraints_named_by_index(data: Any, stored: bool) -> tuple[Any, list[tuple
 
     out["restraints"] = [read(row) for row in rows]
     return out, renames
+
+
+def _restraints_without_old_images(data: Any) -> tuple[Any, dict[int, list[_OldImage]]]:
+    """A phase document with the image fields of release 1.15 taken off its restraints.
+
+    Returns the document (the argument itself when it holds none, never
+    written to) and each image by its restraint's place, for
+    :func:`~rietx.crystallography.stored_images.on_codes` to put back as codes
+    on the parsed phase.  Such a field is that release's spelling and nothing
+    else, so the read needs no version, as :func:`_restraints_named_by_index`'s
+    does not.  A row that also holds a field of today, or one that another
+    kind of restraint took, is left for the restraint to refuse.
+    """
+    rows = data.get("restraints") if isinstance(data, Mapping) else None
+    if not isinstance(rows, (list, tuple)):
+        return data, {}
+    old = {name: field for index, shift, field in _OLD_IMAGE_FIELDS for name in (index, shift)}
+    now = {field for *_, field in _OLD_IMAGE_FIELDS}
+    images: dict[int, list[_OldImage]] = {}
+    out = list(rows)
+    for k, row in enumerate(rows):
+        if not isinstance(row, Mapping) or not old.keys() & row.keys() or now & row.keys():
+            continue
+        takes = ({"symmetries"} if "atoms" in row else
+                 {"symmetry_i", "symmetry_k"} if "atom_k" in row else
+                 {"symmetry_j"} if "atom_j" in row else set())
+        if any(old[name] not in takes for name in old.keys() & row.keys()):
+            continue
+        found = _old_images(row)
+        if found:
+            images[k] = found
+        out[k] = {name: v for name, v in row.items() if name not in old}
+    if all(a is b for a, b in zip(out, rows, strict=True)):
+        return data, {}
+    return {**data, "restraints": out}, images
+
+
+def _operations_listed(phase: "Phase") -> int | None:
+    """How many operations the group of ``phase`` lists, which a code counts in.
+
+    ``None`` where the group resolves to none, which the parameter table says.
+    """
+    from ..crystallography.symmetry import _group_arrays, group_key, resolve_group
+
+    try:
+        group = resolve_group(phase.space_group, phase.symmetry_operations)
+    except (ValueError, RuntimeError):
+        return None
+    return len(_group_arrays(group_key(group))[1])
 
 
 class MagneticParent(Base):
@@ -3381,13 +3555,20 @@ class Phase(_InheritsDeclaredDefaults):
                     f"{name} at its zero default (which is exactly off)")
         return self
 
-    #: the atoms :meth:`_restraints_by_label` renamed, for the reader's report
+    #: the atoms :meth:`_restraints_in_todays_form` renamed, for the reader's report
     _labels_from_indices: tuple[tuple[int, str, str], ...] = PrivateAttr(default=())
+    #: the images a stored document held as numbers, by restraint, for the
+    #: reader that sees the steps before this one (``RefinementTree.load``)
+    _images_from_numbers: dict[int, list[_OldImage]] = PrivateAttr(default_factory=dict)
 
     @model_validator(mode="wrap")
     @classmethod
-    def _restraints_by_label(cls, data: Any, handler, info: ValidationInfo) -> "Phase":
-        """Read restraints stored with atom numbers onto labels (WP-2140).
+    def _restraints_in_todays_form(cls, data: Any, handler, info: ValidationInfo) -> "Phase":
+        """Read stored restraints onto labels (WP-2140) and symmetry codes (WP-2435).
+
+        A structure read alone opens where a number fits two images or a shift has
+        no operation: it takes the image an earlier release fitted and warns,
+        naming the restraint (settled by Claude, at Yue's word on 2026-12-31).
 
         Not in an edit candidate
         (:data:`~rietx.schemas.common.EDIT_CANDIDATE`): a page left open across
@@ -3395,12 +3576,35 @@ class Phase(_InheritsDeclaredDefaults):
         from, so there a number is refused.
         """
         renames: list[tuple[int, str, str]] = []
+        images: dict[int, list[_OldImage]] = {}
         if not validating_edit_candidate(info):
-            data, renames = _restraints_named_by_index(
-                data, stored=reading_stored_document(info))
+            stored = reading_stored_document(info)
+            data, renames = _restraints_named_by_index(data, stored=stored)
+            data, images = _restraints_without_old_images(data)
         out = handler(data)
         if renames:
             out._labels_from_indices = tuple(renames)
+        if images:
+            from ..crystallography.stored_images import on_codes
+
+            if stored:
+                out._images_from_numbers = images
+            chosen: list[str] = []
+            for k, row in images.items():
+                r, said = on_codes(out, k, row, stored=stored)
+                out.restraints[k] = r
+                if said:
+                    chosen.append(f"restraint {k} ({_RESTRAINT_KIND[type(r).__name__]} on "
+                                  f"{', '.join(label for _, label in restraint_atoms(r))}), "
+                                  f"{'. And '.join(said)}")
+            if not stored:
+                out._check_restraint_atoms()
+            if chosen:
+                warnings.warn(
+                    f"phase {out.name!r}: {'. '.join(chosen)}. Check the distance or angle "
+                    "each restraint holds, set another symmetry code where a different image "
+                    "was meant, and save the structure again to keep the choice",
+                    UserWarning, stacklevel=4)
         return out
 
     def _with_labels(self, labels: Sequence[str]) -> "Phase":
@@ -3434,7 +3638,7 @@ class Phase(_InheritsDeclaredDefaults):
 
     def _check_restraint_atoms(self) -> None:
         """Each atom label a restraint holds names one atom of this phase,
-        and each translation picks an image (:func:`unread_translations`).
+        and each symmetry code an operation its space group lists.
 
         Checked for every kind at construction, again at an edit
         (:meth:`_check_atom_references`; WP-2121, WP-2140) and where a stage
@@ -3443,14 +3647,14 @@ class Phase(_InheritsDeclaredDefaults):
         1.14 construction checked the bond, angle, planarity and torsion kinds
         alone, so a saved history may hold a tether or anti-bump restraint an
         edit accepted, and ``RefinementTree.load`` says so as
-        ``HISTORY_ATOM_REFERENCES_KEPT``.  A translation with no operation was
-        dropped until then too, and a saved one is said as
-        ``HISTORY_RESTRAINT_IMAGE_UNSTATED`` (WP-2425).
+        ``HISTORY_ATOM_REFERENCES_KEPT``.  A saved image that no code states is
+        said as ``HISTORY_RESTRAINT_IMAGE_UNSTATED`` (WP-2425, WP-2435).
         """
         if not self.restraints:
             return
         labels = [a.label for a in self.atoms]
         known, twice = set(labels), set(repeated_labels(labels))
+        no_image: list[str] = []         # said together: one edit has to set them all
         for k, r in enumerate(self.restraints):
             for field, label in restraint_atoms(r):
                 if label in known and label not in twice:
@@ -3474,12 +3678,20 @@ class Phase(_InheritsDeclaredDefaults):
                             f"its atoms are {', '.join(map(repr, labels[:_LABELS_LISTED]))}"
                             + (f" and {more} more" if more > 0 else ""))
                 raise ValueError(f"{said}, which the phase does not have; {hint}")
-            unread = _unread_translation_refusal(r)
-            if unread is not None:
-                raise ValueError(
-                    f"phase {self.name!r}: restraint {k} "
-                    f"({_RESTRAINT_KIND[type(r).__name__]} on "
-                    f"{', '.join(label for _, label in restraint_atoms(r))}): {unread}")
+            images = restraint_images(r)
+            n_ops = _operations_listed(self) if images else None
+            for field, entry, _, code in images:
+                if n_ops is None:
+                    continue
+                try:
+                    _symcode.read(code, n_ops)
+                except ValueError as exc:
+                    no_image.append(
+                        f"restraint {k} ({_RESTRAINT_KIND[type(r).__name__]} on "
+                        f"{', '.join(label for _, label in restraint_atoms(r))}), "
+                        f"{field}{'' if entry is None else f'[{entry}]'}: {exc}")
+        if no_image:
+            raise ValueError(f"phase {self.name!r}: {'. And '.join(no_image)}")
 
     def _check_atom_references(self) -> None:
         """Re-run every check that a record naming this phase's atoms still names one.
@@ -3545,6 +3757,11 @@ class Structure(Base):
     """
 
     phases: list[Phase]
+    # Old index to new of every phase an edit keeps, renamed ones included.
+    # ``Refinement.edit`` writes it on its own copy
+    # (``crystallography.twins.state_renames``) and takes it off once the edit is
+    # taken.  Private, as ``Phase._atoms_renamed`` is (WP-2429).
+    _phases_matched: dict[int, int] | None = PrivateAttr(default=None)
 
     @field_serializer("phases", mode="wrap")
     def _dump_phases(self, phases, handler):
@@ -3580,7 +3797,7 @@ class Structure(Base):
 
         A structure dumped before schema 0.64 holds ``phases.0.atoms.3.occ``
         beside the list that number counts, and no label is all digits, so the
-        read needs no version, as :meth:`Phase._restraints_by_label`'s does not
+        read needs no version, as :meth:`Phase._restraints_in_todays_form`'s does not
         (WP-2140).  A stored history is read as a whole by its own reader.
         """
         if (not isinstance(data, Mapping) or reading_stored_document(info)

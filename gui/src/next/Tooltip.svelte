@@ -10,6 +10,11 @@
    * control that sends no event (a disabled button, in some browsers) is never
    * blanked, so it keeps the browser's own.
    *
+   * A button that floats a panel of its own on hover (`data-hover-panel`, the
+   * project bar's) shows that in the tip's place under a pointer, since the two
+   * would open at one spot. The keyboard, which opens no panel, still gets the
+   * words.
+   *
    * It takes no pointer events, as VS Code's plain tooltips hide under the
    * pointer: one that caught the pointer would cover the control below it.
    * Esc puts it away and goes on to whatever else Esc closes.
@@ -17,10 +22,12 @@
   import { onMount, tick } from "svelte";
 
   import { splitTip } from "../lib/keys";
-  import { TIP_DELAY_MS, TIP_WARM_MS, anchor, place, type Point } from "../lib/tooltip";
+  import { TIP_DELAY_MS, TIP_WARM_MS, anchor, place, roomBeside, type Point } from "../lib/tooltip";
 
   let shown = $state<{ words: string; key: string } | null>(null);
   let at = $state<{ left: number; top: number } | null>(null);
+  /** the width right of a column, for a tip that stands there */
+  let room = $state<number | null>(null);
   let box: HTMLDivElement | undefined = $state();
 
   /** the control in hand, what its tip sits by, and the words taken off it */
@@ -69,6 +76,7 @@
     if (!el.textContent?.trim() && !(el as HTMLInputElement).labels?.length) lend(el, "aria-label", splitTip(title).words);
     lend(el, "aria-describedby", "window-tip");
     watchOwner.observe(el, { attributes: true, attributeFilter: ["title"] });
+    if (from && el.hasAttribute("data-hover-panel")) return;
     if (!from || performance.now() - leftAt < TIP_WARM_MS) void draw();
     else timer = setTimeout(draw, TIP_DELAY_MS);
   }
@@ -97,12 +105,16 @@
     if (!owner?.isConnected) return drop();
     shown = splitTip(words);
     watchPage.observe(document.body, { childList: true, subtree: true });
+    const view = { width: window.innerWidth, height: window.innerHeight };
+    const column = owner.closest("[data-tip-side='right']")?.getBoundingClientRect();
+    room = column ? roomBeside(column, view) : null;
     await tick();
     if (!shown || !owner || !box) return;
-    at = place(anchor((beside ?? owner).getBoundingClientRect(), pointer),
-      { width: box.offsetWidth, height: box.offsetHeight },
-      { width: window.innerWidth, height: window.innerHeight },
-      owner.closest("[data-tip-side='right']") ? "right" : "below");
+    const on = (beside ?? owner).getBoundingClientRect();
+    const size = { width: box.offsetWidth, height: box.offsetHeight };
+    // level with the control, and clear of the whole column it is in
+    at = column ? place({ left: column.left, width: column.width, top: on.top, height: on.height }, size, view, "right")
+      : place(anchor(on, pointer), size, view);
   }
 
   /** The control under the event, and what its tip sits by: a field's label
@@ -171,7 +183,7 @@
 
 {#if shown}
   <div class="windowtip" id="window-tip" role="tooltip" bind:this={box} class:placed={!!at}
-    style:left="{at?.left ?? 0}px" style:top="{at?.top ?? 0}px"
+    style:left="{at?.left ?? 0}px" style:top="{at?.top ?? 0}px" style:max-width={room === null ? undefined : `min(320px, ${room}px)`}
     ><span class="words">{shown.words}</span>{#if shown.key}<kbd>{shown.key}</kbd>{/if}</div>
 {/if}
 
