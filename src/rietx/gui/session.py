@@ -5922,8 +5922,9 @@ class GuiSession:
             raise GuiError(str(exc), code="NOT_FOUND", status=404) from None
 
     def history_curves(self, node_id: str) -> Packed:
-        """One node's calculated curve, for Compare (WP-2211), and its
-        difference from the data in esd, drawn under it (WP-2398).
+        """One node's calculated curve, for Compare (WP-2211), its
+        difference from the data in esd, drawn under it (WP-2398), and its
+        background, which the Peaks graph takes off it (WP-2378).
 
         Through :func:`refine.replay`'s recompute, which compiles the node's own model at
         its own values, 2θ range and extracted intensities, so it answers a
@@ -5957,13 +5958,14 @@ class GuiSession:
         except ValueError as exc:
             raise GuiError(str(exc), code="MODEL_REFUSED") from None
         y = np.asarray(res.y_calc, dtype=np.float64)
+        bkg = np.asarray(res.y_background, dtype=np.float64)
         delta = (np.asarray(res.y_obs, dtype=np.float64) - y) / res.sig()
         # past the curves route's ceiling, thinned as that route thins (WP-1461)
         if len(tt) > _packed.CURVES_CEILING:
             keep = decimation_index(tt, [y, delta], _packed.CURVES_CEILING)
-            tt, y, delta = tt[keep], y[keep], delta[keep]
+            tt, y, bkg, delta = tt[keep], y[keep], bkg[keep], delta[keep]
         return Packed({"node": node, "rwp": res.statistics.rwp},
-                      {"two_theta": tt, "y_calc": y, "delta": delta})
+                      {"two_theta": tt, "y_calc": y, "y_background": bkg, "delta": delta})
 
     def history_checkout(self, body: dict, *, _by_window: bool = False) -> dict:
         """Restore a node's state as the working state (``git checkout``), its
@@ -6745,7 +6747,7 @@ class GuiSession:
             out["range"] = narrower((tt[0], tt[-1]), (ours[0], ours[-1]))
         if (query.get("since") or [""])[0] != str(snap["written"]):
             out["curve"] = {"two_theta": tt, "y_calc": snap["y_calc"],
-                            "delta": snap["delta"]}
+                            "y_background": snap["y_bkg"], "delta": snap["delta"]}
         return {"run": out, "agent": agent}
 
     def _agent_runs(self, p: Project) -> list[runs.Run]:
