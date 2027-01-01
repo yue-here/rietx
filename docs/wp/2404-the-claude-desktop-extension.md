@@ -415,7 +415,16 @@ doing its work, and the offer and the manual say what to press.
 
 *Left out on purpose.* The switch from an isotropic Biso to a tensor is the one menu entry `features` lacks.
 
-*Measured.* GATES
+*Measured.* The fast suite on `385578584` with main merged, browser files included (`[dev]` venv plus playwright,
+Windows 11, Python 3.12, the page built here, queued behind another suite): 30 787 passed, 644 skipped, 30
+expected failures, none failed, in 44 min. This branch adds 60 tests, 145 s in all. `test_gui_addon.py` takes 114 s
+of it, since its tests share a served window and run real fits. CI's lint steps pass, Vale with 0 errors, and the manual
+builds with warnings as errors. `tests.reader_output` is unchanged. The built file was driven inside Claude
+Desktop's own package (20.12914.0) through two tries and two accepted offers.
+
+*Review.* `/code-review high --fix` found nine faults, and all nine are fixed. The worst three: a second
+deleted component could be the wrong one, a part switched to another axis was not refined, and each try put a
+temporary folder in the person's recent list.
 
 *Generality.* The `generality-review` judge read the branch. Every earlier entry here says that no heuristic
 was added. That was wrong: a default and sentences of judgement are heuristics the audit table cannot see.
