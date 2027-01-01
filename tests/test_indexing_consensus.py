@@ -206,7 +206,11 @@ def test_the_result_type_has_no_singleton_accessor():
      "medium"),
     ({"pawley": PawleyValidation(rwp=float("inf"), gof=float("inf"),
                                  space_group="P m -3 m", n_reflections=0,
-                                 status="failed")}, "low"),
+                                 status="diverged")}, "low"),
+    # a fit that raised measured nothing, so it caps (Mike, #1059 answer 2)
+    ({"pawley": PawleyValidation(rwp=float("inf"), gof=float("inf"),
+                                 space_group="P m -3 m", n_reflections=0,
+                                 status="failed")}, "medium"),
     ({"fom": [FigureOfMerit(name="indexed_fraction", value=0.5, n_lines=23,
                             n_possible=28, k_sigma=3.0)]}, "low"),
     # capping since Yue's ruling B of 2026-12-03 (WP-2249): a fixed volume
@@ -457,11 +461,61 @@ def test_an_unchecked_candidate_cannot_reach_high():
 
     The expensive checks run on a subset, so a candidate outside it has an
     unasked question, and an unasked question must not read as a clean answer.
+    Nor is it evidence against the cell, so it caps under its own name (Mike,
+    #1059 answer 1); a partner that was found still refutes.
     """
+    from rietx.schemas.indexing import AmbiguityPartner
+
     cand = _candidate(TRUE_A)
     caveats, verdict = _gate(cand, checked=False)
-    assert "geometric_ambiguity" in caveats
+    assert caveats == ["ambiguity_unchecked"]
+    assert verdict == "medium"
+
+    partner = AmbiguityPartner(cell=cand.cell, index=2, system="tetragonal",
+                               transformation=[[1, 0, 0], [0, 1, 0], [0, 0, 2]],
+                               volume=cand.volume)
+    caveats, verdict = _gate(_candidate(TRUE_A, ambiguity=[partner]))
+    assert caveats == ["geometric_ambiguity"]
     assert verdict == "low"
+
+
+def test_a_split_panel_caps_and_refutes_nothing():
+    """One flag for the whole list, seen about as often on true cells as on
+    wrong ones, so it is no evidence against any one of them (Mike, #1059
+    answer 3)."""
+    caveats, verdict = _gate(_candidate(TRUE_A), panel_disagrees=True)
+    assert caveats == ["fom_panel_disagrees"]
+    assert verdict == "medium"
+
+
+def test_three_capping_questions_together_still_only_cap():
+    """The three caps of #1059 on one candidate: the *count* of caveats
+    decides nothing, and one engine still means ``low``."""
+    raised = PawleyValidation(rwp=float("inf"), gof=float("inf"),
+                              space_group="P m -3 m", n_reflections=0,
+                              status="failed")
+    kw = dict(checked=False, panel_disagrees=True, validated=False)
+    caveats, verdict = _gate(_candidate(TRUE_A, pawley=raised), **kw)
+    assert set(caveats) == {"ambiguity_unchecked", "fom_panel_disagrees",
+                            "validation_raised"}
+    assert verdict == "medium"
+    caveats, verdict = _gate(
+        _candidate(TRUE_A, pawley=raised, found_by=["dichotomy"]), **kw)
+    assert not set(caveats) & INDEX_REFUTING_CAVEATS
+    assert verdict == "low"
+
+
+@pytest.mark.parametrize("found_by, says", [
+    (["dichotomy"], "found by dichotomy (one engine found it, so it grades low);"),
+    (["dichotomy", "prior"],
+     "found by dichotomy, prior (one engine found it, so it grades low);"),
+    (["prior"], "found by prior (no engine found it, so it grades low);"),
+    (["dichotomy", "svd"], "found by dichotomy, svd;"),
+])
+def test_a_row_says_when_the_engine_floor_set_its_grade(found_by, says):
+    """The floor is a label on a listed cell, and no caveat names it, so the
+    row does (Mike, #1059 answer 6)."""
+    assert says in str(_result([_candidate(TRUE_A, found_by=found_by)]))
 
 
 def test_an_incomplete_search_caps_the_systems_it_did_not_finish():
@@ -785,7 +839,7 @@ def test_a_candidate_whose_sweep_is_stopped_stays_unasked(cubic_peaks):
                                  index=2, system="triclinic", volume=1.0)]
     first.candidates[0].ambiguity = sentinel
     enumerate_ambiguity(first, cubic_peaks, cancel=_StopsAfter(1 + 2))
-    assert first.ambiguity_checked == []
+    assert first.ambiguity_checked == [] and first.ambiguity_cut == [0, 1]
     assert first.candidates[0].ambiguity == sentinel
 
     # stopped inside the second: the first is answered whole
@@ -793,7 +847,7 @@ def test_a_candidate_whose_sweep_is_stopped_stays_unasked(cubic_peaks):
     second.candidates[1].ambiguity = sentinel
     enumerate_ambiguity(second, cubic_peaks,
                         cancel=_StopsAfter(1 + n_children + 1 + 2))
-    assert second.ambiguity_checked == [0]
+    assert second.ambiguity_checked == [0] and second.ambiguity_cut == [1]
     assert second.candidates[0].ambiguity == full.candidates[0].ambiguity
     assert second.candidates[1].ambiguity == sentinel
 
@@ -820,9 +874,11 @@ def test_a_candidate_whose_sweep_refuses_stays_unasked(cubic_peaks,
         engines_run=sorted(engine_names()))
     enumerate_ambiguity(outcome, cubic_peaks)
     assert outcome.ambiguity_checked == [1]
+    # refused, not cut: more time would not answer it
+    assert outcome.ambiguity_cut == []
     caveats, grade_ = _gate(outcome.candidates[0],
                             checked=0 in outcome.ambiguity_checked)
-    assert "geometric_ambiguity" in caveats and grade_ != "high"
+    assert caveats == ["ambiguity_unchecked"] and grade_ == "medium"
 
 
 # ----------------------------------------------------------------------

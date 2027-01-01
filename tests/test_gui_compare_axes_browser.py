@@ -158,6 +158,17 @@ def test_the_peaks_graph_holds_the_compared_fit_and_its_residual(window):  # noq
     _held(page, 2 * page.locator(".peaksgraph figure").count())
 
 
+def test_peak_shape_alone_holds_the_compared_fit(window):  # noqa: F811
+    """It drew the last fit alone, and nothing said the other was left out (WP-2378)."""
+    session, _, page = window
+    node = _taller(session, page)
+    _graph(page, "Peaks")
+    page.wait_for_selector(".peaksgraph figure")
+    page.locator(".peaksgraph").get_by_role("button", name="Peak shape alone", exact=True).click()
+    _compare(page, node)
+    _held(page, page.locator(".peaksgraph figure").count())
+
+
 @pytest.mark.parametrize("compare", [False, True])
 def test_a_preview_moves_neither_axis(window, compare):  # noqa: F811
     session, _, page = window
@@ -200,7 +211,12 @@ def test_a_running_fit_is_held_on_both_graphs(window, monkeypatch):  # noqa: F81
         _forget(page)
         _graph(page, "Peaks")
         page.wait_for_selector(".peaksgraph figure")
-        _held(page, 2 * page.locator(".peaksgraph figure").count())
+        figures = page.locator(".peaksgraph figure").count()
+        _held(page, 2 * figures)
+        page.locator(".peaksgraph").get_by_role("button", name="Peak shape alone", exact=True).click()
+        _frames(page, 5)
+        _forget(page)  # what the other view drew; the next curve to arrive draws again
+        _held(page, figures)
     finally:
         done.set()
         fit.join(120)

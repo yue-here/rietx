@@ -330,7 +330,7 @@ def test_a_frame_toggle_stays_where_it_was(browser, gui):
     """A collapse toggle asks for a move, and is itself never moved by it (WP-2215)."""
     url, _ = gui
     page = _open_next(browser, url, 1300)
-    toggles = {"graphs": "header.topbar > button.ib >> nth=0",
+    toggles = {"graphs": "header.topbar > button.ib >> nth=1",
                "model": "header.topbar > button.ib >> nth=-1",
                "console": "footer.statusbar > button.console"}
     boxes = {k: page.locator(sel).bounding_box() for k, sel in toggles.items()}
@@ -611,7 +611,7 @@ PANES = """() => { const box = (s) => { const e = document.querySelector(s);
   return {graphs: box('section.graphs'), model: box('section.model'),
           room: app.clientHeight, top: app.getBoundingClientRect().y}; }"""
 
-GRAPHS_TOGGLE = "header.topbar > button.ib >> nth=0"
+GRAPHS_TOGGLE = "header.topbar > button.ib >> nth=1"
 MODEL_TOGGLE = "header.topbar > button.ib >> nth=-1"
 CONSOLE = "footer.statusbar > button.console"
 
@@ -3039,13 +3039,13 @@ SWEEP_STATES = [
     ("Report", [("bottom", "Report")], "section.bottom"),
 ]
 
-#: Controls a sweep does not press, each with why. A collapse toggle and the
-#: findings count open or close a panel, which asks for the move (row 1's own
-#: exception). A control that starts a run has its own test of what a run moves
+#: Controls a sweep does not press, each with why. A collapse toggle, the project
+#: bar's button and the findings count open or close a panel, which asks for the
+#: move (row 1's own exception). A control that starts a run has its own test of what a run moves
 #: (`test_a_refine_moves_nothing_while_it_runs_or_after`). One that moves the
 #: project's head (a checkout, an apply) would change every later state's page.
 SWEEP_SKIP = re.compile(
-    r"^(Hide the graphs|Show the graphs|Hide the model|Show the model|Hide the console|"
+    r"^(Show the projects|Hide the projects|Hide the graphs|Show the graphs|Hide the model|Show the model|Hide the console|"
     r"Show the console|Maximise the panel|"
     + FINDINGS + r"|Stop|Refine.*|Apply.*|Run.*|Pick.*|"
     r"Refit.*|Index.*|Check out.*|Restore.*|Branch.*|Adopt.*)$")

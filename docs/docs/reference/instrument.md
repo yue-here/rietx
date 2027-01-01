@@ -674,6 +674,7 @@ A height or area of 0 gives the same pattern as no component at all.
 The parameters are named by place in the list, as `instrument.extra_components.0.position` is the first component's position, so a new label never moves a refined value.
 Deleting a component renumbers the later ones, and `Refinement.edit` moves each tie, restraint and free path on them to the new number.
 It tells a component by its values and its label.
+A list changed in `ref.instrument` itself is refused at the next fit where a tie or a restraint names an entry that moved, so change a copy and pass it to `edit(instrument=...)`.
 Where two components are alike and one carries a tie or a restraint, deleting either is refused until a `label` tells them apart, set in an edit of its own.
 Most presets free `instrument.background.*` in their first stage, and that pattern does not reach them.
 `mccusker_structural` frees declared components in its `extra_components` stage, and nothing in the package adds one.

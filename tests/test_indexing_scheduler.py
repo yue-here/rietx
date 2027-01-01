@@ -330,11 +330,12 @@ def test_probe_false_skips_the_in_engine_probe(cubic_peaks, monkeypatch):
     assert calls == [1]
 
 
-def test_a_completed_system_streams_graded_candidates(cubic_peaks):
+def test_a_completed_system_streams_caveats_and_no_grade(cubic_peaks):
     """The streaming contract, on real engines: a completed system's snapshot
     rides the ladder as its own ``consensus:<system>`` unit, each candidate in
-    the WP-1043 evidence shape and graded conservatively (nothing can stream
-    ``high`` — validation and ambiguity are still open questions); raw unit
+    the WP-1043 evidence shape with its caveats and without ``confidence``:
+    validation and ambiguity are still open, both cap, and a grade shown now
+    could fall when they are answered (#1059); raw unit
     candidates ride ``provisional`` with no confidence at all; and every
     ladder emission carries ``elapsed_seconds``.  No new event kind anywhere."""
     peaks, _cell = cubic_peaks
@@ -349,8 +350,10 @@ def test_a_completed_system_streams_graded_candidates(cubic_peaks):
     assert [d["system"] for d in snaps] == ["cubic"]
     assert snaps[0]["n_candidates"] >= 1
     for cand in snaps[0]["candidates"]:
-        assert cand["confidence"] in ("low", "medium")
+        assert "confidence" not in cand
         assert {"cell", "system", "caveats", "found_by"} <= set(cand)
+        names = {c["name"] for c in cand["caveats"]}
+        assert {"not_validated", "ambiguity_unchecked"} <= names
     unit_ends = [d for d in ends if d.get("engine") and not d.get("probe")]
     assert unit_ends
     for d in unit_ends:

@@ -1137,11 +1137,17 @@ FIELD_PATHS = {
 FIELD_ARMS = {
     "rx.Stage": ("STAGE_FIELD_HELP", "[Stage settings](settings.md#stage-settings)"),
     "rx.StageSpec": ("STAGE_FIELD_HELP", "[Stage settings](settings.md#stage-settings)"),
+    "rx.SearchSpecSpec": ("SEARCH_FIELD_HELP",
+                          "[Indexing search settings](settings.md#indexing-search-settings)"),
 }
 
 #: The one model whose plain fields are instrument preset fields under the
 #: same names, each a constructor argument the preset copies onto it.
 _PRESET_FIELD_MODEL = "rx.Geometry"
+
+#: The one model whose plain fields are indexing search settings beside a
+#: field of its own, `search`.
+_SEARCH_FIELD_MODEL = "rx.IndexingControls"
 
 
 @_functools.cache
@@ -1182,7 +1188,12 @@ def fields_owner(dotted: str) -> str | None:
 def owned_fields(dotted: str, cls) -> dict[str, tuple[object, str]]:
     """field -> (its `HelpEntry`, a link to the section that prints it), for
     the fields of a model that `rietx.help` describes one by one."""
-    from rietx.help import INSTRUMENT_FIELD_HELP, PARAMETER_HELP, help_key_for
+    from rietx.help import (
+        INSTRUMENT_FIELD_HELP,
+        PARAMETER_HELP,
+        SEARCH_FIELD_HELP,
+        help_key_for,
+    )
 
     out = {}
     if dotted in FIELD_PATHS:
@@ -1197,6 +1208,10 @@ def owned_fields(dotted: str, cls) -> dict[str, tuple[object, str]]:
             if name in INSTRUMENT_FIELD_HELP:
                 out[name] = (INSTRUMENT_FIELD_HELP[name],
                              "[Instrument preset fields](settings.md#instrument-preset-fields)")
+    if dotted == _SEARCH_FIELD_MODEL:
+        for name in field_names(cls):
+            if name in SEARCH_FIELD_HELP:
+                out[name] = (SEARCH_FIELD_HELP[name], FIELD_ARMS["rx.SearchSpecSpec"][1])
     return out
 
 

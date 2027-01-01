@@ -150,9 +150,9 @@ SPECIMENS: dict[str, dict[str, str]] = {
         "cell": "a = 8.3941 \u00c5",
         "tier": "consistency",
         "provenance": "IUCr CPD QPA round robin, qarr/magnetit.prn.",
-        "why": "Ranked right and <b>graded backwards</b>: the correct F cell is "
-               "refuted by its own d-glide while its wrong primitive rival escapes "
-               "clean. The sharpest illustration of the extinction blind spot.",
+        "why": "Ranked right, and once <b>graded backwards</b>: the correct "
+               "F cell loses 3 lines to its own d-glide while the fit of its wrong "
+               "primitive rival counts none absent. The sharpest illustration of the extinction blind spot.",
     },
     "fluorite": {
         "title": "Fluorite (CaF\u2082)",
@@ -248,8 +248,8 @@ DATASETS: dict[str, dict[str, str]] = {
     "corundum": {
         "specimen": "corundum", "step": "Indexed with nothing declared",
         "asserts": "the certified lattice ranked first with the right centring, "
-                   "both axes inside 150 ppm, graded low on three caveats that "
-                   "each name something real.",
+                   "both axes inside 150 ppm, graded medium: nothing "
+                   "speaks against it, and two caveats cap it.",
     },
     "corundum_shift": {
         "specimen": "corundum",
@@ -977,7 +977,9 @@ GLOSSARY = (
      "Four lines of logic, no thresholds. <b>low</b> — fewer than two engines "
      "found this lattice, <i>or</i> any refuting caveat stands. <b>high</b> — "
      "every engine that ran found it and there is <i>nothing</i> to qualify. "
-     "<b>medium</b> — everything else. Caveat <i>count</i> deliberately does not "
+     "<b>medium</b> — everything else: nothing has been found against the cell "
+     "so far, several cells can be medium, and the true one may not be listed. "
+     "Caveat <i>count</i> deliberately does not "
      "separate medium from low: two capping caveats are the ordinary state of a "
      "peaks-only run, and counting them would make every answer low."),
     ("Promoted",

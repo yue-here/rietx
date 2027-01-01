@@ -137,7 +137,7 @@ export interface Live {
   drawn_rwp?: number;
   /** its 2θ range, where that is less than the fit on screen covers */
   range?: [number, number] | null;
-  curve?: { two_theta: number[]; y_calc: number[]; delta: (number | null)[] };
+  curve?: { two_theta: number[]; y_calc: number[]; y_background: (number | null)[]; delta: (number | null)[] };
 }
 
 export const MODES: { id: AgentMode; label: string; does: string; says: string }[] = [

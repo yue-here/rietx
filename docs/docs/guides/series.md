@@ -230,6 +230,9 @@ Trajectory: qpa.CeO2, 4 point(s)
 `in_air` is the same ramp with CeO₂ forming at 600 K, and `oxide()` returns the CeO₂ structure.
 The three patterns below 600 K have no CeO₂ in their model, so its trajectory starts at 600 K.
 The first pattern that has the phase starts it from your structure, and each later one from its neighbour's answer.
+A fitted value goes to the next pattern with its own atom and phase, also where `prepare` renamed them.
+An atom or phase that `prepare` replaces by a new one under a new name starts from the values you gave.
+The same holds for a background point and an extra component.
 
 Without the function every pattern keeps both phases.
 Where the data show no CeO₂, its cell and widths are held, the fraction reads near zero, and `PHASE_UNCONSTRAINED` says so on each of those patterns.

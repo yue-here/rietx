@@ -482,6 +482,8 @@ The [parameter map](parameters.md#atoms) gives the names of the shifts.
 
 An atom has one displacement model.
 With `aniso` set, `biso` is a record of the starting estimate, and asking to refine both raises.
+A `biso` that is fixed in the working model stays fixed as a tensor when `Refinement.edit` adds the `aniso` block, and a fixed tensor stays fixed as a `biso`.
+Setting the new block's `vary` to `True` in the same edit refines it instead.
 `biso` has no bounds, as in FullProf, TOPAS and GSAS-II.
 [`BISO_NEGATIVE`](diagnostics-refinement.md#biso_negative) and [`BISO_UNUSUALLY_LARGE`](diagnostics-refinement.md#biso_unusually_large) report a value outside the usual range.
 

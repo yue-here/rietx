@@ -177,6 +177,7 @@ Mac:
 | `⌃1` to `⌃9` | the tab at that place, the graphs' tabs first and then the model's; `Alt+1` to `Alt+9` off a Mac |
 | `⌃⇧1`, `⌃⇧2` | Console and Report, and again to close the panel; `Alt+Shift+1` and `Alt+Shift+2` off a Mac |
 | `←` `→` `Home` `End` | the next, previous, first or last tab, on a focused tab; `↑` and `↓` where the tabs are a column |
+| `⇧⌘E` | show or hide the project bar |
 | `⌘B` | hide or show the graphs |
 | `⌥⌘B` | hide or show the model |
 | `⌘J` | hide or show the bottom panel |
@@ -295,7 +296,9 @@ An agent that fits with another mode, 2θ range or excluded region names it, as 
 difference it does not name is refused. `live.finish_without_proposal("Preferred orientation did not
 help")` ends a try that it offers nothing from. One `wait` lasts at most two minutes, and
 an agent calls it again to go on waiting. A call raises once you have opened another
-project in the window, and the agent attaches again. A window started with
+project in the window. The agent's copy and a fit in it go on, and the same calls work
+again when you open its project again. `attach()` then finds the other project, so the
+agent asks you first. A window started with
 `rietx gui --watch` writes nothing and takes no proposal. `attach` reads one that watches a
 project, but takes your own window on the same project before it, and never one watching a
 folder of runs. It lists each watch window as watching when it names the windows open.
@@ -367,6 +370,7 @@ indices int32, so a browser reads each array without copying it.
 | `GET /api/recent` | the list of recently opened projects, newest first, with a project that has moved marked `missing` |
 | `POST /api/recent/remove` | take one path off that list; a path that is not on it is no error |
 | `POST /api/recent/clear` | empty that list |
+| `GET /api/projects` | the projects bar's list: `projects`, the `.rex` folders directly inside `folder`, and `elsewhere`, the recent ones from other folders. Each row has the Rwp of its last fit (`rwp`, a fraction), `edited` when the model was changed after that fit, `offers`, the number of an agent's proposals waiting, `run`, how far a running fit has got, and `in_use`, `missing` and `open`. `copies` lists the working copies an agent made of the project through this window, oldest first, each with its `path`, `title`, `run` and `rwp`. `files` is `null` unless the query names the row's path, as in `?files=PATH`, once for each project. It then lists the pattern, the exports and a saved series' patterns, each with its `path`, `name` and `kind`. It opens no project and writes nothing. It answers 304 to an `If-None-Match` that still holds; not behind the 409 |
 | `GET /api/fs` | the filesystem browser's listing, confined to the home directory and the working directory |
 | `GET /api/examples` | the example projects |
 | `POST /api/examples/open` · `POST /api/examples/reset` | build one into the state directory and open it, downloading its files if the wheel lacks them; throw a copy away and rebuild it |
@@ -375,13 +379,13 @@ indices int32, so a browser reads each array without copying it.
 
 | Route | Is |
 |---|---|
-| `POST /api/project/new` · `POST /api/project/open` | create; open, replacing the session's. A project [another program holds](project.md#who-may-write) answers 409 `PROJECT_IN_USE` with who and since when; `copy: true` opens a temporary copy instead, and `take_over: true` takes it from another window |
+| `POST /api/project/new` · `POST /api/project/open` | create; open, replacing the session's. A create answers `warnings`, what reading the structure warned. A project [another program holds](project.md#who-may-write) answers 409 `PROJECT_IN_USE` with who and since when; `copy: true` opens a temporary copy instead, and `take_over: true` takes it from another window. The last fit's curve is computed again. The document's `drawing` is true where it takes over a second and is still to come. `GET /api/projects` then lists the folder the project is in; `from_list: true` leaves that list as it is |
 | `GET /api/project` · `POST /api/project` | the project document; a merge into its settings. The document carries `data_diagnostics` and `history_diagnostics`, what the pattern reader and the history reader repaired or assumed when this session read the project (a reversed scan, a declared range restored or left off), as diagnostics with `code`, `level`, `message` and `where`; empty for a project that needed nothing. `file_diagnostics` is the same for the CIFs and the instrument profile the current step's model came from. `without_atoms` names each Rietveld phase with a cell and no atoms |
 | `POST /api/project/save` | write the settings file |
 | `POST /api/project/copy` | copy the `.rex` folder, history included, to a `directory` under a `name`; the session stays on the original |
 | `POST /api/project/rename` · `POST /api/project/move` | rename the folder in place; move it into another `directory` |
 | `POST /api/project/close` | close the project; the next launch shows the start screen |
-| `POST /api/project/reveal` | show the project's folder in the file manager, with the platform's own command; it takes no path, and a run does not refuse it |
+| `POST /api/project/reveal` | show the project's folder in the file manager, with the platform's own command. `path` names another project that the last `GET /api/projects` listed, or a file it gave under one, and any other path is refused. A run does not refuse it |
 | `GET /api/recovery` · `PUT /api/recovery` | the open project's pending edits, kept in the state directory apart from the project; `PUT` takes `{project, head, draft}` for any project folder, including the one that closed a moment ago, and `draft: null` deletes the copy; not behind the 409 |
 | `GET /api/params` · `PATCH /api/params` | every parameter row, and the functions a formula may call; value, vary, hold, limit, restraint and position edits, user variables (a declared one's limits too), ties, Make equal's groups (`equal`, `tie_equal`), and atoms' labels and species (`atoms`) |
 | `POST /api/params/formula` | what a value typed as a formula would do, without doing it: `{path, formula, variables}` answers its kind (a value, a linear tie or a formula tie), the call it makes and the value it gives. A bare atom label, such as `La`, is refused. The refusal names a value it may mean, such as `La.occ` |
@@ -406,9 +410,9 @@ indices int32, so a browser reads each array without copying it.
 
 | Route | Is |
 |---|---|
-| `POST /api/watch/show` · `POST /api/watch/copy` | under `rietx gui --watch`: show one history node, or follow the newest with `null`; open a working copy in a window of its own. `GET /api/watch/curve` is the last curve of a run with no view of its own. Every other route that writes answers 403 there |
-| `POST /api/run` · `POST /api/cancel` · `GET /api/run/state` | start the plan; ask it to stop between iterations; where it is |
-| `GET /api/result` | the fit's numbers, without the curves |
+| `POST /api/watch/show` · `POST /api/watch/copy` | under `rietx gui --watch`: show one history node (`node_id`), or follow the newest with `null`; open a working copy in a window of its own. For a watched folder the first takes `run`, the id of a run that `GET /api/watch/runs` lists, or `null`. That list has `folder`, `older`, the number of runs left out, and `runs`, newest first. Each run has its `id`, `name`, `null` where it was given none, `created`, `state`, `stopping`, `run`, how far it has got, `patterns`, `rwp`, a fraction, and `project`. It answers 304 to an `If-None-Match` that still holds. `GET /api/watch/curve` is the last curve of a run with no view of its own. Every other route that writes answers 403 there |
+| `POST /api/run` · `POST /api/cancel` · `GET /api/run/state` | start the plan; ask it to stop between iterations; where it is. In a watching window `/api/cancel` takes `run`, the id of the run it was asked about, and answers 409 where another is on screen |
+| `GET /api/result` | the fit's numbers, without the curves. It waits for the curve of a newly opened project |
 | `GET /api/result/curves` | every channel of the pattern and, after a fit, its curves on the channels it kept |
 | `GET /api/result/whole` | the whole `RefinementResult` as one document, curves included, as a script reads it |
 | `POST /api/preview` | the calculated curve, the background, each phase, the three residuals and the ticks at values sent in the body and never applied; writes nothing, and says whether it evaluated the last compile, resized its windows or compiled afresh. Every compile cuts the peak tails where the last fit did, so at the head's values the curve and Rwp are the fit's. A Rietveld phase with a cell and no atoms adds nothing to the curve, and its ticks stay |
@@ -438,13 +442,13 @@ indices int32, so a browser reads each array without copying it.
 | `GET /api/series/map` | every staged pattern's counts on one 2θ grid, and each fitted one's difference in esd, as float64 arrays |
 | `GET /api/history` | the node graph |
 | `GET /api/history/diff` · `GET /api/history/compare` | one node against its parent; two nodes against each other |
-| `GET /api/history/curves` | one node's calculated curve, recomputed at its own values, and its difference from the data in esd, for Compare |
+| `GET /api/history/curves` | one node's calculated curve, recomputed at its own values, its background, and its difference from the data in esd, for Compare |
 | `POST /api/history/propose` | add the steps made in a copy of the project as a branch; `copy` is its folder, `node` its step and `why` the sentence shown beside it; `status` in the answer is `current` where the window made it so, or `waiting`, with the reason in `waiting_because`; waits up to a minute for a run in flight |
 | `GET /api/agent` | whether a proposal waits (`approval`) or is taken (`auto`), the proposal the window has a notice about, in `taken` the one the fit stands at and the step before it, every one that can be answered (`waiting`, and why in `held`), and the notes and rows History draws |
 | `POST /api/agent/mode` · `POST /api/agent/answer` | set that mode; `accept`, `decline` or `go_back` for the proposal `node_id`, with a `reason`; a page's to call, and a script gets 403 `PERSON_ONLY` |
 | `POST /api/agent/note` · `POST /api/agent/stop` | the person's note, with the `two_theta` range they look at; stop the fit `run` in the agent's copy; a page's to call too |
 | `POST /api/agent/view` | what the page shows, as `project`, `page` (which browser tab says it) and `view`: the first five fields of `live.view`, or null as that tab closes. `withhold` keeps what that view has chosen from the agent. The answer is what an agent would read; a page's to call too |
-| `GET /api/agent/live` | the fit running in one of the agent's copies, with the curve and difference of its last finished stage, and what the agent is doing |
+| `GET /api/agent/live` | the fit running in one of the agent's copies, with the curve, background and difference of its last finished stage, and what the agent is doing |
 | `GET /api/agent/wait_for_reply` | the notes and answers the agent has not read, waiting up to `seconds` for one. `look=1` answers at once, marks none read, and is the one route that gives the `view` |
 | `POST /api/agent/working` · `POST /api/agent/finish_without_proposal` | a `title` for what the agent is doing, or for a try it proposes nothing from |
 | `POST /api/agent/copies` | the folder the window follows an agent's copies in |

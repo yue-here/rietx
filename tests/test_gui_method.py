@@ -102,8 +102,17 @@ def _switch(session, method, phase=0) -> dict:
     return session.structure_method({"phase": phase, "method": method})
 
 
+def _no_esds(dumped):
+    """A dumped model without its esds, which belong to the answer on screen: a
+    project opens with its last fit's (WP-2437), and the next fit has its own."""
+    if isinstance(dumped, dict):
+        return {k: _no_esds(v) for k, v in dumped.items() if k != "stderr"}
+    return [_no_esds(v) for v in dumped] if isinstance(dumped, list) else dumped
+
+
 def _atoms(session) -> list[dict]:
-    return [a.model_dump() for a in session.project.refinement.structure.phases[0].atoms]
+    return [_no_esds(a.model_dump())
+            for a in session.project.refinement.structure.phases[0].atoms]
 
 
 def _adopt(session, **body) -> dict:
@@ -285,7 +294,7 @@ def test_switching_back_after_an_adopt_restores_the_structure(opened, fitted):
     assert out["restored_from"] == source
     assert source in session.project.history[
         session.project.history[out["node_id"]].parent].label
-    assert ref.structure.model_dump() == before.model_dump()
+    assert _no_esds(ref.structure.model_dump()) == _no_esds(before.model_dump())
     assert ref.instrument.model_dump() == instrument
     assert {p for p, r in _rows(session).items()
             if r.free and p.startswith("phases.")} >= ticked

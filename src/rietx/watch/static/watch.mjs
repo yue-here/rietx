@@ -7,7 +7,8 @@
 import {LAYOUT_DEFAULT, ago, axisOf, clampSize, clock, curvesOf, deltaRange,
         deltaTitle, dragged, esc, guiReason, hasBackground, intensityRange,
         legendOf, nextLayout, num, parseLayout, pct, rowName, sizeField,
-        paletteFrom, runLabel, runTitle, tickText} from './watch-core.mjs';
+        paletteFrom, runLabel, runTitle, scannedText,
+        tickText} from './watch-core.mjs';
 import {exportButtons, nearest, pattern} from './rxplot.mjs';
 
 const $ = id => document.getElementById(id);
@@ -1263,7 +1264,7 @@ async function refresh() {
     // takes no colour from here, and re-pointing its frame would refetch the
     // megabytes WP-1402 measured and lose the reader's place inside it.
     if (readPage(payload)) retheme();
-    setText($('root'), 'scanned ' + payload.root);
+    setText($('root'), scannedText(payload));
     rows = new Map(payload.runs.map(run => [run.run_id, run]));
     newest = payload.runs.length ? payload.runs[0].run_id : null;
     const t2 = performance.now();
