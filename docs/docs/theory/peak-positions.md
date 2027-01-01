@@ -369,7 +369,7 @@ other sharing it, so a histogram's $\lambda$ may be free when the set it is link
 to contains a held wavelength, or a cell the caller fixed with nothing undecided
 beside it and no time-of-flight bank in the fit.
 
-{source}`rietx.params.vector.wavelength_pins`
+{source}`rietx.params.vector.wavelength_pin_sets`
 
 On a time-of-flight bank the same degeneracy is between $\mathrm{DIFC}$ and the
 $d$ scale. {eq}`pos-tof` reaches $\mathrm{DIFC}$ and the $d$ values of every phase
