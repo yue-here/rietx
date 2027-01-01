@@ -1,6 +1,6 @@
 # WP-2439 — What names a background term stays on that term
 
-Milestone: unscheduled · Status: 🔄 2027-01-01 — claimed by @yue-here
+Milestone: unscheduled · Status: ✅ 2027-01-01 — a tie, a restraint or a fitted value stays on its background term or component through an edit, a series and a merge, or the change is refused (PR #2771)
 Track: What fires, and what stays silent
 Depends on: 2429 (the rule for phases, which this extends), 2382 (the rule for a list entry in `edit`)
 
@@ -24,7 +24,7 @@ Where rietx cannot tell which term that is, it stops and says so.
 ## Design
 
 Measured on `67e44106ab`. "Each kind" is a tie as target and as source, a linear and a formula restraint, and a value
-restraint. 65 of the 84 cases in `tests/test_entry_references.py` fail there.
+restraint. 79 of the 102 cases in `tests/test_entry_references.py` fail there.
 
 | The change | Before | Now |
 |---|---|---|
@@ -46,8 +46,13 @@ same content. The rest is WP-2382's rule.
 **In place, the objects tell.** `Refinement._lists_known` holds the lists as the constraints were declared on them, and
 `_settle_phases` compares. This is WP-2429's mechanism for phases.
 
-**A series hands values by object and content** (`twins.HookedEntries`). The maps run from the previous pattern back to
-the declared instrument, so a hook that acts on one pattern alone leaves the next one's start right.
+**A series hands values by object and content where `prepare` ran** (`twins.HookedEntries`). A component `prepare` puts in
+the place of another gives the next pattern nothing. The maps run from the previous pattern back to the declared
+instrument, so a hook that acts on one pattern alone leaves the next one's start right. After `constrain` the rule is
+the one a tie follows, because `edit` stores copies and a component whose flag changed is then a new object.
+
+**A history step can hold a list change and a fit together**, where the list was changed in place. The fit moved every
+value, so no content matches. Such an entry keeps its number if the list did not get shorter (`refitted`).
 
 ### Not generalised
 
@@ -60,12 +65,15 @@ the declared instrument, so a hook that acts on one pattern alone leaves the nex
 - A series' trajectory of a component is read by its number, so a pattern where `prepare` added one in front reports
   the added one there.
 - A March-Dollase coefficient given another axis keeps its tie. The edit changed the phase it stands on, and not a list.
+- A component put in front in place and then fitted, in one recorded step, with no tie or restraint on any. A later
+  `merge` or `cherry_pick` reads each by its number, as before, because the record holds nothing that tells them apart.
+  Recording the change as its own step would tell them. Nobody asked for that step.
 - A fixed curve of the same kind with other data keeps what names its `scale`.
 
 ### Settled by Claude
 
 Under Design Rules 1 and 5 and WP-2429's approved rule. A blind `decision-check`, given the options and no pick, chose the
-same on each. Most important first.
+same on calls 1, 2, 3 and 5. Call 4 changed after it. Most important first.
 
 1. **A list changed in place refuses.** Alternative: renumber with a warning.
 2. **Another kind of background drops what named the old one, with a warning.** The old term is known to be gone. This is
@@ -73,7 +81,9 @@ same on each. Most important first.
    Chebyshev polynomials. The second is another quantity, since one of them is a correction on a blank.
 3. **A P-spline's coefficient follows its cubic.** Alternative: refuse where the cubic went. The check would
    also drop a tie where one knot is moved and the count stays. Here it stays, as it does on a placed point that is moved.
-4. **A series never hands a value by place, and says nothing.** WP-2429's fourth call.
+4. **A series hands no value by place where `prepare` ran, and says nothing.** WP-2429's fourth call. After `constrain` a
+   component changed where it stands keeps its value. The check chose object and content alone for both, and had not
+   seen that a `constrain` which only fixes a position, through `edit`, then lost the warm start that main carries.
 5. **A series drops a started tie where `prepare` replaces the background.** Alternative: refuse the series.
 
 ## Tasks
@@ -102,3 +112,30 @@ same on each. Most important first.
 - [WP-2382](2382-a-background-drawn-through-points-the-user-places.md), `twins.entry_moves`.
 
 ## Handover log
+
+- **2027-01-01** — a tie or a restraint on a background term or an extra component now stays on the one it was given
+  for. Before, changing the kind of background, or adding a hump in front of another, could move the constraint to a
+  different quantity without a word. In a series, a hump that one pattern added passed its position to another hump of
+  the next pattern. Now each follows its own, or is dropped with a warning where the term went. A change made in place
+  that moved a constrained entry is refused. The work is closed (PR #2771).
+
+  *Measured* (Windows 11, `[dev]`, Python 3.12, no jax). 79 of the 102 cases in the new test file fail on `67e44106ab`, and
+  all pass here. FASTCOUNT
+
+  *Review.* `/code-review high --fix` found five defects. It fixed three. A glob over the background was dropped from a picked step. A
+  Chebyshev term or the air term taken out in place passed without a word. A neutron source builds its lines afresh, so a
+  harmonic was not recognised. Two were fixed by hand: the warm start lost after a `constrain` that edits, and a merge that
+  lost a branch's values after a component was appended in place and fitted.
+
+  *Generality*, by the `generality-review` agent. No row of the table changes. The refusal after a change in place and the
+  drop in `edit`: `holds`. Three were `weak`.
+  - A series' values. `prepare` putting another component in the same place still passed its position on, against
+    WP-2429's fourth call. Fixed after the verdict, with a test.
+  - An entry kept by number where one step grew the list and fitted. Main does the same. A merge step no longer counts as
+    such a step. The judge would also match kind and label first, and warn. Not done, and recorded in § Not generalised.
+  - A series' dropped tie is only a python warning. It does not name the pattern, and the saved result does not hold it. A
+    new diagnostic code is the maintainer's to approve.
+
+  *Next.* Nothing in this WP. Three proposals wait on the maintainer: whether a run's free set drops the terms of a
+  replaced background, whether a series' result records a tie it dropped, and whether a list changed in place is recorded
+  as its own history step.

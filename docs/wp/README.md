@@ -80,7 +80,6 @@ names hard dependencies, and *soft* marks a preferred order.
 | [2419](2419-one-set-of-rules-for-every-figure-function.md) | One set of rules for every figure function | 2026-12-24 | P3 | [Unscheduled](#unscheduled-render-what-the-fit-already-knows) |
 | [2425](2425-a-stated-fact-is-not-contradicted.md) | A fact the file or the call states is not contradicted in silence | 2026-12-29 | P2 | [Unscheduled](#unscheduled-the-specimen-is-not-an-angle-and-the-neutron-follow-through) |
 | [2427](2427-a-meaning-beside-the-other-fields.md) | A meaning beside each field of the other models | 2026-12-31 | P3 | [Unscheduled](#unscheduled-the-repo-s-own-process) |
-| [2439](2439-what-names-a-background-term-stays-on-it.md) | What names a background term stays on that term | 2027-01-01 | — | [Unscheduled](#unscheduled-what-fires-and-what-stays-silent) |
 
 ## Next, by priority
 
@@ -825,7 +824,7 @@ Not started and rated P1 or P2. The rest are in the tables below.
 | [2428](2428-a-cell-in-nanometres-no-longer-freezes-the-fit.md) | A cell typed in nanometres no longer freezes the fit | ✅ 2026-12-28 | — | — |
 | [2429](2429-what-names-a-phase-stays-on-it.md) | What names a phase stays on that phase | ✅ 2026-12-31 | — | [2140](2140-every-atom-is-named-by-its-unique-label.md) |
 | [2435](2435-a-restraint-names-its-image-by-the-groups-operation.md) | A restraint names its symmetry image by the group's own operation | ✅ 2026-12-31 | — | — |
-| [2439](2439-what-names-a-background-term-stays-on-it.md) | What names a background term stays on that term | 🔄 2027-01-01 | — | [2429](2429-what-names-a-phase-stays-on-it.md), [2382](2382-a-background-drawn-through-points-the-user-places.md) |
+| [2439](2439-what-names-a-background-term-stays-on-it.md) | What names a background term stays on that term | ✅ 2027-01-01 | — | [2429](2429-what-names-a-phase-stays-on-it.md), [2382](2382-a-background-drawn-through-points-the-user-places.md) |
 
 ### <a id="unscheduled-a-long-run-is-not-one-fit"></a>A long run is not one fit
 
