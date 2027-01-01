@@ -235,7 +235,7 @@ centred outside the data. Pawley (1981), read 2026-12-04, says nothing about one
 
 **A line an excluded region or a range end cuts** (read 2026-12-25). GSAS-II's Le Bail step
 divides each line by its profile's sum over the points in range, as rietx does, and counts an
-observed value below the background as zero, as rietx does (`GSASIImpsubs.py`,
+observed value below the background as zero, as rietx did until 1.16 (`GSASIImpsubs.py`,
 `ComputeFobsSqCW`, checked (source)). It drops a reflection only where every one of its points is
 masked, and marks no other. FullProf's `Dum = 3` leaves the reflections within `Wdt` × FWHM of an
 excluded region out of R_Bragg and out of the hkl files. It is opt-in, and it goes by the distance
@@ -1423,9 +1423,25 @@ was read and run; FullProf and the papers were read.
 | GSAS with EXPGUI (EXPGUI's Le Bail help page) | intensities still update in a run of 0 least-squares cycles | one a cycle | not stated | the page advises several 0-cycle runs before any parameter is freed, and offers a damping of the extraction | checked (manual) |
 | ARITB (Le Bail 2005, p.318) | each iteration: the extracted values become the next iteration's calculated ones while cell and profile refine | one | none stated | none stated | checked (paper) |
 
-GSAS-II's partition drops the counts that lie below the background, as rietx's does
-(`np.where(ratio > 0., …)`, `GSASIImpsubs.py:177`, checked (source), 2026-12-26). On a pattern
-with few counts between the peaks that keeps a Le Bail Rwp above a Pawley one (WP-2062).
+**What a partition does with a count below the background** (read 2027-01-01, issue #1552).
+
+| Program | The ratio it shares by | A channel below the background | Status |
+|---|---|---|---|
+| GSAS-II 5.8.4 | net observed over net calculated | dropped (`np.where(ratio > 0., …)`, `GSASIImpsubs.py:177`) | checked (source) |
+| MAUD 3.07 | whole observed over whole calculated, the background in both and a constant added where the background is negative; the "Use background" box, ticked by default. Unticked: net over net | never arises; unticked, its absolute value counts | checked (source), `sfm/StructureFactorLeBailExtractor.java` |
+| FullProf | net over net, printed as eq. 3.15 of the July 2001 manual; since June 2024 an intensity is floored at 1e-6 of the largest | its sign, as printed; not run | checked (manual) |
+| TOPAS | not stated in Technical Reference v9 § 20.2 | not found | checked (manual) |
+| RIETAN-FP 3.12 | not read | the manual says only that no intensity comes out negative (§10.4) | checked (manual) |
+| Le Bail (2005, p. 318), citing David & Sivia (2002) | net over net | can make an intensity negative, where the background is too high | checked (paper) |
+| rietx since 1.16 | MAUD's default, solved to its fixed point | never arises | |
+
+Dropping them biases the intensities up, and the fewer the counts the more (WP-2062, 22nd session).
+Emission tomography solves the same Poisson problem and met the same bias. Its cures keep the
+background in the calculated total, or add one constant to both sides, or let the data go
+negative, which costs the problem its convexity (Yavuz & Fessler 1998, *Med. Image Anal.* 2, 369;
+Ahn & Fessler 2004, *IEEE Trans. Med. Imaging* 23, 591; abstracts read).
+For the "observed" intensity of a Rietveld fit, which is one step and no fixed point, rietx takes
+FullProf's printed formula, signed.
 
 GSAS-II's acceptance test does the damping. λ starts at 0, which makes the first try a
 Gauss-Newton step. A trial worse than the previous cycle by more than the tolerance sets λ to
@@ -1657,7 +1673,7 @@ holds neither ExtSym paper, so the ExtSym row rests on its abstract and its cata
 
 **The Le Bail partition clamps in GSAS-II too.** `ComputeFobsSqCW` keeps a channel only where the
 observed-over-calculated ratio is positive (`GSASIImpsubs.py:177`, checked (source)), which is the
-channel clamp `lebail_update` applies through `max(net, 0)`. The bias was not measured in
+channel clamp `lebail_update` applied through `max(net, 0)` until 1.16. The bias was not measured in
 GSAS-II, and the two programs' peak windows were not compared.
 
 Not determined: how DASH or TOPAS rank without ExtSym, and what EXPO2014's statistical

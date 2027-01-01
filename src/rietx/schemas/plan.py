@@ -466,7 +466,9 @@ class StageSpec(Base):
         "pawley and rietveld mode"))
     lebail_tol: float = Field(1e-7, ge=0.0, description=(
         "the share of the Bragg counts a Newton step may still move and end "
-        "the partition; 0 runs exactly lebail_cycles plain cycles"))
+        "the partition; 0 runs exactly lebail_cycles cycles of an older rule, "
+        "which drops the counts below the background and reads intensities "
+        "high at low counts"))
     seed: float = Field(0.0, description=(
         "start at this value every parameter this stage frees that sits "
         "exactly on a lower bound of 0 or above (e.g. surface roughness, "
