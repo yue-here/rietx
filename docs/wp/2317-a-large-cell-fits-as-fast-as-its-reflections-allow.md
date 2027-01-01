@@ -1,6 +1,6 @@
 # WP-2317 — a large cell fits as fast as its reflections allow: the case, the bar, and the rulings in the way
 
-Milestone: unscheduled · Status: 🔄 2027-01-01 — a last stage does not stop while its next step would lower χ² by over 1 % (#2721, PR #2775, a draft: settled by Claude, and the maintainer has not approved it). 2026-12-28: R11 marks a joint fit's strain esds too (PR #2670). 2026-12-22: R7 amended, the merge is the maintainer's: a Rietveld stage whose sized windows cut off its walk starts over on 0.3°. Loose ends (PR #2410): a stage records its shift test's reading (`StageResult.shift_over_esd`), the shift test's audit rows carry the one fit it stops 1.08 esd short and the settlement that kept 0.1, R10's two loose ends kept with their reasons, the series result fields on their own manual page; open: R10 at overlap weight 0 (measure on the user's data, then the maintainer's call), the joint re-solve (measured 2026-12-28: three synthetic joint fits need it, no measured one does), Mike's #1730 questions on R6; R0-R7 and R9-R11 ruled, R4 settled by Claude
+Milestone: unscheduled · Status: 🔄 2027-01-01 — a last stage does not stop while its next step would lower χ² by over 1 % (#2721, PR #2775; approved by the maintainer 2027-01-01). 2026-12-28: R11 marks a joint fit's strain esds too (PR #2670). 2026-12-22: R7 amended, the merge is the maintainer's: a Rietveld stage whose sized windows cut off its walk starts over on 0.3°. Loose ends (PR #2410): a stage records its shift test's reading (`StageResult.shift_over_esd`), the shift test's audit rows carry the one fit it stops 1.08 esd short and the settlement that kept 0.1, R10's two loose ends kept with their reasons, the series result fields on their own manual page; open: R10 at overlap weight 0 (measure on the user's data, then the maintainer's call), the joint re-solve (measured 2026-12-28: three synthetic joint fits need it, no measured one does), Mike's #1730 questions on R6; R0-R7 and R9-R11 ruled, R4 settled by Claude
 Track: A large cell
 Depends on: —
 Priority: P2 2026-11-27 — the scoping WP of a track the maintainer opened for a user at the wall (slowdowns on a large cell); 2314, 2315 and 2316 read its case, its bar and its rulings
@@ -1002,7 +1002,7 @@ what it costs here.
       joint shift over √p, then the choice to the maintainer. The issue's script ends at χ²_red 1.061 from both starts.
       *Measured 2026-12-31 (`2317-probe/joint_shift/RESULTS.md`). Built 2027-01-01 as the lean had it: today's test, and no stop
       while the predicted fall is over 1 % of χ², with that fall recorded on the stage. Settled by Claude under
-      R0 clarified. The `run_stage` keyword and the history field wait for the maintainer.*
+      R0 clarified. The maintainer approved the rule, the `run_stage` keyword and the history field on 2027-01-01.*
 - [x] R11 in a joint fit. `run_multi_least_squares` forms its covariance
       without the test, so a joint Stephens fit's S esds on the face keep the
       floor's number, unmarked (`multi.DIAGNOSTIC_SCOPES` says so). The test
@@ -1066,10 +1066,10 @@ away. It no longer does. On #2721's two simulated peaks the fit now reaches the 
 bars are no longer 45 % too wide. The result also says how much was predicted to be left. Every bench
 fit and series came out identical to the last bit, so an ordinary user sees no change.
 
-**Settled by Claude under R0 clarified (2026-11-27)**, which leaves the details of a speed and accuracy
-trade to Claude. *The maintainer has not approved this rule or its number.* The 2026-12-30 triage note
-and the 2026-12-31 entry left the choice with him, and this entry withdraws that for the rule and the
-number. Two blind checks were made. The first leaned to a limit of 0.1 %, GSAS-II's number, and the
+**Approved by the maintainer, 2027-01-01, in two answers.** He approved merging the rule once the full suite
+passes, on a brief that named the 1 %. He then ruled that a caller running a single stage may change the
+limit, that the value is saved in the history, and that no extra flag is added for a delayed stop.
+Claude measured and chose the 1 %, under R0 clarified (2026-11-27), before he was asked. Two blind checks were made. The first leaned to a limit of 0.1 %, GSAS-II's number, and the
 second to 1 %. MINUIT supplies the form, a stop on the predicted fall, and not the number.
 
 **The ground for 1 % was wrong as first written, and was replaced.** It said an esd grows as √χ², so 1 %
@@ -1125,11 +1125,11 @@ holds only where the shift test ended it.
 **Generality** (`generality-review`, run on the first text of both rows). Answers, then its sections unedited.
 - *To `PREDICTED_CHI2_REDUCTION_TOL`, weak:* the reason for 1 % was measured again and replaced, above. On its
   point (b), 1 % left gives the same 1.2-1.3 % with 3.2 times the points, all background, because the esd
-  is diluted with the fraction. The row is no longer `approved_by="checked"`. Its date is the settlement's,
-  under `docs/rulings.md` 2026-11-22, and its grounds say the maintainer has not ruled on it.
-- *To `run_stage:predicted_chi2_reduction_tol`, weak:* this entry is the record it found missing. The row has no
-  date and sits in `AWAITING_APPROVAL`: the keyword and the history field are new to the public surface.
-- *To "nothing records that it acted":* left as a proposal. A flag would be a new name.
+  is diluted with the fraction. The row is no longer `approved_by="checked"`. Its date is
+  2027-01-01, the day the maintainer approved the rule at 1 %.
+- *To `run_stage:predicted_chi2_reduction_tol`, weak:* this entry is the record it found missing. The
+  maintainer approved the keyword and the history field on 2027-01-01, which dates the row.
+- *To "nothing records that it acted":* no flag is added, by the maintainer's answer of 2027-01-01.
 
 *Judged:* `rietx.schemas.plan.PREDICTED_CHI2_FALL_TOL` (the last stage of a fit does not stop while its next step is predicted to lower χ² by more than 1 %)
 
@@ -1198,9 +1198,8 @@ were taken: the 1.0-1.3 % is one simulated fit, LaB₆ read wider, SRM 660c gave
 allows a combined shift of √(0.01·dof) esd (3.7 at 1400 points). It agrees with the row's settlement date.
 `run_stage:predicted_chi2_reduction_tol`: **weak** still, for one reason. Rule 4 asks a kind-1 action to record that
 it fired, and after a delayed stop nothing does. A field saying so, or the maintainer's ruling that the limit
-and the last reading are record enough, would turn it. It reads the undated row as right for a draft and
-not for a merge. `AWAITING_APPROVAL` grows from one row to two, which its test's cap of two allows and its
-comment ("it only shrinks") does not describe.
+and the last reading are record enough, would turn it. The maintainer has since ruled so, which
+meets that condition, and the row carries his date. The judge has not read the row again.
 
 **Gotchas.**
 - The result-fields page is at the manual's cap of 50 000 characters. Three of its sentences were cut to fit
@@ -1211,11 +1210,8 @@ comment ("it only shrinks") does not describe.
   reach them.
 
 **Next.**
-1. The maintainer: a new `run_stage` keyword and history field, both `predicted_chi2_reduction_tol`. His answer
-   dates the keyword's audit row and takes it out of `AWAITING_APPROVAL`, before the merge. With it, whether a
-   stage should say that its stop was delayed.
-2. Read the slow run on the branch, then the merge.
-3. As before: R10 at overlap weight 0, the joint re-solve, and Mike's #1730 questions.
+1. Read the slow run on the branch and the PR's CI, then the merge.
+2. As before: R10 at overlap weight 0, the joint re-solve, and Mike's #1730 questions.
 
 ### 2026-12-31 — the stop on correlated parameters measured: one stop in 277 leaves χ² behind; the choice is the maintainer's (stopping-test runner; PR #2768)
 

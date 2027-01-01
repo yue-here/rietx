@@ -155,8 +155,6 @@ _PACKAGE = pathlib.Path(__file__).resolve().parent
 #: row still says the case for its value.  It only shrinks.
 AWAITING_APPROVAL: dict[str, str] = {
     "rietx.schemas.interval.PARAMETER_INTERVAL_SETTLE_RUNS": "Mike",
-    # a new public keyword and history field he has not been shown (WP-2317, #2721)
-    "rietx.refine.Refinement.run_stage:predicted_chi2_reduction_tol": "Yue",
 }
 
 #: :data:`TABLES`' group of choices that still owe a row.  It only shrinks.
@@ -15933,9 +15931,9 @@ ROWS: tuple[Row, ...] = (
                  "hump its polynomial can already draw leaves 0.48 %, and a limit of 0.1 % runs "
                  "it to its evaluation limit, 46 to 416, for an esd 2.3 % smaller. Two blind "
                  "checks differed as leans: the first took 0.1 %, GSAS-II's number, and the second "
-                 "1 %. Settled by Claude at 1 % under the delegation of 2026-11-27 (WP-2317, R0 "
-                 "clarified), which docs/rulings.md dates at the settlement; the maintainer has not "
-                 "ruled on the number. The generality judge read the row as holds on its second "
+                 "1 %. The measurement and the choice of 1 % are Claude's, under the delegation of "
+                 "2026-11-27 (WP-2317, R0 clarified); the maintainer approved the rule at 1 % on "
+                 "2027-01-01. The generality judge read the row as holds on its second "
                  "reading, after the measurement replaced an assumed ground."),
         approved="2027-01-01"),
     Row("rietx.schemas.plan.PlanSpec:stages", "default", tier=1, ambiguity=1, value=(),
@@ -16490,14 +16488,13 @@ ROWS: tuple[Row, ...] = (
                  "converged with more than 1 % of chi2 still to come in the next step. "
                  "No dissenter found on going on; McCusker et al. 1999 7 and FullProf test each "
                  "shift alone and do not see the case, and GSAS-II would go on to 0.1 % within its 3 "
-                 "cycles a call. The judge reads this row as weak: no field says that the check "
-                 "delayed a stop, which Rule 4 asks of a kind-1 action. The limit and the last "
-                 "reading are recorded. Settled by "
-                 "Claude under the delegation of 2026-11-27 (WP-2317, R0 clarified: the details "
-                 "of a speed and accuracy trade), and its name by Rule 5, Conflicts: MINPACK's text "
-                 "says 'predicted relative reductions in the sum of squares'. The keyword and the "
-                 "history field are new to the public surface and the maintainer has not "
-                 "ruled on them, so the row waits for him.")),
+                 "cycles a call. The judge read this row as weak because no field says that the "
+                 "check delayed a stop, which Rule 4 asks of a kind-1 action. The maintainer ruled "
+                 "2027-01-01 that a caller running one stage may change the limit, that the value is "
+                 "kept in the history, and that no flag is added. The name is Claude's, by Rule 5, "
+                 "Conflicts: MINPACK's text says 'predicted relative reductions in the sum of "
+                 "squares'."),
+        approved="2027-01-01"),
     Row("rietx.refine.Refinement.run_stage:events", "default", tier="invariant", ambiguity=1, value=None,
         evidence=("answer-invariant: an observation channel; "
                   "tests/test_answer_invariant_defaults.py asserts the answer bit-identical with it"
