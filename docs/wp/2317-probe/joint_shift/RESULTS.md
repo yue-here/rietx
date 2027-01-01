@@ -146,6 +146,30 @@ is 12 %. From the truth it stops with the shipped test, at 1.0624. LaB₆, cpd-1
 bit-identical to shipped (46, 145 and 38 evaluations). The other bench fits were not run: a looser
 limit cannot act where 0.1 % did not.
 
+## What a fall left behind does to an esd (`esd_left.py`, 2027-01-01)
+
+Each fit is solved, moved off its answer until the next step would lower χ² by a known fraction, and its
+esds are read there. The move is along the best-determined combination of parameters. Widest change of
+an esd over the free parameters, the two signs of the move. "Reported" is `stderr`, which carries the
+Bérar-Lelann factor for serially correlated residuals, and "plain" is `stderr_uncorrected`.
+
+| χ² left | #2721's fit, reported | plain | the same with 3.2 times the points, reported |
+|---|---|---|---|
+| 0.5 % | +0.5, +0.6 % | +0.3, +0.2 % | +0.5, +0.6 % |
+| 1 % | +1.3, +1.0 % | +0.5, +0.5 % | +1.2, +1.3 % |
+| 2 % | +2.6, +3.0 % | +1.1, +1.0 % | +2.6, +4.1 % |
+| 5 % | +10.9, +7.8 % | +2.7, +2.6 % | +27, +17 % |
+| 12 % | +43, +54 % | +6.7, +6.6 % | +69, +80 % |
+
+- The plain esd follows √χ², half the fraction. The reported one grows faster, because the factor reads
+  the leftover misfit as serial correlation. That factor is most of #2721's 45 %.
+- Background points that do not see the parameters dilute the fraction and the esd together, so 1 % left
+  means the same on the longer pattern. At 5 % the longer pattern reads wider.
+- PowderLine's LaB₆ read wider than this fit: 0.8 % of χ² found, an esd 2.3 % too wide.
+- On fluorapatite and 11-BM NAC, 1 % left needs a move of 0.99 and 0.62 esd on one parameter. The 0.1-esd
+  test does not pass there, so the case cannot arise. SRM 660c gave no usable reading: one esd differs by
+  over 100 % at every fraction, so the stage read there is another fit. The cause was not looked into.
+
 ## Reading
 
 - The defect is real on #2721's two simulated peaks. Among 277 stops on the package's own fits it

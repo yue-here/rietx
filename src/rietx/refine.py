@@ -297,10 +297,12 @@ from .schemas.pattern import (
     window_kw,
 )
 from .schemas.plan import (
+    PREDICTED_CHI2_REDUCTION_TOL,
     SHIFT_OVER_ESD_TOL,
     PlanSpec,
     check_closing_window_tol,
     check_phase_support_sigma,
+    check_predicted_chi2_reduction_tol,
     check_shift_over_esd_tol,
 )
 from .schemas.results import (
@@ -4019,7 +4021,9 @@ def _recorded_settings(action: NodeAction) -> dict[str, float | None]:
             # which run_stage's own None is again since WP-2222
             "window_area_tol": recorded_window_tol(action.window_area_tol),
             # None for a node written before the field: its ftol alone
-            "shift_over_esd_tol": action.shift_over_esd_tol}
+            "shift_over_esd_tol": action.shift_over_esd_tol,
+            # None for a node written before #2721: the shift test alone
+            "predicted_chi2_reduction_tol": action.predicted_chi2_reduction_tol}
 
 
 def _compile_cut(model: CompiledModel) -> dict[str, float]:
@@ -4415,12 +4419,14 @@ class Refinement:
         #: compares its χ² with the fit's must compile the same windows, since
         #: the 2 % and 0.1 % windows of one answer differ by 37-1730 in χ².
         #: ``shift_over_esd_tol`` is the answer stage's shift test (WP-2317), so
-        #: a trial stops as the fit's own last stage did.
+        #: a trial stops as the fit's own last stage did, and
+        #: ``predicted_chi2_reduction_tol`` what held that test back (#2721).
         self._plan_settings: dict[str, float | None] = {
             "correlation_guard": CORRELATION_GUARD,
             "phase_support_sigma": PHASE_SUPPORT_SIGMA,
             "window_area_tol": None,
-            "shift_over_esd_tol": SHIFT_OVER_ESD_TOL}
+            "shift_over_esd_tol": SHIFT_OVER_ESD_TOL,
+            "predicted_chi2_reduction_tol": PREDICTED_CHI2_REDUCTION_TOL}
         #: the stage the last ``fit`` or ``run_stage`` ended on, a plan's
         #: closing stage included.  What a plan setting cannot say is on the
         #: stage alone: its window slack, its c_w, its ``ftol``.  Set and
@@ -8789,6 +8795,7 @@ class Refinement:
                    stage_index: int = 1, n_stages: int = 1,
                    ftol: float | None = None,
                    shift_tol: float | None = None,
+                   fall_tol: float | None = None,
                    prior_significance: np.ndarray | None = None,
                    phase_support_sigma: float | None = PHASE_SUPPORT_SIGMA,
                    window_area_tol: float | None = None,
@@ -8851,7 +8858,7 @@ class Refinement:
         """
         kw = dict(correlation_guard=correlation_guard, events=events,
                   cancel=cancel, stage_index=stage_index, n_stages=n_stages,
-                  ftol=ftol, shift_tol=shift_tol,
+                  ftol=ftol, shift_tol=shift_tol, fall_tol=fall_tol,
                   phase_support_sigma=phase_support_sigma,
                   window_area_tol=window_area_tol,
                   lorentz_window_tol=lorentz_window_tol,
@@ -9053,6 +9060,7 @@ class Refinement:
                      stage_index: int = 1, n_stages: int = 1,
                      ftol: float | None = None,
                      shift_tol: float | None = None,
+                     fall_tol: float | None = None,
                      prior_significance: np.ndarray | None = None,
                      phase_support_sigma: float | None = PHASE_SUPPORT_SIGMA,
                      window_area_tol: float | None = None,
@@ -9409,6 +9417,7 @@ class Refinement:
         # and the shift test (WP-2317 R6), decided by the same caller
         if shift_tol is not None:
             stage_ftol["shift_tol"] = shift_tol
+            stage_ftol["fall_tol"] = fall_tol
         if self._profile_stop is not None:
             stage_ftol["profile_stop"] = self._profile_stop
         # what the stage starts from, kept for the collapse case below, with
@@ -10867,7 +10876,10 @@ class Refinement:
                 "window_area_tol": recorded_window_tol(plan.stage_window_tols()[-1]),
                 # the test the answer stage ran, not the plan's field: a last
                 # stage declaring its own ftol ran none (WP-2317 R6)
-                "shift_over_esd_tol": plan.stage_shift_tols()[-1]}
+                "shift_over_esd_tol": plan.stage_shift_tols()[-1],
+                "predicted_chi2_reduction_tol": (
+                    None if plan.stage_shift_tols()[-1] is None
+                    else plan._fall_tol())}
             self._answer_stage = plan.run_stages()[-1]
             self._keep_split()
             _apply_esds(table, self.result_.parameters, self.structure,
@@ -11074,6 +11086,7 @@ class Refinement:
                     plan.correlation_guard, events=stream, cancel=cancel,
                     stage_index=k, n_stages=len(stages), ftol=ftol,
                     shift_tol=shift_tol,
+                    fall_tol=None if shift_tol is None else plan._fall_tol(),
                     # still the previous stage's here: the support hold
                     # starts from that answer as well as the screen (WP-1523)
                     prior_significance=answer_significance,
@@ -11159,6 +11172,7 @@ class Refinement:
                 window_area_tol=_recorded_stage_window_tol(model, window_tol),
                 shift_over_esd_tol=shift_tol,
                 shift_over_esd=outcome.shift_over_esd,
+                predicted_chi2_reduction=outcome.predicted_chi2_reduction,
                 held=hold.held, released=hold.released,
                 held_reach=hold.reach,
                 scale_b_held=hold.scale_b_held,
@@ -11229,6 +11243,8 @@ class Refinement:
                     phase_support_sigma=phase_support_sigma,
                     correlation_guard=plan.correlation_guard,
                     shift_over_esd_tol=shift_tol,
+                    predicted_chi2_reduction_tol=(
+                        None if shift_tol is None else plan._fall_tol()),
                     # the Lorentzian window tolerance the schedule handed the
                     # stage, so a cherry-pick compiles the same windows; None
                     # off a bank, where no schedule applies and a
@@ -11471,6 +11487,7 @@ class Refinement:
                   phase_support_sigma: float | None = PHASE_SUPPORT_SIGMA,
                   window_area_tol: float | None = None,
                   shift_over_esd_tol: float | None = SHIFT_OVER_ESD_TOL,
+                  predicted_chi2_reduction_tol: float | None = PREDICTED_CHI2_REDUCTION_TOL,
                   events=None, cancel=None, telemetry=None,
                   label: str | None = None) -> RefinementResult:
         """Run a single stage from the current state, recording a child node.
@@ -11508,6 +11525,10 @@ class Refinement:
             fraction of its esd. ``None`` stops on the solver's 1e-9 alone. A stage that
             sets its own ``ftol`` stops on that instead, and ``solver="trf"`` does not
             use the test.
+        predicted_chi2_reduction_tol
+            Keeps the stage going, where ``shift_over_esd_tol`` would stop it, while the
+            next step is predicted to lower χ² by more than this fraction. ``None``
+            stops it on the shifts alone.
         events
             As on :meth:`fit`.
         cancel
@@ -11562,6 +11583,11 @@ class Refinement:
         that alone, and ``None`` stops on the solver's 1e-9.  The stage's
         ``shift_over_esd_tol`` records which it ran.
 
+        ``predicted_chi2_reduction_tol`` is here so that a recorded stage can be
+        run again as it ran: a step written before #2721 stopped on its shifts
+        alone, and its printed line says ``None``.  A plan's last stage runs
+        at the default and has no setting for it.
+
         On a time-of-flight bank the stage's own ``Stage.lorentz_window_tol``
         sizes the Lorentzian component of its windows; ``None`` is the answer
         tolerance, ``forward_tof.TOF_WINDOW_AREA_TOL``, for the same reason
@@ -11585,8 +11611,11 @@ class Refinement:
         phase_support_sigma = check_phase_support_sigma(phase_support_sigma)
         shift_over_esd_tol = check_shift_over_esd_tol(shift_over_esd_tol)
         # a stage's own ftol replaces the test, and trf has no test to run
+        predicted_chi2_reduction_tol = check_predicted_chi2_reduction_tol(predicted_chi2_reduction_tol)
         if stage.ftol is not None or self._solver != "lm":
             shift_over_esd_tol = None
+        if shift_over_esd_tol is None:
+            predicted_chi2_reduction_tol = None      # it holds back a test not run
         if window_area_tol is not None:
             try:
                 window_area_tol = check_closing_window_tol(window_area_tol)
@@ -11658,6 +11687,7 @@ class Refinement:
                         # stage run on its own is the state the caller is asking
                         # for, and it takes its own ftol or the solver default
                         ftol=stage.ftol, shift_tol=shift_over_esd_tol,
+                        fall_tol=predicted_chi2_reduction_tol,
                         phase_support_sigma=phase_support_sigma,
                         window_area_tol=window_area_tol,
                         # — and a bank's own Lorentzian window tolerance, or
@@ -11704,6 +11734,7 @@ class Refinement:
                 window_area_tol=_recorded_stage_window_tol(model, window_area_tol),
                 shift_over_esd_tol=shift_over_esd_tol,
                 shift_over_esd=outcome.shift_over_esd,
+                predicted_chi2_reduction=outcome.predicted_chi2_reduction,
                 held=hold.held, released=hold.released,
                 held_reach=hold.reach,
                 scale_b_held=hold.scale_b_held,
@@ -11763,6 +11794,7 @@ class Refinement:
                     phase_support_sigma=phase_support_sigma,
                     correlation_guard=correlation_guard,
                     shift_over_esd_tol=shift_over_esd_tol,
+                    predicted_chi2_reduction_tol=predicted_chi2_reduction_tol,
                     lorentz_window_tol=(stage.lorentz_window_tol
                                         if _is_tof(model) else None),
                     tie_axial_ratios=stage.tie_axial_ratios,
@@ -11820,7 +11852,8 @@ class Refinement:
             self._plan_settings = {"correlation_guard": correlation_guard,
                                    "phase_support_sigma": phase_support_sigma,
                                    "window_area_tol": window_area_tol,
-                                   "shift_over_esd_tol": shift_over_esd_tol}
+                                   "shift_over_esd_tol": shift_over_esd_tol,
+                                   "predicted_chi2_reduction_tol": predicted_chi2_reduction_tol}
             self._answer_stage = stage
             self._keep_split()
             _apply_esds(table, rows, self.structure, self.instrument)

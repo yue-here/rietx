@@ -8237,6 +8237,16 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
         ),
         anchor="theory/convergence.html#the-stop-on-the-last-stage",
     ),
+    "StageResult.predicted_chi2_reduction": HelpEntry(
+        title="Predicted reduction in χ²",
+        description=(
+            "How far the last step the shift test read was predicted to lower χ², "
+            "as a fraction of χ². Over `predicted_chi2_reduction_tol`, 0.01 by default, "
+            "the test does not stop a stage. `None` means no shift test ran, or a "
+            "result from before 1.16."
+        ),
+        anchor="theory/convergence.html#the-stop-on-the-last-stage",
+    ),
     "StageResult.window_area_tol": HelpEntry(
         title="Profile window fraction",
         description=(
@@ -8328,8 +8338,9 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
             "`exhausted_fp64` when it met its own convergence test. It writes "
             "`slow_descent` when the cost was still falling, but so slowly that "
             "another 300 evaluations would have moved the parameters by less than "
-            "one esd. It writes `shift_over_esd` when no free parameter's undamped "
-            "shift reached the stage's `shift_over_esd_tol` of its esd. All three "
+            "one esd. It writes `shift_over_esd` when every free parameter's undamped "
+            "shift was under `shift_over_esd_tol` of its esd and the step's predicted "
+            "fall in cost was within `predicted_chi2_reduction_tol`. All three "
             "have `status` `converged`, and `STAGE_SLOW_DESCENT` names "
             "a stage stopped the slow way. It writes `max_nfev`, with `status` "
             "`max_iter`, when the budget ran out. `solver=\"trf\"` writes "
@@ -8356,7 +8367,7 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
             "How many trial cells this stage's residual refused as degenerate, with "
             "zero or negative volume, pushing the solver back rather than failing. The "
             "cell parameters carry no bounds of their own, so an underdetermined cell "
-            "can reach one often. Zero means this stage never did."
+            "can reach one often."
         ),
     ),
     "StageResult.n_lapack_fallbacks": HelpEntry(
@@ -8365,7 +8376,7 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
             "How many matrix decompositions this stage repeated with LAPACK's "
             "QR-iteration driver because the default driver stopped without "
             "converging (`optimize.lapack`). The answer is the one a converging build "
-            "computes. Zero means none needed it."
+            "computes."
         ),
     ),
     "StageResult.held": HelpEntry(
