@@ -21021,11 +21021,11 @@ def _body_sites_began(tree: RefinementTree, node: HistoryNode, structure: Struct
     return out
 
 
-def _states_since(tree: RefinementTree, start: str, end: str) -> list[RefinementState]:
-    """Each recorded state from step ``start`` to step ``end``: up to the one they
-    share and down again, or the two alone where they share none."""
-    def up(node_id: str, shared: str) -> list[RefinementState]:
-        """The states from ``node_id`` back to ``shared``."""
+def _steps_since(tree: RefinementTree, start: str, end: str) -> list[HistoryNode]:
+    """Each step from step ``start`` to step ``end``: up to the one they
+    share and down again.  None where they share none."""
+    def up(node_id: str, shared: str) -> list[HistoryNode]:
+        """The steps from ``node_id`` back to ``shared``."""
         keep = tree.ancestors(shared) - {shared}
         came: dict[str, str | None] = {node_id: None}
         ahead = [node_id]
@@ -21037,7 +21037,7 @@ def _states_since(tree: RefinementTree, start: str, end: str) -> list[Refinement
                     ahead.append(parent)
         out, at = [], shared
         while at is not None:
-            out.append(tree[at].state)
+            out.append(tree[at])
             at = came[at]
         return out[::-1]
 
@@ -21058,7 +21058,7 @@ def _paths_since(tree: RefinementTree, start: str, end: str,
     moved the values.  ``None`` is one that a step took out, or put another in
     the place of.
     """
-    states = [*(s.structure for s in _states_since(tree, start, end)), now]
+    states = [*(s.state.structure for s in _steps_since(tree, start, end)), now]
     if len(states) == 1:
         return atom_moves(tree[start].state.structure, now, placed=False)
     paths: dict[str, str | None] = {
@@ -21083,9 +21083,17 @@ def _entries_since(tree: RefinementTree, start: str, end: str,
     Read over the same steps as :func:`_paths_since`, and for its reason: an entry has
     no name, and its content says which it is only at the step that moved it.
     """
-    states = _states_since(tree, start, end) or [tree[start].state]
-    lists = [instrument_lists(i) for i in (*(s.instrument for s in states), now)]
-    return [instrument_moves(a, b) for a, b in zip(lists, lists[1:])]
+    steps = _steps_since(tree, start, end) or [tree[start]]
+    lists = [instrument_lists(s.state.instrument) for s in steps]
+    out = []
+    for (a, was), (b, after) in zip(zip(steps, lists), zip(steps[1:], lists[1:])):
+        # the walk goes up from a step to its parent, and down the other way
+        step, before, later = (b, was, after) if a.id in b.parents else (a, after, was)
+        out.append(instrument_moves(was, after, refitted=(
+            step.action.kind != "edit_model"
+            and len(later.components) >= len(before.components)
+            and len(later.lines) >= len(before.lines))))
+    return [*out, instrument_moves(lists[-1], instrument_lists(now))]
 
 
 def _through_edit(old: Structure, new: Structure,

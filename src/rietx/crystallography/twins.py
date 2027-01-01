@@ -1039,8 +1039,8 @@ ALIKE = ("it removes one of several list entries that hold the same values",
 
 
 def item_moves(old_keys: Sequence, new_keys: Sequence, path: Callable[[int], str], *,
-               unsure: dict[str, tuple[str, str]] | None = None,
-               placed: bool = True) -> dict[str, str | None]:
+               unsure: dict[str, tuple[str, str]] | None = None
+               ) -> dict[str, str | None]:
     """``{old path: new path, or None}`` for each item of a list whose path changes.
 
     For the lists whose items carry no label (:func:`entry_moves`): a dot-path
@@ -1061,18 +1061,14 @@ def item_moves(old_keys: Sequence, new_keys: Sequence, path: Callable[[int], str
     also gained an item with none, which the edit removed or changed into one
     of the new items, and :data:`ALIKE` for each item of a key the edit left
     fewer of, since nothing says which of them went.
-
-    ``placed=False`` matches nothing by place, for the values an item holds: one
-    put where another stood takes none of its values (WP-2439).
     """
     lo, ln = list(old_keys), list(new_keys)
     if lo == ln:
         return {}
     apart = [(a, b) for a, b in zip(lo, ln, strict=False) if a != b]
-    if (placed and len(lo) == len(ln)
-            and {a for a, _ in apart}.isdisjoint(b for _, b in apart)):
+    if len(lo) == len(ln) and {a for a, _ in apart}.isdisjoint(b for _, b in apart):
         return {}                             # changed where they stand
-    partner = dict(matched_labels(lo, ln)) if placed else {}
+    partner = dict(matched_labels(lo, ln))
     taken = set(partner.values())
     alike: set[int] = set()
     for key in dict.fromkeys(lo):
@@ -1133,13 +1129,17 @@ class InstrumentLists(NamedTuple):
 
     #: the background's kind
     background: str
-    #: what tells each of its terms: a placed point's 2θ, or the knots a P-spline's
-    #: cubic stands on.  Empty for a Chebyshev, whose term's number is its order
+    #: what tells each of its terms: a placed point's 2θ, the knots a P-spline's
+    #: cubic stands on, or a Chebyshev term's order
     terms: tuple
     components: tuple
     #: each peak equation's target
     targets: tuple[str, ...]
+    #: the emission lines.  A neutron source builds its own afresh at each access,
+    #: at λ/n of the present λ, so its stored harmonics stand for them
     lines: tuple
+    #: whether a P-spline has its air term
+    air: bool = False
 
 
 def instrument_lists(instrument) -> InstrumentLists:
@@ -1154,39 +1154,56 @@ def instrument_lists(instrument) -> InstrumentLists:
         b = bkg.breakpoints
         knots = (*[b[0]] * 3, *b, *[b[-1]] * 3)
         terms = tuple(knots[k:k + 5] for k in range(len(knots) - 4))
+    else:
+        terms = tuple(range(len(getattr(bkg, "chebyshev", bkg).coefficients)))
+    source = instrument.source
+    lines = (source.lines if "lines" in type(source).model_fields
+             else (source, *getattr(source, "harmonics", ())))
     return InstrumentLists(
         bkg.kind, terms, tuple(instrument.extra_components),
         tuple(eq.target for eq in instrument.peak_equations),
-        tuple(getattr(instrument.source, "lines", None) or ()))
+        tuple(lines),
+        getattr(bkg, "air_scatter", None) is not None)
 
 
 def instrument_moves(was: InstrumentLists, now: InstrumentLists, *,
-                     placed: bool = True) -> EntryMoves:
+                     refitted: bool = False) -> EntryMoves:
     """:func:`entry_moves` for the instrument's own lists.
 
     A component and an emission line are the same object first, since a hook or a
-    caller edits what it holds, and then the same content.  ``placed`` is
-    :func:`item_moves`'.
+    caller edits what it holds, and then the same content.
+
+    ``refitted`` says the change is one recorded step that moved values too, as a fit
+    after a component was appended in place does.  An entry whose content is then
+    nowhere keeps its number, where the entry there is as unknown.
     """
     out = EntryMoves()
 
     def carry(old_keys, new_keys, path: str, unsure=out.unsure) -> None:
-        out.update(item_moves(old_keys, new_keys, path.format, unsure=unsure, placed=placed))
+        out.update(item_moves(old_keys, new_keys, path.format, unsure=unsure))
 
     def told(before, after) -> tuple[list, list]:
         at = {id(x): j for j, x in enumerate(before)}
         same = [at.get(id(x)) for x in after]
-        return ([j if j in same else contents(x) for j, x in enumerate(before)],
-                [contents(x) if j is None else j for j, x in zip(same, after, strict=True)])
+        lo = [j if j in same else contents(x) for j, x in enumerate(before)]
+        ln = [contents(x) if j is None else j for j, x in zip(same, after, strict=True)]
+        if refitted:
+            unknown = [j for j, (a, b) in enumerate(zip(lo, ln, strict=False))
+                       if a not in ln and b not in lo]
+            for j in unknown:
+                lo[j] = ln[j] = ("where it stood", j)
+        return lo, ln
 
     if was.background != now.background:
         # every term went, whatever number the new ones start at (WP-2439)
         out["instrument.background"] = None
     elif was.background == "manual":
         carry(was.terms, now.terms, "instrument.background.h{}")
-    elif was.background == "pspline":
+    else:
         # a cubic on other knots is another term, so none is unsure
         carry(was.terms, now.terms, "instrument.background.c{}", None)
+        if was.air and not now.air:
+            out["instrument.background.air"] = None
     carry(*told(was.components, now.components), "instrument.extra_components.{}")
     carry(was.targets, now.targets, "instrument.peak_equations.{}")
     if was.lines and now.lines:
@@ -1281,11 +1298,17 @@ def renumber_entry(path: str, moves: dict[str, str | None]) -> str | None:
     A key is a whole path (a manual point's height) or the prefix of the
     entry's paths (``instrument.extra_components.1`` of ``….1.area``, and
     ``instrument.background`` where its kind changed).  A path
-    under no key, a glob among them, passes unchanged.
+    under no key, a glob among them, passes unchanged.  So does a glob over the
+    background that names no term's number (``instrument.background.*``): it means
+    whatever background there is, and a recorded stage is picked with it.
     """
     for key, new in moves.items():
         if path == key or path.startswith(key + "."):
-            return None if new is None else new + path[len(key):]
+            rest = path[len(key):]
+            if (key == "instrument.background" and re.search(r"[*?[]", rest)
+                    and not re.search(r"\d", rest)):
+                return path
+            return None if new is None else new + rest
     return path
 
 
@@ -1294,10 +1317,8 @@ class HookedEntries(NamedTuple):
 
     ``named`` is :func:`entry_moves`' for what names an entry, a tie or a
     restraint.  ``there`` and ``back`` are for the values the instrument's entries
-    hold, which are matched by object and by content and never by place, as
-    :func:`value_moves` matches an atom's: each a list of maps to read a path
-    through in turn, from the declared instrument to the pattern's and the
-    reverse.
+    hold: each a list of maps to read a path through in turn, from the declared
+    instrument to the pattern's and the reverse (:func:`instrument_moves`).
     """
 
     named: EntryMoves | None = None
@@ -1306,9 +1327,8 @@ class HookedEntries(NamedTuple):
 
     def then(self, was: InstrumentLists, now: InstrumentLists) -> HookedEntries:
         """These, and after them the change from ``was`` to ``now``."""
-        there, back = (instrument_moves(a, b, placed=False)
-                       for a, b in ((was, now), (now, was)))
-        return self._replace(there=(*self.there, there), back=(back, *self.back))
+        return self._replace(there=(*self.there, instrument_moves(was, now)),
+                             back=(instrument_moves(now, was), *self.back))
 
 
 def through_entries(path: str | None, moves: Iterable[Mapping[str, str | None]]) -> str | None:

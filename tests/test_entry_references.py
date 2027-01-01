@@ -18,7 +18,9 @@ from rietx.schemas.instrument import (
     BackgroundFixedPlusChebyshev,
     BackgroundManual,
     BackgroundPSpline,
+    Harmonic,
     HumpComponent,
+    NeutronSource,
 )
 from rietx.schemas.pattern import PatternData
 from rietx.schemas.structure import ExpressionRestraint, LinearRestraint, ValueRestraint
@@ -221,6 +223,27 @@ def test_a_reference_the_instrument_moved_away_from_is_refused(
             verb(ref, data)
 
 
+def _air(instrument, on: bool):
+    instrument.background.air_scatter = Parameter(value=1e-3, min=0.0) if on else None
+
+
+@pytest.mark.parametrize("kind", KINDS)
+@pytest.mark.parametrize("old, new, a", [
+    (lambda: _chebyshev(7), _put(_chebyshev), C.format(6)),
+    (_spline, lambda instrument: _air(instrument, False), "instrument.background.air")],
+    ids=["order", "air"])
+def test_a_term_taken_out_in_place_is_refused(kind, old, new, a):
+    """The fit ran without the tie, and a warning said that symmetry outranks it."""
+    background = old()
+    if a.endswith("air"):
+        background.air_scatter = Parameter(value=1e-3, min=0.0)
+    ref = _model(background, kind, a, C.format(1))
+    data = _pattern(ref)
+    new(ref.instrument)
+    with pytest.raises(ValueError, match="changed in place since"):
+        ref.fit(data, plan=PLAN)
+
+
 @pytest.mark.parametrize("background, change, a, b, humps", IN_PLACE)
 def test_untied_or_with_nothing_declared_the_change_in_place_goes_through(
         background, change, a, b, humps):
@@ -350,6 +373,67 @@ def test_a_series_follows_an_entry_that_constrain_moved():
     assert seen == [[5.0, 9.0]] * 2
 
 
+def test_a_series_carries_a_component_the_hook_changed_where_it_stands():
+    """``edit`` stores copies, so the component is neither the same object nor the same
+    content after the hook fixed its position."""
+    def constrain(index, member):
+        seen.append(member.instrument.extra_components[0].height.value)
+        instrument = member.instrument.model_copy(deep=True)
+        instrument.extra_components[0].position.vary = False
+        member.edit(instrument=instrument)
+    ref = _model(_chebyshev(), humps=(_hump(20.0, 5.0), _hump(35.0, 9.0)))
+    data, seen = _pattern(ref), []
+    series = rx.SequentialRefinement(ref.structure, ref.instrument)
+    series.fit([data] * 2, constrain=constrain, plan=rx.RefinementPlan(stages=[
+        rx.Stage("height", ["phases.*.scale", X.format(0)])]))
+    fitted = series.fitted_instruments[0].extra_components[0].height.value
+    assert seen == [5.0, fitted] and fitted != 5.0
+
+
+W = "instrument.source.lines.{}.weight"
+
+
+def _neutron() -> rx.Instrument:
+    instrument = rx.Instrument.debye_scherrer(wavelength=0.7)
+    instrument.background = _chebyshev()
+    instrument.source = NeutronSource(
+        wavelength=Parameter(value=0.7),
+        harmonics=[Harmonic(order=2, weight=Parameter(value=0.02, min=0.0))])
+    return instrument
+
+
+def test_a_harmonic_keeps_its_tie_where_the_wavelength_moved():
+    """Its line is built afresh at λ/2, so a moved λ made it another line."""
+    ref = rx.Refinement(make_lab6(), _neutron(), history=False)
+    data = _pattern(ref)
+    ref.add_variable("w", 0.02)
+    ref.tie(W.format(1), "vars.w")
+    ref.instrument.source.wavelength.value = 0.7001
+    ref.instrument.source.harmonics.append(
+        Harmonic(order=3, weight=Parameter(value=0.001, min=0.0)))
+    ref.fit(data, plan=PLAN)
+    assert W.format(1) in ref._ties
+    del ref.instrument.source.harmonics[0]
+    with pytest.raises(ValueError, match="changed in place since"):
+        ref.fit(data, plan=PLAN)
+
+
+def test_a_series_carries_a_harmonic_where_prepare_states_the_wavelength():
+    ref = rx.Refinement(make_lab6(), _neutron(), history=False)
+    data, seen = _pattern(ref), []
+    series = rx.SequentialRefinement(make_lab6(), _neutron())
+
+    def prepare(index, data, structure, instrument):
+        instrument.source.wavelength.value = 0.7 + 1e-4 * (index + 1)
+
+    series.fit([data] * 2, prepare=prepare, plan=rx.RefinementPlan(stages=[
+        rx.Stage("weight", ["phases.*.scale", W.format(1)])]),
+        constrain=lambda index, member: seen.append(
+            member.instrument.source.harmonics[0].weight.value))
+    assert seen[0] == 0.02
+    assert seen[1] == series.fitted_instruments[0].source.harmonics[0].weight.value != 0.02
+
+
 # --- the history --------------------------------------------------------------
 
 def _branched(ref, here, there) -> tuple[rx.Refinement, str]:
@@ -384,6 +468,32 @@ def test_a_merge_reads_a_value_onto_its_own_component(prefer):
     assert [c.height.value for c in ref.instrument.extra_components] == [3.0, 8.0, 9.0]
 
 
+def test_a_component_appended_in_place_and_fitted_keeps_the_others_numbers():
+    """One step holds the longer list and the refitted heights, so no content matches."""
+    data = _pattern(_model(_chebyshev(), humps=(_hump(20.0, 5.0), _hump(35.0, 9.0))))
+
+    def appended(ref):
+        ref.instrument.extra_components.append(_hump(12.0, 3.0))
+        ref.run_stage(data, rx.Stage("heights", ["phases.*.scale", X.format("*")], max_iter=3))
+
+    def moved(ref):
+        ref.set_values({"instrument.extra_components.1.position": 34.0})
+    ref, other = _branched(_start(_chebyshev(), (_hump(20.0, 5.0), _hump(35.0, 9.0))),
+                           appended, moved)
+    ref.merge(other, prefer="ours")
+    assert [c.position.value for c in ref.instrument.extra_components] == [20.0, 34.0, 12.0]
+
+
+def test_an_edit_that_trades_a_component_for_two_keeps_no_value_of_it():
+    def traded(ref):
+        _edit(ref, lambda instrument: instrument.extra_components.__setitem__(
+            slice(1, 2), [_hump(25.0, 4.0), _hump(12.0, 3.0)]))
+    ref, other = _branched(_start(_chebyshev(), (_hump(20.0, 5.0), _hump(35.0, 9.0))),
+                           traded, lambda ref: ref.set_values({X.format(1): 8.0}))
+    ref.merge(other, prefer="ours")
+    assert [c.height.value for c in ref.instrument.extra_components] == [5.0, 4.0, 3.0]
+
+
 def test_a_merge_gives_a_new_background_none_of_the_old_ones_values():
     """Both backgrounds start at zero, so each coefficient read as moved on one side alone."""
     ref, other = _branched(
@@ -412,6 +522,20 @@ def test_a_picked_step_leaves_out_a_term_of_another_background():
     with pytest.warns(UserWarning, match="a list entry this model does not have"):
         ref.cherry_pick(other, data)
     assert ref.history[ref._head_id].action.turn_on == ["phases.*.scale"]
+
+
+@pytest.mark.parametrize("glob", ["instrument.background.*", "instrument.background.c*"])
+def test_a_picked_step_keeps_a_glob_over_a_background_of_another_kind(glob):
+    """The glob names no term, so it frees the background there is."""
+    data = _pattern(_model(_chebyshev()))
+    ref, other = _branched(
+        _start(_chebyshev()), lambda ref: _edit(ref, _put(_spline)),
+        lambda ref: ref.run_stage(data, rx.Stage("background", [glob])))
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", UserWarning)
+        ref.cherry_pick(other, data)
+    assert ref.history[ref._head_id].action.turn_on == [glob]
+    assert C.format(6) in ref._free_paths
 
 
 def test_a_carried_reference_is_known_under_its_new_number():
