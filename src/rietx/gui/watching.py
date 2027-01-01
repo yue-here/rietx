@@ -55,7 +55,7 @@ from ..viz.series_files import SeriesFiles, files_of
 from . import watchedseries
 from .projectlist import _progress
 from .runreader import RunReader
-from .session import EVENT_RING, GuiError, GuiSession, _hushed, _idle_run
+from .session import EVENT_RING, GuiError, GuiSession, _idle_run
 
 #: Seconds between looks at the files.  A look is a few ``stat`` calls.
 POLL_SECONDS = 0.5
@@ -195,9 +195,8 @@ class WatchSession(GuiSession):
         """Open the project again and stand at the shown node."""
         started = time.monotonic()
         try:
-            with _hushed():
-                project = Project.open(self.path, backend=self.backend,
-                                       solver=self.solver, read_only=True)
+            project = Project.open(self.path, backend=self.backend,
+                                   solver=self.solver, read_only=True)
         except (OSError, ValueError) as exc:
             # the last good read stays on screen; the stamp is not kept, so the
             # next look tries again
@@ -539,8 +538,7 @@ class WatchSession(GuiSession):
             if ref.result_ is not None or not ref.structure.phases:
                 return
             try:
-                with _hushed():
-                    ref._recompute_answer(p.data)
+                ref._recompute_answer(p.data)
             except (ValueError, RuntimeError):
                 # a node no model can be compiled from has no curve; the
                 # pattern is still drawn, as before a first fit

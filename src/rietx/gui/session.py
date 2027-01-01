@@ -6089,11 +6089,10 @@ class GuiSession:
         """
         p = self._need_project()
         if self._drawable(p):
-            with _hushed():
-                try:
-                    p.refinement._recompute_answer(p.data, covariance=False)
-                except (ValueError, RuntimeError):
-                    pass
+            try:
+                p.refinement._recompute_answer(p.data, covariance=False)
+            except (ValueError, RuntimeError):
+                pass
 
     def _draw_opened(self, started: float) -> None:
         """Draw the step a project opens on, as a move to it does (WP-2437).
@@ -6120,8 +6119,7 @@ class GuiSession:
 
         def compute() -> None:
             try:
-                with _hushed():
-                    drawn = ref._drawn_answer(drawn_on, covariance=False)
+                drawn = ref._drawn_answer(drawn_on, covariance=False)
             except BaseException as exc:  # noqa: BLE001 - whatever broke the curve
                 future.set_exception(exc)
             else:
@@ -6207,13 +6205,12 @@ class GuiSession:
             if not (ref._answer or {}).get("esds_due"):
                 return
             res = ref.result_
-            with _hushed():
-                try:
-                    # the channels the curve was drawn on, whatever has been
-                    # excluded since
-                    drawn = ref._drawn_answer(ref._answer["drawn_on"])
-                except (ValueError, RuntimeError):
-                    return
+            try:
+                # the channels the curve was drawn on, whatever has been
+                # excluded since
+                drawn = ref._drawn_answer(ref._answer["drawn_on"])
+            except (ValueError, RuntimeError):
+                return
             with self._cond:
                 if self._state == "idle" and ref.result_ is res:
                     ref._take_answer(drawn)
@@ -8340,38 +8337,12 @@ def rehearse(refinement, apply: Callable[[Any], Any]) -> None:
 
 # ``warnings.catch_warnings`` saves and restores process-global state, and the
 # server answers on threads; two blocks interleaving would restore each
-# other's filters.  One lock for every such block here, held for the whole
-# block where it is short, and by :func:`_hushed` at its two ends.
+# other's filters.  One lock for every such block here.  What computes a curve
+# silences nothing, since it can take seconds and an edit sent meanwhile must
+# not wait for it (WP-2378).
 _WARNINGS_STATE = threading.RLock()
 # where a re-emitted warning's "once per location" is remembered
 _REEMITTED: dict = {}
-# the block the curves being computed share, and how many they are
-_hush: list = [None, 0]
-
-
-@contextmanager
-def _hushed():
-    """Ignore python's warnings while a curve is computed.
-
-    A curve can take seconds, and an edit sent meanwhile must not wait for it
-    (WP-2437), so the lock is held only to begin and to end.  The first curve
-    in saves the filters and the last one out restores them.  An edit's own
-    block (:func:`_warned`) holds the lock throughout, so it falls whole inside
-    this one or outside it, and neither restores the other's filters.
-    """
-    with _WARNINGS_STATE:
-        if not _hush[1]:
-            _hush[0] = warnings.catch_warnings()
-            _hush[0].__enter__()
-            warnings.simplefilter("ignore")
-        _hush[1] += 1
-    try:
-        yield
-    finally:
-        with _WARNINGS_STATE:
-            _hush[1] -= 1
-            if not _hush[1]:
-                _hush[0].__exit__(None, None, None)
 
 
 def _warned(apply: Callable[[], Any]) -> tuple[Any, list[str]]:
