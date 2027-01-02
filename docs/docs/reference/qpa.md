@@ -313,7 +313,7 @@ Pass `scale_cov` to propagate one: the covariance of the scales of the phases th
 The esds are then propagated through the whole of it, correlations included.
 The covariance that marginalises the background and every other parameter is a fit's own, and its `result.qpa.scale_cov` is that block in this shape (`scale_cov_paths` names the rows), so `ref.qpa(data, scale_cov=result.qpa.scale_cov)` at the fit's values gives the fit's own esds.
 A block from a solve that held them drops the scales' correlations with them, and an esd then moves by ×0.71 to ×1.15, in both directions.
-`QuantitativePhaseAnalysis.esd_basis` says so whenever `scale_cov` was given, and the QPA table repeats it.
+`QuantitativePhaseAnalysis.esd_basis` says so wherever `scale_cov` gave an esd, and the QPA table repeats it.
 
 `PhaseQuantity.support_sigma` and `PhaseQuantity.conditional_on` stay `None` on these rows: they are measurements of a fit's answer stage.
 

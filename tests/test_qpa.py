@@ -513,6 +513,11 @@ def test_a_fitted_tied_pair_has_no_esd_on_the_result_the_curve_or_the_summary():
              if ln.strip().startswith(("LaB6:", "CaF2:"))]
     assert len(lines) == 2 and not any("±" in ln for ln in lines)
 
+    # handed back to qpa(), the same covariance gives no esd and claims none
+    again = ref.qpa(data, scale_cov=result.qpa.scale_cov)
+    assert _esds(again) == [[None, None]] * 3
+    assert again.esd_basis is None
+
     series = SequentialRefinement(s, ins).fit(
         [data], plan=_i1213_plan(),
         constrain=lambda index, r: r.tie("phases.1.scale", "phases.0.scale", scale=ratio))

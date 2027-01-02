@@ -332,8 +332,9 @@ caveat. A QPA at given values with a supplied scale covariance reproduces the fi
   The made mixture is the contributor's, and their 15 tied fits gave esds from 0 to 3e-11.
 
   *Measured: the number borrowed.* Over 200 000 random mixtures of 2 to 6 phases, the relative variance was at most
-  2.3e-16 with every scale tied and at least 1.1e-4 with the scales free. Any floor between gives the same answers, so no
-  number is new. The audit row of the floor names its second reader.
+  2.3e-16 with every scale tied and at least 1.1e-4 with the scales free and correlated at random. Two scales correlated
+  at 1 − 1e-9 give 5e-10 and keep their esds. An esd the floor drops is under 5e-7 of the largest relative scale esd
+  (the generality judge's algebra, checked by hand), so no number is new. The audit row names its second reader.
 
   *Measured: nothing else moved.* The round robin, the LaB6 and cBN mixtures, `test_qpa.py` and `test_ponkcs.py` ran on
   `main` and on the branch with every QPA record written out. 333 rows are equal to the bit and four lost an esd. Those
@@ -342,7 +343,8 @@ caveat. A QPA at given values with a supplied scale covariance reproduces the fi
   *Siblings found.* (1) `weight_fraction_calibration_stderr` was 0.0 for a lone calibrated phase and for a phase at zero
   scale, and is `None`. A tied mixture keeps it, since the constant still moves its fractions. (2) A history step that
   lost some other esd said of a lone phase that its esd "is not known". It asks now whether the scales' covariance was
-  lost. (3) `FractionProfile.excess` divides by the esd, so a tied fit's 6e-19 gave an enormous excess. It is now `None`.
+  lost. `Refinement.qpa(scale_cov=...)` said that its absent esds came from the matrix supplied, which `/code-review`
+  found. (3) `FractionProfile.excess` divides by the esd, so a tied fit's 6e-19 gave an enormous excess. It is now `None`.
 
   *Settled by Claude under CLAUDE.md § Invariants ("a quadratic form cancelling to zero" is absent, never zero) and
   Design Rule 4, blind-checked, all clear calls.* `None` and no diagnostic (alternative: 0.0 exactly, or a

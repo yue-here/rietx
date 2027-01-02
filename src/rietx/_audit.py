@@ -11222,7 +11222,10 @@ ROWS: tuple[Row, ...] = (
                   "esd (docstring); stops 90.00000000000(43). optimize.qpa.weight_fractions reads it "
                   "for a fraction set by definition (#1600): over 200 000 random mixtures of 2 to 6 "
                   "phases the relative variance was at most 2.3e-16 with every scale tied and at "
-                  "least 1.1e-4 with the scales free, so any value between gives the same esds")),
+                  "least 1.1e-4 with the scales free and correlated at random. Scales correlated at "
+                  "1 - 1e-9 give 5e-10 and keep their esds (tests/test_qpa.py). An esd the floor drops "
+                  "is under 5e-7 of the largest relative scale esd, since the terms sum to at most a "
+                  "quarter of its square")),
     Row("rietx.model.geometry._KEY_OFFSET", "constant", tier=1, value=0.41421356237309515,
         evidence=("numerical setting with a domain test: where a 1e-4-cell position key puts "
                   "its boundaries; any offset leaves distinct atoms (>0.5 A apart) with distinct "

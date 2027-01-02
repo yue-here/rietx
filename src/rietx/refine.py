@@ -12503,7 +12503,7 @@ class Refinement:
         from a solve that held them drops the scales' correlations with them,
         and an esd moves by ×0.71 to ×1.15 in both directions.  The record
         says so in :attr:`~rietx.schemas.results.QuantitativePhaseAnalysis.esd_basis`
-        whenever ``scale_cov`` was given.  Without it every esd is ``None``:
+        wherever it gave an esd.  Without ``scale_cov`` every esd is ``None``:
         no covariance was supplied, so none was measured.  A fit's block is
         ``result.qpa.scale_cov``, in this shape (its ``scale_cov_paths`` name
         the rows), so ``ref.qpa(data, scale_cov=result.qpa.scale_cov)`` at the
@@ -12590,7 +12590,7 @@ class Refinement:
                 "non-positive Σ S·ZMV"
                 + (f" ({', '.join(dead)} at or below zero)" if dead else "")
                 + ". Set a positive scale on a phase in range with set_values.")
-        if cov is not None:
+        if any(q.weight_fraction_stderr is not None for q in qpa.phases):
             qpa.esd_basis = (
                 "propagated through the scale covariance the caller supplied. A "
                 "block taken with the background and every other parameter held "
