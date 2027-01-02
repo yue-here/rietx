@@ -2154,9 +2154,7 @@ class MicrostructureTerm(Base):
 
     ``kind`` is ``"size"`` — a **coherent domain size** in Å, the length over
     which the lattice diffracts in phase — or ``"strain"``, the dimensionless
-    Δd/d.  ``path`` names the coefficient it came from, ``coefficient`` is that
-    coefficient in its stored units (deg for the Lorentzian pair, deg² for the
-    Gaussian variances), and ``value``/``esd`` are the reading.
+    Δd/d.
 
     **A coherent domain size is not a particle size** and must never be
     reported as one: ``Phase.particle_radius_um`` is Brindley's absorption
@@ -2201,19 +2199,49 @@ class MicrostructureTerm(Base):
     reported.  Each reading takes its own term as the whole broadening, so
     where both terms of a mechanism are non-zero the size is smaller than
     both readings and the strain larger than both (WP-2306).
+
+    Attributes
+    ----------
+    path
+        The parameter the reading was made from, such as ``phases.0.lor_size``.
+    kind
+        ``size`` for a domain size, ``strain`` for a strain.
+    coefficient
+        That parameter's value at the end of the fit. In degrees 2θ for ``lor_size``
+        and ``lor_strain``, and in degrees squared for ``gauss_size`` and
+        ``gauss_strain``. On a time-of-flight bank the two sizes are in Å⁻¹ and Å⁻².
+    value
+        The reading: a domain size in Å, or a strain Δd/d with no unit. It takes
+        this one coefficient as the whole of the broadening. ``None`` where
+        ``unavailable`` is ``at_zero`` or ``no_wavelength``.
+    esd
+        The esd of ``value``, in the same unit. ``None`` where ``value`` is, and
+        where the fit gave the coefficient no esd.
+    unavailable
+        Why ``value`` or ``esd`` is missing. ``at_zero`` means the coefficient is zero
+        or on its floor of zero, so there is no broadening to read. ``no_wavelength``
+        means the source declares no wavelength to read a size by. ``not_measured``
+        means only the esd is missing: the parameter was not refined, the data do not
+        measure it, or the result came from ``rietx.replay``. ``None`` where both are
+        there.
+    lower
+        The smallest size the data allow at 95 % confidence, in Å. Filled where the
+        coefficient is under 1.645 of its esds from zero, and then quoted in place
+        of ``value``. ``None`` for a strain, for a coefficient further from zero,
+        and for one with no esd.
+    upper
+        The largest strain Δd/d the data allow at 95 % confidence, filled and quoted
+        under the same condition. ``None`` for a size, for a coefficient further
+        from zero, and for one with no esd.
     """
 
     path: str
     kind: Literal["size", "strain"]
     coefficient: float
-    #: Å for ``kind="size"``, dimensionless Δd/d for ``kind="strain"``
     value: float | None = None
     esd: float | None = None
     unavailable: str | None = None
-    #: the one-sided bound on a size the data cannot tell from no broadening,
-    #: in Å; ``None`` where none applies
     lower: float | None = None
-    #: the one-sided bound on such a strain, Δd/d; ``None`` where none applies
     upper: float | None = None
 
 
@@ -2234,28 +2262,49 @@ class PhaseMicrostructure(Base):
 
     The width misfit the fit **left over** is another question, and the width
     ``TrendAnalysis`` in ``FitReport.trends`` answers it.
+
+    Attributes
+    ----------
+    phase_index
+        The phase's position in the structure's list of phases, from 0.
+    phase_name
+        The phase's name.
+    wavelength
+        The wavelength the sizes were read at, in Å: that of the source's strongest
+        line, which is Kα1 for a Kα doublet. In a joint fit, that of the first
+        pattern. ``None`` on a time-of-flight bank, whose sizes need no wavelength.
+    scherrer_k
+        The Scherrer constant K the sizes were read with. A size is proportional to
+        it, so multiply by your K over this one to change convention.
+    terms
+        One reading for each of ``lor_size``, ``gauss_size``, ``lor_strain`` and
+        ``gauss_strain``, refined or not. ``lor_strain`` is left out where the phase
+        has a ``microstrain``, which replaces it.
+    size_agreement
+        The size from ``gauss_size`` over the size from ``lor_size``. It is the
+        ratio of the Lorentzian width to the Gaussian one, so it says how the
+        broadening divides between the two shapes and checks neither size. ``None``
+        where either is missing, is read as a bound, or was refined and has no esd.
+    strain_agreement
+        The strain from ``gauss_strain`` over the strain from ``lor_strain``: the
+        ratio of the Gaussian width to the Lorentzian one. ``None`` under the same
+        conditions, and where the phase has a ``microstrain``.
     """
 
     phase_index: int
     phase_name: str = ""
-    #: the λ the sizes were read at: the source's heaviest line, Kα1 of a
-    #: doublet, the selector every size surface in the package shares
+    #: ``_main_line_wavelength``'s, the selector every size surface shares
     wavelength: float | None = None
-    #: the Scherrer constant used, so a row can be rescaled without knowing
-    #: which build produced it.  **Required, not defaulted** (WP-1076, and
+    #: **Required, not defaulted** (WP-1076, and
     #: WP-1305's ``delta_bic`` precedent): a 0.0 here would read as an *answer*
     #: about a constant nothing set, and a size scales linearly in it, so a
     #: document written without one must fail to load rather than load with a
     #: K nobody chose
     scherrer_k: float
     terms: list[MicrostructureTerm] = Field(default_factory=list)
-    #: Gaussian-implied size ÷ Lorentzian-implied size, when both are readable
-    #: (neither at zero, nor read as a one-sided bound, nor refined with no esd).
-    #: It is the ratio of the two FWHMs, so it says which shape the
-    #: broadening has.  It checks neither reading: at 1 the two terms are
+    #: It checks neither reading: at 1 the two terms are
     #: equal and the size is 0.61 of either one (WP-2306)
     size_agreement: float | None = None
-    #: the same ratio for the two strains
     strain_agreement: float | None = None
 
     @model_validator(mode="before")
@@ -2526,6 +2575,22 @@ class StageResult(Base):
     #: before the field.  Writers: the three runners that build a
     #: ``StageResult``, copied from ``LSQOutcome.shift_over_esd``.
     shift_over_esd: float | None = None
+    #: how far the undamped step :attr:`shift_over_esd` was read on is
+    #: predicted to lower χ², as a fraction of it (#2721,
+    #: ``optimize.lm._predicted_fall``).  The shift test does not stop a stage
+    #: while this is over ``schemas.plan.PREDICTED_CHI2_REDUCTION_TOL``, 1 %: on
+    #: correlated parameters every single shift can be small against its esd
+    #: while the step they make together still lowers χ² a lot.  The χ² is
+    #: every row the solver minimises, restraint and penalty rows included,
+    #: and the fall is the linear model's.  What a fall left behind does to an
+    #: esd is measured at that constant.  Read at the point the
+    #: stage ended on where ``termination`` is ``shift_over_esd``; a stage the
+    #: ftol or the budget ended may have stepped once more since, and then the
+    #: reading is of the point before.  ``cost_initial`` and ``cost_final`` say
+    #: what the stage gained.  ``None`` wherever ``shift_over_esd`` is, and in
+    #: a result stored before the field.  Writers: that field's, copied from
+    #: ``LSQOutcome.predicted_chi2_reduction``.
+    predicted_chi2_reduction: float | None = None
     #: the fraction of each peak's area this stage's windows dropped, or
     #: ``None`` for ``forward.WINDOW_AREA_TOL`` — what every declared stage
     #: takes.  A plan's closing stage runs at ``closing_window_tol`` (WP-2002,
@@ -2630,7 +2695,8 @@ class StageResult(Base):
     #: resolve), ``slow_descent`` (``optimize.lm.SLOW_DESCENT_ESD``: at its
     #: last rate another 300 evaluations would have lowered χ² by less than
     #: one esd's worth), ``shift_over_esd`` (no free parameter's undamped
-    #: shift reached :attr:`shift_over_esd_tol` of its esd, WP-2317) and
+    #: shift reached :attr:`shift_over_esd_tol` of its esd, and
+    #: :attr:`predicted_chi2_reduction` was within its limit, WP-2317) and
     #: ``max_nfev`` (the budget ran out).  A profile's refit also writes
     #: ``chi2_fall`` and ``chi2_out_of_reach`` (``optimize.lm.ProfileStop``);
     #: no fit does, and ``FractionProfilePoint.status`` shows the second.
@@ -2879,7 +2945,7 @@ class StageResult(Base):
     #: itself starts an FCJ axial ratio the stage newly frees on zero at
     #: :data:`~rietx.model.forward.AXIAL_SL_START` (S/L) or
     #: :data:`~rietx.model.forward.AXIAL_HL_START` (H/L), never at its
-    #: partner's value, and a tied pair at the smaller of the two
+    #: partner's value, and a tied pair at the mean of the two
     #: (:func:`~rietx.model.forward.apertures_to_lift`, WP-1955), both less
     #: where the pattern's peaks are too narrow or too low for that tail
     #: (:func:`~rietx.model.forward.axial_start_scale`, WP-2012), on every

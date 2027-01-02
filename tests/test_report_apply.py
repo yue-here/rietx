@@ -138,7 +138,8 @@ def test_an_applicable_action_is_one_stage_named_after_its_kind():
                               turn_on=stage.turn_on,
                               lebail_cycles=stage.lebail_cycles,
                               lebail_tol=stage.lebail_tol,
-                              shift_over_esd_tol=0.1).api_call()
+                              shift_over_esd_tol=0.1,
+                              predicted_chi2_reduction_tol=0.01).api_call()
 
     with pytest.raises(ValueError, match="not carried out by a stage"):
         stage_for(_action("increase_background_flexibility"))
@@ -161,7 +162,8 @@ def test_the_echoed_line_carries_the_plan_settings_the_stage_will_run_at():
                               phase_support_sigma=None, correlation_guard=0.9,
                               lebail_cycles=stage.lebail_cycles,
                               lebail_tol=stage.lebail_tol,
-                              shift_over_esd_tol=0.1).api_call()
+                              shift_over_esd_tol=0.1,
+                              predicted_chi2_reduction_tol=0.01).api_call()
     # the shift test run_stage applies by default prints nothing (WP-2317 R6),
     # and a stored plan that keeps the solver's 1e-9 stop names it
     assert "shift_over_esd_tol" not in api_call(stage)

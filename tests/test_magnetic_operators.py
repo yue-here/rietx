@@ -44,6 +44,7 @@ return the group it started from.
 from __future__ import annotations
 
 import dataclasses
+import math
 import random
 import re
 from fractions import Fraction
@@ -52,6 +53,7 @@ import numpy as np
 import pytest
 import spglib
 
+from rietx.crystallography.magnetic import operators
 from rietx.crystallography.magnetic.operators import (
     IDENTITY,
     N_MAGNETIC_SPACE_GROUPS,
@@ -1126,3 +1128,59 @@ def test_identify_refuses_by_name_rather_than_returning_a_wrong_group():
     group = not_a_group()
     with pytest.raises(ValueError, match="did not match this list of 16 .*closed"):
         group.identify()
+
+
+# ---------------------------------------------------------------- the closure (#2282)
+
+def _close_every_pair(operations):
+    """The oracle: every product both ways, until nothing new appears."""
+    found = dict.fromkeys([IDENTITY, *operations])
+    while True:
+        new = {a * b for a in found for b in found} - found.keys()
+        if not new:
+            return set(found)
+        found.update(dict.fromkeys(new))
+
+
+def _in_a_larger_cell(group, n):
+    """What ``transformed`` hands to the closure for the cell na, b, c."""
+    scale = (n, 1, 1)
+    ops = []
+    for op in group.all_operations():
+        rot = [[Fraction(op.rotation[i][j] * scale[j], scale[i]) for j in range(3)]
+               for i in range(3)]
+        if any(v.denominator != 1 for row in rot for v in row):
+            continue                     # the cell keeps a subgroup of the rotations
+        ops.append(MagneticOperator.build(
+            [[int(v) for v in row] for row in rot],
+            [op.translation[i] / scale[i] for i in range(3)], op.time_reversal))
+    shift = MagneticOperator.build(np.eye(3, dtype=int), [Fraction(1, n), 0, 0], 1)
+    return [*ops, shift]
+
+
+def test_the_closure_is_the_set_every_pair_gives(all_groups):
+    for group in all_groups[::60]:
+        seed = _in_a_larger_cell(group, 2)
+        closed = operators._close(seed)
+        assert len(closed) == len(set(closed))
+        assert set(closed) == _close_every_pair(seed)
+
+
+def test_the_closure_multiplies_by_generators_only(all_groups, monkeypatch):
+    """n operations in at most n·log2 n products.  Every pair took 2n², and NiO's
+    1536 operations took minutes (#2282)."""
+    group = max(all_groups, key=lambda g: g.order)
+    seed = _in_a_larger_cell(group, 2)
+    products = []
+    real = MagneticOperator.__mul__
+    monkeypatch.setattr(MagneticOperator, "__mul__",
+                        lambda a, b: products.append(1) or real(a, b))
+    n = len(operators._close(seed))
+    assert n > 100
+    assert len(products) <= n * math.log2(n)
+
+
+def test_a_set_that_generates_no_finite_group_is_still_refused():
+    shear = MagneticOperator.build([[1, 1, 0], [0, 1, 0], [0, 0, 1]], [0, 0, 0], 1)
+    with pytest.raises(ValueError, match="passed 64 operations"):
+        operators._close([shear], limit=64)

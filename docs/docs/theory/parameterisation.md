@@ -771,10 +771,10 @@ rest, so its molecule also holds those images. For a body disordered across
 its site, the images are its other orientations, which are never present
 beside it. A rigid body keeps the distances of its template, so such a row
 could never change. A declared
-torsion breaks that. It turns part of the body about a bond, and two atoms on
-either side of the bond can come together. Contacts inside the molecule are
-then not checked, except by a row written for that pair. A run in
-which a torsion of such a body turned says so
+torsion or a freed Z-matrix internal breaks that: it moves part of the body,
+and two of its atoms can come together. Contacts inside the molecule are
+then not checked, except by a row written for that pair. A run in which one of
+them moved says so
 (`RESTRAINT_BODY_CONTACTS_UNCHECKED`).
 
 A planarity restraint on $N \ge 4$ atoms contributes one row per atom, its

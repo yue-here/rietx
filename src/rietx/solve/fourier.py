@@ -94,13 +94,25 @@ MERGE_GRID_SPACINGS = 1.0
 class MapPeak:
     """One local extremum of a map, one per orbit under the space group.
 
-    ``xyz`` is fractional, refined between grid points by a parabola through
-    each axis's three points; ``height`` is the map there, in the map's units;
-    ``significance`` is ``height / sigma`` of the map it came from (negative
-    for a hole), and ``None`` when that σ is not positive: there is then no
-    unit to read the height in, and the package's unmeasured state is
-    ``None``, never NaN.  ``nearest_atom`` and ``nearest_distance`` (Å) name
-    the closest image of any model atom, over every symmetry and lattice image.
+    ``xyz`` is refined between grid points by a parabola through each axis's
+    three points, and ``height`` is the parabola's.
+
+    Attributes
+    ----------
+    xyz
+        The position as fractions of the cell axes, each from 0 to 1. One position
+        stands for all its symmetry copies.
+    height
+        The map's value there, in ``FourierMaps.units``. Negative for a hole.
+    significance
+        ``height`` over the map's ``sigma``. ``sigma`` holds the map's own peaks as
+        well as its noise, so compare a peak with the others on the map and not with
+        a fixed limit. ``None`` where ``sigma`` is zero, as on a flat map.
+    nearest_atom
+        The label of the closest atom in the model, over all symmetry and lattice
+        copies.
+    nearest_distance
+        The distance to it, in Å.
     """
 
     xyz: tuple[float, float, float]
@@ -114,13 +126,27 @@ class MapPeak:
 class FourierMap:
     """One synthesis on the grid, with its σ and its extrema.
 
-    ``grid`` is (n_a, n_b, n_c); point (i, j, k) sits at fractional
-    (i/n_a, j/n_b, k/n_c).  ``sigma`` is its root-mean-square over the cell,
-    the unit of every ``significance``.  ``peaks`` are the maxima above zero,
-    highest first; ``holes`` the minima below zero, deepest first.  Neither is
-    thresholded: a significance cut is the reader's (WP-1901).  ``n_merged``
-    counts the extrema left out of the two lists as lying within
-    ``MERGE_GRID_SPACINGS`` grid spacings of an image of a stronger one kept.
+    Neither list of extrema is thresholded: a significance cut is the reader's
+    (WP-1901).  ``n_merged`` counts within ``MERGE_GRID_SPACINGS``.
+
+    Attributes
+    ----------
+    kind
+        ``observed`` or ``difference``.
+    grid
+        The density at each grid point, in ``FourierMaps.units``. Point (i, j, k) of
+        a grid of shape (n_a, n_b, n_c) is at i/n_a, j/n_b, k/n_c along the cell
+        axes. The mean over the cell is zero, so the values are not absolute
+        densities.
+    sigma
+        The root-mean-square of ``grid``, in the same unit.
+    peaks
+        Every maximum above zero, highest first. Symmetry copies are listed once.
+    holes
+        Every minimum below zero, deepest first. Symmetry copies are listed once.
+    n_merged
+        How many extremes were left out of the two lists because they lie within one
+        grid spacing of a stronger one or of a symmetry copy of it.
     """
 
     kind: Literal["observed", "difference"]
@@ -140,15 +166,9 @@ class FourierMap:
 class FourierMaps:
     """The observed and difference maps of one phase, and what they rest on.
 
-    ``d_min`` (Å) is the shortest d among the reflections used, which sets
-    the maps' resolution; ``grid_step`` (Å) the largest spacing of the grid
-    the maps were drawn on, which the no-aliasing rule may make finer than
-    the step asked for; ``n_reflections`` counts the unique reflections with
-    an observed share, ``n_unobserved`` those the partition could give none,
-    left out of both maps.  ``n_off_data`` counts those left out because no
-    fitted channel lies near the top of their primary line (:func:`~rietx.optimize.statistics.primary_line_measured`):
-    a reflection past an end of the range or in an excluded region, or one only
-    a harmonic puts on the data.  Its share would be the counts under a tail
+    ``n_off_data`` is :func:`~rietx.optimize.statistics.primary_line_measured`'s
+    count, a reflection only a harmonic puts on the data among them.  Its share
+    would be the counts under a tail
     over that tail's calculated ones, noise over almost nothing.
     A reflection has no share when its calculated
     counts W_k are zero, for either of two causes: no profile in the fitted
@@ -158,7 +178,47 @@ class FourierMaps:
     only atom on a sublattice, drops those reflections from the difference
     map too, though the data carry the missing atom's intensity there
     (:meth:`~rietx.model.forward.CompiledModel.structure_intensity_partition`).
-    ``units`` is e/Å³ for X-rays and fm/Å³ for neutrons.
+
+    Attributes
+    ----------
+    phase
+        The name of the phase the maps are of.
+    space_group
+        The space group its reflections were generated in.
+    cell
+        The fitted a, b, c in Å and α, β, γ in degrees.
+    observed
+        The map of the observed structure factors, with the model's phases.
+    difference
+        The map of the observed minus the calculated structure factors, with the
+        model's phases. Look here for an atom the model lacks.
+    d_min
+        The shortest d-spacing among the reflections mapped, in Å. It sets how fine
+        a detail the maps show.
+    grid_step
+        The largest spacing between grid points along an axis, in Å. It can be finer
+        than the step asked for.
+    n_reflections
+        How many unique reflections the maps were made from.
+    n_unobserved
+        How many were left out because the model gives them no counts in the fitted
+        range: no fitted point is under their peak, or their calculated intensity is
+        exactly zero. If the data have intensity at one of the second kind, the
+        difference map does not show it.
+    n_off_data
+        How many were left out because no fitted point lies near the centre of their
+        peak at the first emission line. They are past an end of the range or in an
+        excluded region.
+    units
+        ``e/Å³``, electrons per cubic ångström, for X-rays. ``fm/Å³``, scattering
+        length per cubic ångström, for neutrons.
+    phase_convention
+        A sentence that says which phase each reflection was given. It is exact
+        where the source declares no f″, and approximate where it does.
+    caveats
+        Sentences to read before a peak: the maps lean towards the model, which
+        reflections they hold, and that F(000) is left out. For neutrons, also that
+        a negative density can be real.
     """
 
     phase: str
@@ -272,6 +332,8 @@ def fourier_maps_from_model(model: CompiledModel, values: dict[str, float],
             f"the fitted data hold the top of none of this phase's {n_off_data} "
             "reflections, only their tails, so none has a measured magnitude to "
             "map; fit a range that holds its peaks")
+    # the net counts are signed, so a weak line's I_obs can be negative (#1552):
+    # its |F_obs| is 0, as ``structure_r_factors`` takes it
     f_obs = np.sqrt(np.maximum(i_obs[live], 0.0) / mult[live])
     f_calc = np.sqrt(np.maximum(i_calc[live], 0.0) / mult[live])
     hkl = np.asarray(refl.hkl, dtype=np.intp)[live]

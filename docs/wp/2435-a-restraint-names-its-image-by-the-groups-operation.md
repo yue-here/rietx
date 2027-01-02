@@ -1,9 +1,8 @@
 # WP-2435 — A restraint names its symmetry image by the group's own operation
 
-Milestone: unscheduled · Status: ⬜
+Milestone: unscheduled · Status: ✅ 2026-12-31 — a restraint names its image by the CIF code and keeps its contact (PR #2748, merge `a391a40a74`); a fixed Biso stays fixed as a tensor, and a structure saved alone opens with a warning (PR #2761)
 Track: What fires, and what stays silent
 Depends on: —
-Priority: P2 2026-12-30 — a silent wrong contact on a path few fits run (an atom that lands on a special position under a restraint that names its image)
 
 ## Goal
 
@@ -46,12 +45,6 @@ equivalent-position number; its reading on a special position was not checked.
 **Kind and tier.** What the number means is convention (Rule 5), so it adds no heuristic. A stored number whose list cannot be
 told is an open input. It is surfaced and named, and never guessed (Rule 1).
 
-### Inherited
-
-- **2026-12-30, from the issue triage: #2720 comes from the same count** and is fixed by Mike's PR #2734 (`0092e74b37`). The closing
-  search for close contacts gets the fit's own images through `sites=`. If `op_index` comes to count the group's operations,
-  those arguments and the advice to settle a landed site first can go (the PR's description).
-
 ## Ruling
 
 **Yue, 2026-12-30: the CIF code**, option 1 below. A restraint names its image by the code `"2_655"`, counted in the group's list,
@@ -73,6 +66,16 @@ nearest in 62 % of the reporter's cases.
 
 The recommendation was 1. The group's list was a clear call and the new spelling a lean, under the ruling of 2026-11-23 ("Rename, with
 refusal"). The blind check of 2026-12-30 picked the same and added option 1 to a list that lacked it.
+
+**Yue, 2026-12-31: a fixed Biso stays fixed as a tensor.** Asked whether a tensor switched on for an atom whose Biso a
+person fixed should start fixed, he answered yes. It extends his ruling of 2026-12-05, that the package never
+frees what a person fixed ([rulings.md](../rulings.md) § Defaults and bounds).
+
+**Settled by Claude, at Yue's word on 2026-12-31: a structure saved alone opens with a warning.** He left the choice to
+Claude's judgement. A `Structure` JSON from 1.15 or earlier has no history beside it, so a number that fits two images cannot be
+settled. The build had refused it. It opens on the image an earlier release fitted, and a Python warning names the
+restraint, the codes and the choice. The ground is his ruling of 2026-11-03, "old files must always open". The alternative was to keep the refusal, as
+Mike's first review of the question said to. It never guesses, but the file then opens only after its JSON is edited by hand.
 
 ## Non-goals
 
@@ -107,6 +110,46 @@ documents opens on its old contact or is named.
 
 ## Handover log
 
+- **2027-01-02** — follow-up 7 below, a fixed isotropic strain replaced by a Stephens block, was looked at and not built. It waits on Yue.
+  - *Why it is his.* `docs/rulings.md` says a ruling applies to the case it was given for, and widening one goes to him. The
+    answer of 2026-12-31 names Biso and its tensor. A blind `decision-check` sent the call to him on that ground.
+  - *Where the pairs differ.* The GUI writes the fixed Biso into the tensor, so the fix holds the same displacement. A
+    `lor_strain` fixed at 0 has no block to match, since S = 0 is no legal start for a fit. The GUI starts S at 1000 ppm
+    of ΔM/M. Held there, it widens every peak by 0.057°·tanθ, a width nobody chose.
+  - *Options.* (1) S arrives fixed, as the tensor does. (2) S arrives fixed only where it draws the fixed width, so a
+    `lor_strain` fixed at 0 is left to the plan. (3) As now: declaring the block releases the strain, and the
+    plan refines S. The checker leaned to fixing S.
+  - *Today, on `main` at `84373d005b`.* After `set_vary("phases.0.lor_strain", False)` or `hold`, which is the same call, an edit that adds the
+    block leaves each S at `None`. `sample_refine` and `series_sample_refine` then free it. An `.rxt` document cannot add the block.
+  - *The advice to change with (1) or (2).* `Phase._one_strain_model` refuses the block beside a free `lor_strain` and says to set
+    `lor_strain.vary=False`. Followed in a step of its own, that would fix S too. `None` passes the same check.
+  - *The way back.* Taking the block off returns `lor_strain` as it was left, and the checker picked that.
+
+- **2026-12-31** — closed. PR #2748 (Mike's, merged as `a391a40a74`) made a restraint name its symmetry copy by the CIF code. PR #2761 adds
+  the two answers Yue gave today. A displacement a person fixed stays fixed when it turns from Biso into a tensor or back, where the plan used to refine
+  the tensor. A structure file saved without its history opens where a restraint's copy is in doubt, and says which copy it took.
+  - *The fix.* `twins.carry_displacement_fix`, run by `Refinement.edit` (the GUI's switch goes through it) and after a series' `prepare`
+    hook. It compares the working model with the new one, so a structure built or changed in place in Python is not a switch, and the recipe's
+    own `biso.vary = False` is not read as a person's fix. Reading a CIF is left alone. An edit that sets the new form to refine wins.
+  - *Settled by Claude, with a blind check.* A tensor with any movable component fixed gives a fixed Biso (`combined_setting`'s rule; the
+    alternative was all of them). A Biso fixed before its tensor comes back left to the plan if the tensor was set to refine since, and fixed if the
+    tensor was only returned to the plan. I had kept it fixed in both; the check pointed out that `True` can only be the person's own release.
+  - *The structure read alone.* Release 1.15.0 was run on 60 synthetic files: O1 beside, landed on and exactly on the axis, each number 0-8 and a shift with no
+    number. Where a number fits two copies, the copy taken is the one 1.15.0 compiled. **1.15.0 itself refused a shift with no number**
+    (WP-2425); releases up to 1.14 ignored the shift and fitted the nearest copy, so that is what opens. A shift past four cells and a number past
+    the group's list have no code to open on and stay refused. The channel is `UserWarning`, as `crystallography/standards.py` and `bodies.py` use; no
+    diagnostic code or audit row was added.
+  - *Code review.* Four findings, all taken: a flag on a component symmetry holds at zero, an edit that also changes the group, `POST /api/project/new`
+    dropping the warning, and three passages that still said such a file is refused. Two of those are other PRs' release notes and are left to the lead.
+  - *Checks.* Fast suite, Windows, `[dev]`, before the last merge of `main`: 29644 passed, 666 skipped, 30 xfailed. The added tests took
+    2.2 s there. The full suite did not run. `tests.audit_delta` and `tests.reader_output` report no change, so no judge was sent.
+  - *Follow-ups, none built.* (1) A note for a saved fit that already held the wrong contact. (2) The GUI gives many validation errors on a named row
+    where one is meant. (3) The `1_055` shift: a digit 0 is read as −5, though the writer stops at −4. (4) The release-note sentences in
+    `2719.files-that-change.md` and `2528.files-that-change.md` that say a lone structure is refused. (5) Wording of the
+    `HISTORY_RESTRAINT_IMAGE_UNSTATED` audit row. (6) The TOPAS reader and the recipe in `help.py` write `biso.vary = False` beside a tensor though
+    nobody fixed it, so switching that tensor off leaves a fixed Biso; `None` would do. (7) An isotropic strain a person fixed is replaced by a Stephens
+    block left to the plan, the same question for another pair, and Yue has not been asked.
+  - *Next:* nothing in this WP.
 - **2026-12-30** — merged with `main`, which has #2734 and #2528, after Yue's review of PR #2748. The closing search no longer
   takes the fit's own images (`sites=`), and the "settle first" advice is gone; it tries every operation and measures a landed atom on the
   position itself. Schema 0.65 was `Phase.modulation`'s already, so the codes share it. A build between 1.15.0 and

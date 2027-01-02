@@ -20,8 +20,11 @@ from __future__ import annotations
 
 import json
 import re
+import shutil
 import threading
 import time
+import warnings
+from concurrent.futures import wait
 from http.client import HTTPConnection
 from pathlib import Path
 from types import SimpleNamespace
@@ -33,7 +36,7 @@ import pytest
 import rietx as rx
 from rietx.gui import ROUTES, UPLOAD_ROUTES, GuiSession, build_server
 from rietx.gui.imports import UPLOAD_DIR_PREFIX
-from rietx.gui.session import EXPORT_DEFAULTS, RESERVED_ROUTES, GuiError
+from rietx.gui.session import EXPORT_DEFAULTS, RESERVED_ROUTES, GuiError, _warned
 from rietx.history.events import read_events
 from rietx.schemas.plan import CLOSING_WINDOW_TOL
 from rietx.viz import theme
@@ -1869,6 +1872,51 @@ def test_the_aniso_toggle_replaces_a_ticked_biso_and_comes_back_unticked(
     assert rows() == {".biso": False}
     switch(True)
     assert rows() == {".biso": False, ".adp.0": False}
+
+
+def test_the_aniso_toggle_keeps_a_fix_both_ways(blank, tmp_path, pattern_file):
+    """Yue's answer of 2026-12-31: a Biso a person fixed stays fixed as a tensor, and back."""
+    session, client = blank
+    _open(session, tmp_path / "aniso.rex", pattern_file)
+    atom = "phases.0.atoms.La"
+
+    def setting():
+        """The setting of the form the atom has now."""
+        la = session.project.refinement.structure.phases[0].atoms[0]
+        return la.biso.vary if la.aniso is None else la.aniso.u11.vary
+
+    def hold(row, on):
+        assert client.patch("/api/params", {"hold": {f"{atom}.{row}": on}})[0] == 200
+
+    def switch(on):
+        assert client.post("/api/structure/aniso", {"path": atom, "on": on})[0] == 200
+
+    hold("biso", True)
+    switch(True)
+    assert setting() is False
+    switch(False)
+    assert setting() is False
+    hold("biso", False)
+    switch(True)
+    assert setting() is None
+    hold("adp.0", True)                          # fixed after the switch
+    switch(False)
+    assert setting() is False
+
+
+def test_a_new_project_says_which_image_it_took_for_a_restraint_saved_as_a_number(blank, tmp_path, pattern_file):
+    """The project's history holds the code chosen, so this answer is the only place that says it was a choice."""
+    from tests.test_stored_restraint_images import _old_document
+
+    session, client = blank
+    status, answer = client.post("/api/project/new", {
+        "path": str(tmp_path / "old.rex"), "pattern": str(pattern_file),
+        "structure": {"phases": [_old_document(3.7e-5, 1, (1, -1, 0))]},
+        "instrument": {"preset": "bragg_brentano", "radiation": "CuKa"}})
+    assert status == 200, answer
+    (said,) = answer["warnings"]
+    assert "'2_645' or '3_645'. It was read as '3_645'" in said
+    assert session.project.refinement.structure.phases[0].restraints[0].symmetry_j == "3_645"
 
 
 FEATURES = [("stephens_strain", {}, "microstrain", ".microstrain."),
@@ -4311,6 +4359,7 @@ def test_report_and_history_read_the_fitted_session(fitted):
     assert got.header["node"] == payload["head"]
     np.testing.assert_array_equal(got.arrays["two_theta"], res.two_theta)
     np.testing.assert_allclose(got.arrays["y_calc"], res.y_calc, rtol=1e-6)
+    np.testing.assert_allclose(got.arrays["y_background"], res.y_background, rtol=1e-6)
     np.testing.assert_allclose(
         got.arrays["delta"],
         (np.asarray(res.y_obs) - got.arrays["y_calc"]) / res.sig(), rtol=1e-6)
@@ -5034,6 +5083,332 @@ def test_a_move_does_not_wait_for_the_esds_of_the_step_before(fitted, monkeypatc
     client.post("/api/history/checkout", {"node_id": stood})
 
 
+@pytest.fixture(scope="module")
+def closed_project(tmp_path_factory, pattern_file):
+    """A fitted project on disk, with what its window sent just before it closed,
+    and beside it a copy whose head is an edit made after that fit (WP-2437)."""
+    home = tmp_path_factory.mktemp("gui-closed")
+    session = GuiSession(state_dir=home / "state")
+    project = _open(session, home / "fit.rex", pattern_file)
+    httpd = _start(session)
+    client = Client(httpd.server_address[1], httpd.key.value)
+    try:
+        assert client.post("/api/run", {"kind": "fit"})[0] == 200
+        assert _wait_idle(client)["run"]["status"] == "converged"
+        seen = (client.get("/api/result")[1]["result"], _packed(client, "/api/result/curves"))
+        edited = shutil.copytree(project.path, home / "edited.rex",
+                                 ignore=shutil.ignore_patterns("writer*"))
+    finally:
+        session.close()
+        httpd.shutdown()
+        httpd.server_close()
+    p = rx.Project.open(edited)
+    p.refinement.set_values({"phases.0.cell.a": p.refinement.structure.phases[0].cell.a.value + 0.002})
+    return project.path, edited, *seen
+
+
+def _on_disk(root: Path) -> dict[str, bytes]:
+    return {name: (root / name).read_bytes() for name in ("project.json", "history.jsonl")}
+
+
+@pytest.mark.parametrize("way", ["open", "named", "last"])
+def test_a_project_opens_on_its_last_fit(closed_project, state_dir, tmp_path, way):
+    """From the page, from ``rietx gui PROJECT`` and from a launch that returns to
+    the last project: the curve and the Rwp it closed with, and nothing written."""
+    root, _, result, curves = closed_project
+    before = _on_disk(root)
+    state = tmp_path / "state"
+    if way == "last":
+        first = GuiSession(state_dir=state)
+        first.project_open({"path": str(root)})
+        first.close()
+    session = GuiSession(rx.Project.open(root) if way == "named" else None, state_dir=state)
+    try:
+        if way == "open":
+            assert session.project_open({"path": str(root)})["drawing"] is False
+        elif way == "last":
+            assert session.reopen_last() == str(root)
+        again = session.result()["result"]
+        assert again["fitted"] is True and again["unwritable"] == {}
+        assert again["node_id"] == session.project.refinement._head_id
+        assert again["statistics"]["rwp"] == result["statistics"]["rwp"]
+        assert again["esds_due"] is True        # found when something states one (WP-1990)
+        drawn = session.result_curves()
+        assert set(drawn.arrays) == set(curves.arrays)
+        for name, sent in curves.arrays.items():
+            np.testing.assert_array_equal(np.asarray(drawn.arrays[name]), sent, err_msg=name)
+        assert _on_disk(root) == before
+    finally:
+        session.close()
+
+
+def test_a_project_left_at_an_edit_opens_there(closed_project, blank):
+    """The page calls such a curve ``Current values``, and no file states its esds."""
+    _, root, _, _ = closed_project
+    session, client = blank
+    before = _on_disk(root)
+    assert client.post("/api/project/open", {"path": str(root)})[0] == 200
+    result = client.get("/api/result")[1]["result"]
+    assert result["fitted"] is False
+    assert set(result["unwritable"]) == {"cif", "html", "qpa", "result_json"}
+    status, refused = client.post("/api/export/cif", {})
+    assert (status, refused["error"]["code"]) == (409, "NO_RESULT")
+    assert np.isfinite(_packed(client, "/api/result/curves").arrays["y_calc"]).any()
+    assert _on_disk(root) == before
+
+
+@pytest.mark.parametrize("why", ["no phases", "never fitted", "no model", "a defect"])
+def test_a_project_with_no_curve_to_draw_opens_on_its_data(
+        closed_project, blank, tmp_path, pattern_file, monkeypatch, why):
+    session, client = blank
+    root = closed_project[0]
+    if why == "no phases":
+        root = _project(tmp_path / "bare.rex", pattern_file, structure=None).path
+    elif why == "never fitted":
+        root = _project(tmp_path / "new.rex", pattern_file).path
+    else:
+        def broken(self, data, **how):
+            raise ValueError("no model") if why == "no model" else ZeroDivisionError("a defect")
+
+        monkeypatch.setattr(rx.Refinement, "_drawn_answer", broken)
+    status, doc = client.post("/api/project/open", {"path": str(root)})
+    assert status == 200 and doc["drawing"] is False
+    status, refused = client.get("/api/result")
+    assert (status, refused["error"]["code"]) == (409, "NO_RESULT")
+    # a defect of ours is said, since running a fit is no way out of one
+    assert ("ZeroDivisionError: a defect" in refused["error"]["message"]) is (why == "a defect")
+    arrays = _packed(client, "/api/result/curves").arrays
+    assert len(arrays["y_obs"]) and "y_calc" not in arrays
+
+
+@pytest.fixture
+def slow_draw(monkeypatch):
+    """Every curve waits for ``go_on``: ``(begun, go_on)``."""
+    drawn, begun, go_on = rx.Refinement._drawn_answer, threading.Event(), threading.Event()
+
+    def slow(self, data, **how):
+        begun.set()
+        assert go_on.wait(30)
+        return drawn(self, data, **how)
+
+    monkeypatch.setattr(rx.Refinement, "_drawn_answer", slow)
+    yield begun, go_on
+    go_on.set()
+
+
+def test_no_frame_names_an_opened_project_before_its_curve(closed_project, blank, slow_draw):
+    session, client = blank
+    begun, go_on = slow_draw
+    opened = threading.Thread(target=client.post, args=(
+        "/api/project/open", {"path": str(closed_project[0])}))
+    opened.start()
+    try:
+        assert begun.wait(30)
+        threading.Timer(0.2, go_on.set).start()
+        assert session.run_state()["project"] == str(closed_project[0])
+        assert session.project.refinement.result_ is not None
+    finally:
+        go_on.set()
+        opened.join()
+
+
+def test_a_slow_curve_follows_the_project_it_belongs_to(closed_project, blank, slow_draw,
+                                                        monkeypatch):
+    """Past ``OPEN_WAIT`` the project opens and is usable, and the request for its
+    result is answered when the curve is there."""
+    monkeypatch.setattr("rietx.gui.session.OPEN_WAIT", 0.05)
+    root, _, result, _ = closed_project
+    session, client = blank
+    status, doc = client.post("/api/project/open", {"path": str(root)})
+    assert status == 200 and doc["drawing"] is True
+    assert client.get("/api/params")[0] == 200
+    answers = []
+    asked = threading.Thread(target=lambda: answers.append(client.get("/api/result")))
+    asked.start()
+    asked.join(0.3)
+    assert asked.is_alive()
+    slow_draw[1].set()
+    asked.join(30)
+    [(status, got)] = answers
+    assert status == 200
+    assert got["result"]["statistics"]["rwp"] == result["statistics"]["rwp"]
+    assert client.get("/api/project")[1]["drawing"] is False
+
+
+def test_a_curve_that_ends_during_an_edit_loses_no_warning(closed_project, blank, slow_draw,
+                                                           monkeypatch):
+    """The two blocks used to restore each other's filters: the Console lost the edit's
+    sentence, and python ignored every later warning of the process (WP-2378)."""
+    monkeypatch.setattr("rietx.gui.session.OPEN_WAIT", 0.05)
+    session, client = blank
+    before = warnings.filters[:]
+    assert client.post("/api/project/open", {"path": str(closed_project[0])})[1]["drawing"] is True
+    drawing = session._drawing
+
+    def edit():  # begun while the curve is computed, and still going when it is done
+        slow_draw[1].set()
+        wait([drawing], 30)
+        warnings.warn("the glob matched no parameter", UserWarning, stacklevel=1)
+
+    assert _warned(edit)[1] == ["the glob matched no parameter"]
+    drawing.exception(timeout=30)
+    assert warnings.filters == before
+
+
+@pytest.mark.parametrize("since", ["an edit", "another project", "a run"])
+def test_a_slow_curve_is_dropped_once_the_window_moved_on(
+        closed_project, blank, slow_draw, tmp_path, pattern_file, monkeypatch, since):
+    monkeypatch.setattr("rietx.gui.session.OPEN_WAIT", 0.05)
+    session, client = blank
+    root = tmp_path / "own.rex"
+    shutil.copytree(closed_project[0], root, ignore=shutil.ignore_patterns("writer*"))
+    assert client.post("/api/project/open", {"path": str(root)})[1]["drawing"] is True
+    drawing = session._drawing
+    if since == "an edit":
+        assert client.patch("/api/params", {"values": {"instrument.zero_shift": 0.01}})[0] == 200
+    elif since == "another project":
+        other = _project(tmp_path / "other.rex", pattern_file).path
+        assert client.post("/api/project/open", {"path": str(other)})[1]["drawing"] is False
+    else:
+        assert client.post("/api/run", {"kind": "stage", "stage": {
+            "name": "scale", "turn_on": ["phases.*.scale"], "max_iter": 5}})[0] == 200
+    head = None if since == "a run" else session.project.refinement._head_id
+    slow_draw[1].set()
+    drawing.exception(timeout=30)
+    if since == "a run":
+        assert _wait_idle(client)["run"]["status"] is not None
+        ran = client.get("/api/result")[1]["result"]
+        assert ran["node_id"] == session.project.refinement._head_id
+        assert session.project.refinement._answer.get("from_node") is not True
+        return
+    assert client.get("/api/result")[0] == 409
+    assert session.project.refinement._head_id == head
+    assert session.project.refinement.result_ is None
+
+
+@pytest.mark.parametrize("stood", ["at a fit", "at an edit"])
+def test_a_box_ticked_meanwhile_keeps_the_slow_curve(closed_project, blank, slow_draw, tmp_path,
+                                                     monkeypatch, stood):
+    """A tick moves the head and no value, so the curve is still this model's, as
+    it is where the box is ticked beside a curve on hand."""
+    monkeypatch.setattr("rietx.gui.session.OPEN_WAIT", 0.05)
+    session, client = blank
+    root = tmp_path / "own.rex"
+    shutil.copytree(closed_project[0], root, ignore=shutil.ignore_patterns("writer*"))
+    if stood == "at an edit":
+        rx.Project.open(root).refinement.set_values({"instrument.zero_shift": 0.01})
+    assert client.post("/api/project/open", {"path": str(root)})[1]["drawing"] is True
+    drawing, opened = session._drawing, session.project.refinement._head_id
+    answers = []
+    for arm, on in (("vary", True), ("vary", False), ("hold", True)):
+        assert client.patch("/api/params", {arm: {"instrument.zero_shift": on}})[0] == 200
+        asked = threading.Thread(target=lambda: answers.append(client.get("/api/result")))
+        asked.start()
+        asked.join(0.3)
+        assert asked.is_alive()
+        assert "being computed" in session._why_no_answer()
+    head = session.project.refinement._head_id
+    assert head != opened
+    slow_draw[1].set()
+    drawing.exception(timeout=30)
+    status, got = client.get("/api/result")
+    assert (status, got["result"]["node_id"]) == (200, head)
+    assert got["result"].get("fitted", True) is (stood == "at a fit")
+    # what the window would have drawn at this step had it opened there
+    late = session.project.refinement
+    curve, late_free = late.result_.y_calc, late._answer["free_paths"]
+    late._recompute_answer(session.project.data, covariance=False)
+    assert np.array_equal(late.result_.y_calc, curve)
+    assert late._answer["free_paths"] == late_free
+    asked.join(10)
+    assert [a[0] for a in answers] == [200, 200, 200]
+
+
+@pytest.mark.parametrize("since", ["an edit", "a move", "another project"])
+def test_no_request_waits_for_a_curve_the_window_left(
+        closed_project, blank, slow_draw, tmp_path, pattern_file, monkeypatch, since):
+    """The curve is still held here, so an answer means that nothing waited."""
+    monkeypatch.setattr("rietx.gui.session.OPEN_WAIT", 0.05)
+    session, client = blank
+    root = tmp_path / "own.rex"
+    shutil.copytree(closed_project[0], root, ignore=shutil.ignore_patterns("writer*"))
+    assert client.post("/api/project/open", {"path": str(root)})[1]["drawing"] is True
+    answers = []
+    asked = threading.Thread(target=lambda: answers.append(client.get("/api/result")))
+    asked.start()
+    asked.join(0.3)
+    assert asked.is_alive()
+    if since == "an edit":
+        assert client.patch("/api/params", {"values": {"instrument.zero_shift": 0.01}})[0] == 200
+    elif since == "a move":
+        ref = session.project.refinement
+        monkeypatch.setattr(ref, "_recompute_answer", lambda *a, **k: None)
+        parent = session.project.history[ref._head_id].parent
+        assert client.post("/api/history/checkout", {"node_id": parent})[0] == 200
+    else:
+        other = _project(tmp_path / "other.rex", pattern_file).path
+        assert client.post("/api/project/open", {"path": str(other)})[0] == 200
+    asked.join(10)
+    assert not asked.is_alive() and not slow_draw[1].is_set()
+    assert answers[0][0] == 409
+
+
+def test_a_run_that_fits_nothing_leaves_the_slow_curve(closed_project, blank, slow_draw,
+                                                       monkeypatch):
+    """An indexing or a series run gives the project no answer of its own."""
+    monkeypatch.setattr("rietx.gui.session.OPEN_WAIT", 0.05)
+    session, client = blank
+    assert client.post("/api/project/open", {"path": str(closed_project[0])})[1]["drawing"]
+    drawing = session._drawing
+    with session._cond:
+        session._state = "running"
+        session._run = {**session._run, "kind": "index"}
+    slow_draw[1].set()
+    drawing.exception(timeout=30)
+    session._await_drawing()
+    with session._cond:
+        session._state = "idle"
+    assert client.get("/api/result")[0] == 200
+
+
+def test_an_edit_typed_as_text_outlives_the_slow_curve(closed_project, blank, slow_draw,
+                                                       monkeypatch):
+    """The text states the esds, which come with the curve and move no step."""
+    monkeypatch.setattr("rietx.gui.session.OPEN_WAIT", 0.05)
+    _, client = blank
+    assert client.post("/api/project/open", {"path": str(closed_project[0])})[1]["drawing"]
+    answers = []
+    asked = threading.Thread(target=lambda: answers.append(client.get("/api/textdoc")[1]))
+    asked.start()
+    asked.join(0.3)
+    slow_draw[1].set()
+    asked.join(30)
+    assert client.get("/api/result")[0] == 200
+    [read] = answers
+    status, said = client.put("/api/textdoc", {
+        "text": read["text"], "base_revision": read["revision"], "validate_only": True})
+    assert (status, said["would_change"]) == (200, False)
+
+
+def test_a_curve_that_cannot_be_taken_lets_its_request_go(closed_project, blank, slow_draw,
+                                                          monkeypatch):
+    def broken(self, drawn):
+        raise ZeroDivisionError("a defect")
+
+    monkeypatch.setattr("rietx.gui.session.OPEN_WAIT", 0.05)
+    monkeypatch.setattr(rx.Refinement, "_take_answer", broken)
+    _, client = blank
+    assert client.post("/api/project/open", {"path": str(closed_project[0])})[1]["drawing"]
+    answers = []
+    asked = threading.Thread(target=lambda: answers.append(client.get("/api/result")))
+    asked.start()
+    asked.join(0.3)
+    slow_draw[1].set()
+    asked.join(10)
+    assert answers and answers[0][0] == 409
+    assert "ZeroDivisionError: a defect" in answers[0][1]["error"]["message"]
+
+
 def test_the_run_record_sees_a_moved_atom_and_a_refined_intensity(
         blank, tmp_path, pattern_file):
     """A position's DOF reads zero before and after every run, so a run that
@@ -5525,7 +5900,8 @@ def test_a_run_whose_curve_cannot_be_drawn_still_ends(blank, tmp_path, pattern_f
     assert _wait_idle(client, timeout=20)["run"]["status"] == "failed"
 
 
-def test_an_edit_after_a_fit_says_the_fit_is_behind_it(blank, tmp_path, pattern_file):
+def test_an_edit_after_a_fit_says_the_fit_is_behind_it(blank, tmp_path, pattern_file,
+                                                        monkeypatch):
     """It said that no fit had been run in this session, right after one."""
     session, client = blank
     project = _open(session, tmp_path / "edited.rex", pattern_file)
@@ -5544,8 +5920,13 @@ def test_an_edit_after_a_fit_says_the_fit_is_behind_it(blank, tmp_path, pattern_
         assert refused["error"]["message"] == (
             f"the model was edited after the last fit, step {fit}. Run a fit, "
             f"or go back to step {fit} in the history")
-    # opened again at the fit's own step, whose curve nothing keeps
+    # opened again at the fit's own step, whose curve cannot be drawn again
     assert client.post("/api/history/checkout", {"node_id": fit})[0] == 200
+
+    def broken(self, data, **how):
+        raise ValueError("no model")
+
+    monkeypatch.setattr(rx.Refinement, "_drawn_answer", broken)
     assert client.post("/api/project/open", {"path": str(project.path)})[0] == 200
     said = client.get("/api/result")[1]["error"]["message"]
     assert said.startswith(f"the curve of step {fit}'s fit is not on hand")

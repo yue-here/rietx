@@ -306,9 +306,9 @@ Each reads the four sample-broadening coefficients as the two quantities behind 
 | Field | Is | Reads as |
 |---|---|---|
 | `PhaseMicrostructure.phase_index`, `PhaseMicrostructure.phase_name` | which phase the block is about | the index into `Structure.phases` and that phase's `Phase.name`, so a block reads on its own in a multi-phase fit |
-| `PhaseMicrostructure.terms` | one `MicrostructureTerm` per sample coefficient | four rows (`lor_size`, `gauss_size`, `lor_strain`, `gauss_strain`), whether or not any of them refined; `PhaseMicrostructure.term` fetches one by coefficient name, such as `term("lor_size")` |
+| `PhaseMicrostructure.terms` | one `MicrostructureTerm` per sample coefficient | four rows (`lor_size`, `gauss_size`, `lor_strain`, `gauss_strain`), whether or not any of them refined, and three without `lor_strain` where the phase has a `microstrain`; `PhaseMicrostructure.term` fetches one by coefficient name, such as `term("lor_size")` |
 | `MicrostructureTerm.kind` | `"size"` or `"strain"` | which conversion produced `MicrostructureTerm.value`: a coherent domain size in ångströms, or a dimensionless Δd/d |
-| `MicrostructureTerm.coefficient` | the refined coefficient | in its stored units, deg 2θ for the Lorentzian pair and deg² for the Gaussian variances, so a row can be checked against `RefinementResult.parameters` without converting anything |
+| `MicrostructureTerm.coefficient` | the refined coefficient | in its stored units, deg 2θ for the Lorentzian pair and deg² for the Gaussian variances, with the two sizes in Å⁻¹ and Å⁻² on a time-of-flight bank, so a row can be checked against `RefinementResult.parameters` without converting anything |
 | `MicrostructureTerm.value`, `MicrostructureTerm.esd` | the reading and its esd | `None` for a cause that `MicrostructureTerm.unavailable` names |
 | `MicrostructureTerm.lower`, `MicrostructureTerm.upper` | a one-sided 95 % bound, a size's `lower` or a strain's `upper` | set where the data cannot tell the width from zero, and printed in place of the value and esd; `None` where the width is measured or has no esd. [A width the data cannot tell from zero](#a-width-the-data-cannot-tell-from-zero) says when |
 | `MicrostructureTerm.path` | the parameter it came from | such as `phases.0.lor_size`, so the row joins `RefinementResult.parameters` and any diagnostic's `where` |

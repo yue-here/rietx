@@ -230,7 +230,7 @@ The curves stay on `SequentialRefinement.results_`.
 
 It iterates, indexes and has a length, so `for entry in result` walks the patterns in order.
 `SeriesResult.diagnostics` is the place to start reading a series.
-A series is where one unread warning multiplies: in the in-situ run this diagnostic comes from, 425 `BOUND_HIT` findings went unread across 68 patterns, and the parameters they named were quoted as a measured trajectory.
+In one in-situ run, 425 `BOUND_HIT` findings went unread across 68 patterns, and the parameters they named were quoted as a measured trajectory.
 
 ### Series entry
 
@@ -255,13 +255,14 @@ A series is where one unread warning multiplies: in the in-situ run this diagnos
 | `SeriesEntry.rung` | which attempt produced these values: `"warm"`, `"warm_staged"` or `"cold"` |
 | `SeriesEntry.rungs_tried` | every attempt made, in ladder order |
 | `SeriesEntry.rungs_raised` | the attempts among those whose fit raised, each with `repr` of the exception |
-| `SeriesEntry.rwp_over_median` | the kept attempt's Rwp over the median Rwp of the patterns accepted before it in the walk, with no threshold; `None` where no median existed, on the first pattern walked or after every earlier pattern was quarantined |
+| `SeriesEntry.rwp_over_median` | the kept attempt's Rwp over the median Rwp of the patterns accepted before it in the walk, with no threshold; `None` on the first pattern walked, or where every earlier one was quarantined |
 | `SeriesEntry.warm_gof_over_seed` | the first warm attempt's GoF over the GoF of the pattern its warm start came from, a record and no trigger: a high value is a reason to rerun that pattern with `staged=True` ([Restart ladder](series-ladder.md#restart-ladder)); `None` without a warm start or when that attempt raised |
 | `SeriesEntry.seeded_from` | the index of the pattern whose fitted state seeded this pattern's warm rungs: the last one accepted before it in the walk, which skips a quarantined pattern; `None` where there was no warm start |
 | `SeriesEntry.carried` | whether the chain carried this pattern on, as a start for the next and in the median; `False` where the fit was rejected, or fits no better than the background alone ([Quarantine](series-ladder.md#quarantine)); `None` in a series stored before the field |
 | `SeriesEntry.floored` | the moment modulus paths that reached the kept attempt at their floor, because the pattern it warm-started from did not support them; empty when the kept attempt started cold |
 | `SeriesEntry.held_values` | each path `declare` or the `constrain` hook held on this pattern, with its value, site coordinate DOFs left out; `None` where nothing was held |
 | `SeriesEntry.held_shift_over_esd` | per held path, how many esds this pattern's data would move it if freed alone, signed, with no threshold; `None` where nothing was held, or for a path no fit could free or the data cannot see |
+| `SeriesEntry.ties_and_restraints_dropped` | each tie and restraint this pattern was fitted without, its target gone or set by symmetry |
 | `SeriesEntry.pattern_paths` | this pattern's own path, where it differs |
 | `SeriesEntry.node_id`, `SeriesEntry.tree_id` | where this pattern's history lives |
 
@@ -328,10 +329,9 @@ Its `QPATrajectory.path`, `QPATrajectory.x`, `QPATrajectory.x_label`, `QPATrajec
 It also carries the phase's mole fractions, as percentages, and what a calibrated cell mass adds to the esd ([Writing the table](qpa.md#writing-the-table)).
 `SeriesResult.agreement_trajectory` gives a phase's structure agreement index, with `metric="r_bragg"` (the default) or `"r_f"`.
 `SeriesResult.agreement_phases` lists the phases that carry one.
-A phase can carry an agreement index without a weight fraction, because a weight fraction needs Z and a molar mass and an R index does not.
-Every esd of an agreement index is `None`, because R<sub>Bragg</sub> is a residual and has no covariance entry to propagate from.
-Outside Rietveld mode the agreement trajectory is empty.
-In Le Bail mode the partition is the fit, and in Pawley mode the intensities are refined, so a zero would read as a perfect fit.
+A phase can carry one without a weight fraction, because only the fraction needs Z and a molar mass.
+Every esd of an agreement index is `None`, because a residual has no covariance entry to propagate from.
+Outside Rietveld mode the agreement trajectory is empty, because the intensities come from the fit and a zero would read as a perfect fit.
 
 `SeriesResult.resolve_trajectory` is the one call behind these and the moment's trajectory ([Magnetic moment across a transition](#magnetic-moment-across-a-transition)).
 It dispatches on a display path's `qpa.`, `r_bragg.`, `r_f.` or `magnetic.` prefix, and passes any other dot-path to `trajectory`.
@@ -346,6 +346,7 @@ It rings a point refitted from the starting models, crosses a `SEQUENTIAL_UNRECO
 Every path reads the phase numbers of the structure you gave and names an atom by its label, so a trajectory follows one atom.
 [Example](../guides/series.md#say-which-patterns-a-phase-exists-in).
 A repeated phase name, or atom label within a phase, raises `ValueError`.
+So does replacing one that a restraint or a starting fit's tie names.
 
 ### Paths to plot
 

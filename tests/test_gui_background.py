@@ -1078,3 +1078,21 @@ def test_the_route_serves_the_curve_alone_on_request(tmp_path_factory, tmp_path)
     route = next(fn for key, fn in ROUTES.items() if key == ("GET", "/api/background"))
     assert "band_pending" in route(session, {"band": ["0"]}, {}).header
     assert "band_pending" not in route(session, {}, {}).header
+
+
+def test_a_type_switch_with_unset_terms_frees_all_of_them_or_none(tmp_path_factory,
+                                                                  tmp_path):
+    """An edit frees a background that replaces a free one whole (WP-2439), and
+    this route fixes the terms its caller left unset.  It fixed the ones the
+    old background had a name for and left the rest free."""
+    project = _unfitted(tmp_path_factory)
+    session = GuiSession(project, state_dir=tmp_path)
+    # as a stage leaves it: free in the plan's set
+    project.refinement._free_paths = [f"instrument.background.c{k}" for k in range(6)]
+    ins = session.instrument()["instrument"]
+    spline = BackgroundPSpline.for_range(20.0, 120.0).model_dump(mode="json")
+    answer = session.instrument_patch({"instrument": {**ins, "background": spline}})
+    rows = _coefficients(project)
+    assert len(rows) == len(spline["coefficients"]) > 6
+    assert {vary for vary, _ in rows.values()} == {False}, rows
+    assert answer["fixed"] == sorted(rows)

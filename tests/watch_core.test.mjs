@@ -17,8 +17,8 @@ import {
   LADDER, LAYOUT_DEFAULT, PHASE_TOKENS, ago, axisOf, clampSize, clock,
   curvesOf, deltaRange, deltaTitle, dragged, esc, extent, finiteOf, guiReason,
   hasBackground, hklLabel, intensityRange, legendOf, nextLayout, num,
-  parseLayout, pct, paletteFrom, rowName, runLabel, runTitle, sizeField,
-  tickText,
+  parseLayout, pct, paletteFrom, rowName, runLabel, runTitle, scannedText,
+  sizeField, tickText,
 } from '../src/rietx/watch/static/watch-core.mjs';
 
 // A pattern the page would draw: 1000 points, and a residual the caller
@@ -36,6 +36,14 @@ function snapshot(delta, {points = 1000, from = 10, to = 80} = {}) {
   }
   return {two_theta: tt, y_obs: obs, delta: delta};
 }
+
+// ------------------------------------------------------------------ the folder
+test('the bar says when the list is cut', () => {
+  const runs = Array(500).fill({});
+  assert.equal(scannedText({root: '/w', runs, n_total: 500}), 'scanned /w');
+  assert.equal(scannedText({root: '/w', runs, n_total: 2000}),
+               'newest 500 of 2000 runs, scanned /w');
+});
 
 // ------------------------------------------------------------------ esc
 test('esc closes the four characters that would end an attribute or a tag',

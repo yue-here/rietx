@@ -245,7 +245,36 @@ class ModeBasis:
 
 @dataclass(frozen=True, eq=False)
 class ModeAmplitude:
-    """One irrep's share of a child's distortion, in Å."""
+    """One irrep's share of a child's distortion, in Å.
+
+    Attributes
+    ----------
+    k
+        The propagation vector of the irrep, as three fractions of the parent's
+        reciprocal cell such as ``("1/2", "1/2", "0")``. Where the irrep has several,
+        it is the first one that the child's cell holds.
+    irrep
+        The label rietx gives the irrep at ``k``. It is not Miller and Love's, and it
+        depends on where the parent's origin is. Compare with a published table by
+        ``isotropy_group`` and the displacements.
+    isotropy_group
+        The space group the parent would have after a general displacement along this
+        irrep's modes alone, as its symbol and number, such as ``P4/mbm (127)``. It
+        belongs to the modes and not to the amplitudes found, so a row with an
+        ``amplitude`` of 0 has one too. ``unidentified`` where spglib named none.
+    primary
+        Whether that is the child's own space group. It does not say that the irrep's
+        ``amplitude`` is large, or above 0. ``None`` where spglib named no group, for
+        this irrep's modes or for the child's.
+    n_modes
+        How many modes of the irrep the child leaves free.
+    amplitude
+        The size of the irrep's part of the displacement, in Å. It is the root of the
+        summed squares of ``mode_amplitudes``.
+    mode_amplitudes
+        The amplitude of each mode, in Å. They depend on how the modes were chosen
+        inside the irrep, and ``amplitude`` does not.
+    """
 
     k: tuple[str, str, str]
     irrep: str
@@ -260,29 +289,51 @@ class ModeAmplitude:
 class ModeDecomposition:
     """A child decomposed against its parent into ``A_τ`` per (k, irrep, direction).
 
-    ``total`` is the norm of the displacement field over the child's primitive
-    cell in the reference metric, after ``translation`` (the mean
-    displacement, child fractions) was removed; ``residual`` is what the modes
-    do not reach, which is round-off for a child that has its stated symmetry
-    (a larger one is refused).  ``pairing_margin`` (Å) is how near the pairing
-    of the child's atoms with the parent's images came to another choice: over
-    the child's atoms, the smallest distance to the nearest other image of the
-    same element less the distance to the partner.  It is about 0 when an
-    atom sits midway between two images, so that nothing in the geometry chose
-    its partner, and negative when an atom was paired past a nearer image.  An
-    undistorted child gives its shortest same-element spacing.
-    ``reference_strain`` is the Γ1 strain per parent axis between the child's
-    parent-symmetric cell and the reference, ε_i = √(G_avg,ii/G_ref,ii) − 1
-    in the parent's frame: exactly zero under ``reference="average"``, and
-    under ``"parent"`` the factor a guessed parent cell rescales every A_τ by
-    (1/(1 + ε) for a cubic parent; module docstring, convention 2).
+    ``reference_strain`` is the Γ1 strain ε_i = √(G_avg,ii/G_ref,ii) − 1 in the
+    parent's frame (module docstring, convention 2).
+
+    Attributes
+    ----------
+    rows
+        One entry for each irrep the child admits, those with an amplitude of 0
+        included.
+    total
+        The size of the whole displacement, in Å. It is the root of the squared
+        displacements summed over the atoms of the child's primitive cell, without
+        ``translation``. Its square is the sum of the squared amplitudes of ``rows``.
+    residual
+        The part of ``total`` that no mode reaches, in Å. It is rounding error, since
+        a child with more than 1e-6 Å is refused.
+    translation
+        The mean displacement of the atoms, in fractions of the child's cell. It
+        moves the whole structure, so it was taken out before the modes were fitted.
+    displacements
+        The displacement of each atom from the parent structure, in fractions of the
+        child's cell and without ``translation``. An array with a row per atom, in
+        the order of ``basis.positions``.
+    basis
+        The modes the displacements were split into, with the parent's atom positions
+        and the undistorted cell they are measured in.
+    pairing_margin
+        How near the pairing of the child's atoms with the parent's came to another
+        choice, in Å. It is the distance from an atom to the nearest other parent
+        atom of its element, less the distance to its partner, at the atom where that
+        is smallest. About 0 where an atom sits midway between two, so that the
+        choice was arbitrary, and negative where an atom was paired past a nearer
+        one. An undistorted child gives its shortest distance between like atoms.
+    reference_strain
+        How much longer the child's cell is than the undistorted one along each
+        parent axis, as a fraction, after the child's cell is averaged over the
+        parent's symmetry. 0 with ``reference="average"``. For a cubic parent every
+        amplitude is 1/(1 + this) times what it would be with ``"average"``, so a
+        guessed parent cell shows here.
     """
 
     rows: tuple[ModeAmplitude, ...]
     total: float
     residual: float
     translation: tuple[float, float, float]
-    displacements: np.ndarray  # (N, 3) child fractions, translation removed
+    displacements: np.ndarray  # (N, 3)
     basis: ModeBasis
     pairing_margin: float
     reference_strain: tuple[float, float, float]

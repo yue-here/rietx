@@ -1577,6 +1577,15 @@ names a pattern whose moment modulus was under its floor and raised to it
 refined, and ``PhaseMicrostructure.size_agreement`` and ``strain_agreement`` are ``None``
 where a refined width has none (#2733).
 
+Also in 0.65 (#1059, Mike's ruling of 2026-12-23): two members of
+``IndexCaveat``, ``ambiguity_unchecked`` and ``validation_raised``.
+``IndexingResult.validated`` is ``False`` too where every validation fit that
+ran stopped with an error, and ``CandidateEvidence.validated`` is ``False`` on
+a candidate whose own fit did.  A stored record keeps the caveats and the grade
+its writer gave it, and an older build refuses one carrying a new caveat name.
+The event schema moves 5 → 6: the candidates a ``consensus:<system>`` unit streams
+no longer carry ``confidence``.
+
 Also in 0.65 (WP-2435, Yue's ruling on #2719), and not additive: a restraint names a symmetry
 image by its CIF code, ``"2_655"``, counted in the space group's own list of operations.
 ``BondRestraint``, ``TetherRestraint`` and ``AntiBumpRestraint`` take ``symmetry_j`` where they
@@ -1586,5 +1595,17 @@ restraint written with an old field is refused, and the message names the code. 
 document is read onto codes, each number through the structure beside it.  That goes by the old
 fields' names and not by the version, so a document an earlier 0.65 build wrote is read the same
 way.  A history keeps a number that fits two images as both codes joined by ``|``, and
-``HISTORY_RESTRAINT_IMAGE_UNSTATED`` names it; a ``Structure`` dump alone is refused there.  An
-older build refuses a restraint holding the new fields.
+``HISTORY_RESTRAINT_IMAGE_UNSTATED`` names it; a ``Structure`` dump alone opens on the image
+release 1.15 fitted, with a Python warning.  An older build refuses a restraint holding the new fields.
+
+Also in 0.65 (WP-2317, #2721): ``StageResult.predicted_chi2_reduction``, how far the step
+the shift test last read was predicted to lower χ², as a fraction of it, and
+``NodeAction.predicted_chi2_reduction_tol``, the limit on that number the stage ran under.  Both
+are additive and default to ``None``: no reading in an older result, and a node that
+stopped on its shifts alone, which is what ``cherry_pick`` runs again.  An older build
+refuses a document carrying either key.  ``termination`` keeps its words, and
+``"shift_over_esd"`` now also says the predicted fall was within 1 %.
+
+Also in 0.65 (WP-2439): ``SeriesEntry.ties_and_restraints_dropped``, each tie and restraint a
+pattern was fitted without because ``prepare`` or ``constrain`` took away what it named, or because
+symmetry sets the tied parameter there.  Empty where none was, ``None`` in a document stored before the field.  An older build refuses a series holding the key.

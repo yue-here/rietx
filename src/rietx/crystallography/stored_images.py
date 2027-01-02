@@ -32,6 +32,10 @@ readings:
 * **otherwise** the file cannot say.  Both codes are kept, joined
   (:func:`rietx._symcode.either`), the first from the longer list, and the
   reader names the restraint.
+
+A structure saved on its own has no steps, so nothing can settle it later.  It
+opens on the image an earlier release fitted from the same file and warns
+(:func:`on_codes`).
 """
 
 from __future__ import annotations
@@ -107,35 +111,55 @@ def _said(op: int, shift, lists: Sequence[tuple[int, ...]]) -> str:
     return _symcode.either([_symcode.write_held(m, shift) for m in ops or [op]])
 
 
-def on_codes(phase: Phase, k: int, images, *, stored: bool) -> Restraint:
-    """Restraint ``k`` of ``phase``, its stored image numbers written as codes.
+def on_codes(phase: Phase, k: int, images, *, stored: bool) -> tuple[Restraint, list[str]]:
+    """Restraint ``k`` of ``phase``, its stored image numbers written as codes,
+    and a sentence for each image the file left open and this read chose.
 
     ``images`` is what ``schemas.structure._old_images`` read.  In a
     ``stored`` history every number with two readings keeps both, for
-    :func:`settle` to decide; a structure read alone is decided here.
+    :func:`settle` to decide, and nothing is chosen.  A structure read alone has
+    no step before it, so it takes the image a release fitted from the same
+    file.  A number counts the atom's own list, as release 1.15 counted it.  A shift
+    with no operation is the nearest image, as releases up to 1.14 read it; 1.15
+    refused such a file.
     """
     r = phase.restraints[k]
     group = _group_of(phase)
     rot, tran = _group_arrays(group_key(group))[1:] if group is not None else ((), ())
     every = tuple(range(len(rot)))
     labels = [a.label for a in phase.atoms]
-    codes: dict[tuple[str, int | None], str] = {}
+    codes: dict[tuple[str, int | None], str | None] = {}
+    chosen: list[str] = []
+    same = next((m for m in every if np.array_equal(rot[m], np.eye(3))
+                 and not tran[m].any()), None)
     for field, entry, op, shift in images:
+        name = field if entry is None else f"{field}[{entry}]"
         if op is None and entry == 0:      # the atom as stored, plus its shift
-            op = next((m for m in every if np.array_equal(rot[m], np.eye(3))
-                       and not tran[m].any()), None)
+            op = same
             codes[field, entry] = _symcode.write_held(op, shift)
             continue
         if op is None:
-            codes[field, entry] = _symcode.write_held(None, shift)
+            codes[field, entry] = _symcode.write_held(None, shift) if stored else None
+            if not stored:
+                moved = None if same is None else _symcode.write(same, shift)
+                chosen.append(
+                    f"{name}: a stored shift of ({','.join(map(str, shift))}) cells names no "
+                    "operation. It was read as the nearest image, as releases up to 1.14 "
+                    "read it" + (f"; {moved!r} is the atom moved by that shift" if moved else ""))
             continue
         label = _imaged_atom(r, field, entry)
         lists = [every]
         if every and labels.count(label) == 1:   # otherwise the phase refuses the label
             own, exact = _split(phase, label)
             lists = [own] if exact and not stored else [own, every]
-        codes[field, entry] = _said(op, shift, lists)
-    return restraint_with_images(r, codes)
+        said = _said(op, shift, lists)
+        if not stored and _symcode.two_readings(said):
+            both, said = _symcode.readings(said), _said(op, shift, [own])
+            chosen.append(f"{name}: a stored number could mean "
+                          f"{' or '.join(map(repr, both))}. It was read as {said!r}, as "
+                          "release 1.15 read it")
+        codes[field, entry] = said
+    return restraint_with_images(r, codes), chosen
 
 
 def _imaged_atom(r: Restraint, field: str, entry: int | None) -> str:
@@ -149,30 +173,34 @@ def settle(steps: Sequence[Any]) -> None:
     ``steps`` are ``HistoryNode`` objects, each after its parents.  See the
     module docstring for the rule.
     """
-    from .twins import _phase_pairs, coordinate_snapshot, matched_labels
+    from .twins import _matched_atoms, _phase_pairs
 
     if not any(ph._images_from_numbers for item in steps
                for ph in item.state.structure.phases):
         return
     by_id = {item.id: item for item in steps}
 
+    def same(old, new) -> dict[int, tuple[int, dict[str, str]]]:
+        """``{phase index in new: (its index in old, {its label: the label here})}``."""
+        return {i: (io, {old.phases[io].atoms[a].label: new.phases[i].atoms[b].label
+                         for a, b in _matched_atoms(old, io, new, i, placed=False)})
+                for io, i in _phase_pairs(old, new, placed=False, recorded=True)}
+
+    # read before a code is written, since a renamed phase is told by all it holds
+    came = {(parent, item.id): same(by_id[parent].state.structure, item.state.structure)
+            for item in steps for parent in item.parents if parent in by_id}
+
     def before(item, ip: int) -> list[tuple[Any, int, dict[str, str]]]:
         """Each parent's (step, phase index, {its label: the label here}), the
         same phase in the same group."""
         out = []
-        new = item.state.structure
         for parent in item.parents:
-            if parent not in by_id:
+            io, labels = came.get((parent, item.id), {}).get(ip, (None, {}))
+            if io is None:
                 continue
-            old = by_id[parent].state.structure
-            for io, i in _phase_pairs(coordinate_snapshot(old), coordinate_snapshot(new)):
-                po, pn = old.phases[io], new.phases[i]
-                if i != ip or (po.space_group, po.symmetry_operations) != (
-                        pn.space_group, pn.symmetry_operations):
-                    continue
-                lo, ln = [a.label for a in po.atoms], [a.label for a in pn.atoms]
-                out.append((by_id[parent], io,
-                            {lo[a]: ln[b] for a, b in matched_labels(lo, ln)}))
+            po, pn = by_id[parent].state.structure.phases[io], item.state.structure.phases[ip]
+            if (po.space_group, po.symmetry_operations) == (pn.space_group, pn.symmetry_operations):
+                out.append((by_id[parent], io, labels))
         return out
 
     def rows(phase: Phase, now: dict[str, str] | None = None) -> list[tuple[int, tuple]]:

@@ -23,6 +23,7 @@ from rietx.refine import _guard_diagnostics
 from rietx.report import predict_then_verify
 from rietx.report.apply import stage_for
 from rietx.report.schemas import SuggestedAction
+from rietx.schemas.structure import lebail_scaffold
 from rietx.strategy.refit import _collapse
 from rietx.strategy.staged import (
     PLAN_PRESETS,
@@ -66,7 +67,7 @@ def test_an_undeclared_slit_height_follows_s_over_l(data):
     res = _run(ref, data)
     assert res.stages[-1].tied == {HL: SL}
     # lifted as one number: only the row that refines is a column
-    assert res.stages[-1].seeded == {SL: 0.01}
+    assert res.stages[-1].seeded == {SL: pytest.approx(0.015)}
     sl, hl = (res.parameter(p) for p in (SL, HL))
     assert hl.value == sl.value and hl.stderr == pytest.approx(sl.stderr)
     assert abs(sl.value - 0.03) < 4 * sl.stderr
@@ -112,6 +113,47 @@ def test_a_pair_starts_no_wider_than_its_peaks(name, plan, rwp, sl):
     assert axial.rwp <= before.rwp
     assert res.statistics.rwp == pytest.approx(rwp, abs=5e-4)
     assert res.parameter(SL).value == pytest.approx(sl, abs=1e-4)
+
+
+@pytest.mark.parametrize("plan", ["lab_bragg_brentano", "instrument_calibrate"])
+def test_a_tied_pair_starts_past_the_false_minimum_at_zero(plan, monkeypatch):
+    """CPD brucite has two minima along S/L = H/L, at 0 and at 0.030, with a
+    rise between that tops out near 0.014.  The eleven other patterns of that
+    diffractometer that read one S/L from every start read 0.029 to 0.033.
+    A start at 0.01 ends on 0, ``converged``."""
+    from rietx.viz.compare import STANDARD_BY_KEY
+
+    built = STANDARD_BY_KEY["brucite"].build(DATA)
+
+    def fit():
+        structure = built.structure.model_copy(deep=True)
+        cell = structure.phases[0].cell
+        for axis, value in zip("abc", (3.1497, 3.1497, 4.7703), strict=True):
+            getattr(cell, axis).value = value
+        instrument = rx.Instrument.bragg_brentano(
+            radiation="CuKa", monochromator_two_theta=26.6)
+        return rx.Refinement(structure, instrument, history=False).fit(
+            built.data, plan=plan, mode="pawley", telemetry=False)
+
+    res = fit()
+    axial = next(s for s in res.stages if s.name == "lines_axial")
+    assert axial.seeded == {SL: pytest.approx(0.015)}
+    assert res.parameter(SL).value == pytest.approx(0.0302, abs=5e-4)
+    monkeypatch.setattr(refine_mod, "axial_lift_start", lambda *a: 0.01)
+    low = fit()
+    assert low.parameter(SL).value < 1e-4 and low.status == "converged"
+
+
+def test_a_neutron_calibration_reaches_its_answer_from_the_tied_start():
+    """ILL D1B Co3O4 at 2.52 Å, from a width near its lines' 0.6°."""
+    instrument = rx.Instrument.constant_wavelength_neutron(2.52)
+    instrument.profile.w.value = 0.09
+    structure = lebail_scaffold("F d -3 m:2", (8.084,) * 3 + (90.0,) * 3)
+    res = rx.Refinement(structure, instrument, history=False).fit(
+        rx.read_pattern(DATA / "d1b_co3o4_quench" / "1173q-300K.dat"),
+        plan="instrument_calibrate", mode="pawley", two_theta_limits=(15, 128),
+        telemetry=False)
+    assert res.statistics.rwp < 0.045
 
 
 def _scaled(two_theta, area, fwhm=0.05):
@@ -181,7 +223,8 @@ def test_a_stage_that_starts_over_still_records_its_tie(data, monkeypatch):
     res = ref.fit(data, telemetry=False, plan=rx.RefinementPlan(stages=[
         rx.Stage("axial", free, max_iter=20, tie_axial_ratios="auto"),
         rx.Stage("again", free, max_iter=20)], closing_window_tol=None))
-    assert [s for s in starts if s[0] == "axial"] == [("axial", 0.01, 0.01)] * 2
+    assert [s for s in starts if s[0] == "axial"] == [
+        ("axial", pytest.approx(0.015), pytest.approx(0.015))] * 2
     assert res.stages[0].tied == {HL: SL} and res.stages[1].tied == {}
     assert res.parameter(HL).value == res.parameter(SL).value
 

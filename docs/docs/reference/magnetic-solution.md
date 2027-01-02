@@ -20,8 +20,8 @@ Its fields come first, then those of a `MagneticTrial`, one per class of models 
 | `MagneticSolution.k_route` | how it was chosen | `"forbidden lattice points"`, `"satellite ranking"` or `"given by the caller"`; `"nothing to solve"`, `"no candidate k"` or `"no satellite arm"` when none was |
 | `MagneticSolution.k_reason` | why that k, in a sentence | separate from `reason`, which is the verdict's |
 | `MagneticSolution.k_candidates` | the ranked vectors, as (spelling, matched, satellites in range) | empty when the satellite step did not run |
-| `MagneticSolution.k_trials` | one `KTrialSummary` per vector refined in full | one row unless a runner-up indexed as many peaks within 0.5° of the winner's worst offset |
-| `MagneticSolution.n_residual_peaks` | positive residual peaks of the nuclear fit | before the sort |
+| `MagneticSolution.k_trials` | one `KTrialSummary` per vector refined in full, best first | one row unless a runner-up indexed as many peaks within 0.5° of the winner's worst offset |
+| `MagneticSolution.n_residual_peaks` | positive residual peaks of the nuclear fit | before the sort; this and the three counts below are also 0 when you pass `k=`, since nothing was counted |
 | `MagneticSolution.n_on_nuclear_lines` | those on a calculated reflection | not scored |
 | `MagneticSolution.n_on_forbidden_lattice_points` | those at a systematic absence | the k = 0 signature |
 | `MagneticSolution.n_unexplained` | those at neither | the only ones a k is needed for |

@@ -43,12 +43,11 @@ ranking over one population and is the regression gate, not a family.
 - **2026-12-30, from the issue triage (#2714, a bug in two points): a partner test the clock skipped still refutes the cell.**
   Reproduced at `4240f87aa2` (Windows, `[dev]`) with the issue's script. The same F cell, 5.4312 Å, found by all three engines, grades
   `low` in 20 s and `medium` in 900 s. In 20 s no partner was looked for, and the caveat reads `geometric_ambiguity`.
-  1. *The grade* is ruled already (answer 1 of 2026-12-23, § Rulings), and Mike has built it on
-     `feat/index-caps-1059`. Run there, the 20 s search grades `medium` under `ambiguity_unchecked`. It has no pull request
-     yet. Nothing is built here.
-  2. *Whether a search keeps time back for this test* is open, and Mike's. Today the test gets what the engines leave, which can be nothing.
+  1. *The grade* is built: PR #2735, Mike's, merged 2027-01-01 on his ruling (answer 1 of 2026-12-23, § Rulings).
+     The 20 s search grades `medium` under `ambiguity_unchecked`.
+  2. *Whether a search keeps time back for this test* is still open, and Mike's. Today the test gets what the engines leave, which can be nothing.
      Keeping some back makes the test run and takes that time from the search, inside the 120 s his
-     ruling 8 of 2026-12-27 keeps. Leaving it costs only a caveat, once point 1 lands.
+     ruling 8 of 2026-12-27 keeps. Leaving it costs only a caveat, now that point 1 is in.
 - **2026-12-30, from the issue triage (#2713, a silent wrong answer): a centred cell never gets a geometrical
   partner. For Mike.** Reproduced at `4240f87aa2` (Windows, `[dev]`) with the issue's script. `derivative_cells` (`indexing/ambiguity.py`) reads the
   listed axes as a primitive cell, so for an A, B, C, I, F or R lattice it builds partners of another lattice. The

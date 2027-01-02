@@ -140,7 +140,7 @@ is the maintainer's. The extension presses a few buttons in the window, as he al
 runs Python through the app's own interpreter, as Blender's connector does inside Blender.
 The second is wider than what he allowed.
 
-**The explorer** has no part yet. It is a list of projects, each with the agent's copies and
+**The explorer** is [WP-2438](../wp/2438-the-project-bar.md), built 2026-12-31. It is a list of projects, each with the agent's copies and
 its live runs under it, and its files one click down.
 
 ### What a prototype changed

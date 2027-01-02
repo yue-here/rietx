@@ -39,7 +39,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from pydantic import Field, model_validator
+from pydantic import Field, PrivateAttr, model_validator
 
 from .common import Base
 
@@ -85,6 +85,9 @@ class TieSpec(Base):
     const: float = 0.0
     user: bool = False
     expression: str | None = None
+    #: the tie in words, in the numbering of the ``Refinement`` a series started
+    #: from.  Written by ``sequential._constraints_of`` alone, and never stored
+    _declared: str | None = PrivateAttr(default=None)
 
     @model_validator(mode="after")
     def _one_form(self) -> "TieSpec":
