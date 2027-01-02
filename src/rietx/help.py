@@ -6818,12 +6818,12 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         title="A refined wavelength moved from its declared value",
         description=(
             "The wavelength you freed moved from its declared value by the amount shown. The "
-            "shift measures the calibration error of the monochromator against what the "
-            "message names. An error in a fixed cell passes into the wavelength and the cells "
-            "beside it, outside every esd. A shift inside its own esd measured nothing. One "
-            "beyond the beamline's known drift more likely points at a modelling error, such "
-            "as an unmodelled harmonic or a traded zero shift. Compare it with the calibration "
-            "history before you quote the cell."
+            "shift measures the calibration error against what the message names. An error in "
+            "a fixed cell passes into the wavelength and the cells beside it, outside every "
+            "esd. A shift inside its own esd measured nothing. One beyond the beamline's known "
+            "drift more likely points at a modelling error, such as an unmodelled harmonic or "
+            "a traded zero shift. Compare it with the calibration history before you quote the "
+            "cell."
         ),
     ),
     "WAVELENGTH_HELD": HelpEntry(
