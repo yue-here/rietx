@@ -110,6 +110,21 @@ documents opens on its old contact or is named.
 
 ## Handover log
 
+- **2027-01-02** — follow-up 7 below, a fixed isotropic strain replaced by a Stephens block, was looked at and not built. It waits on Yue.
+  - *Why it is his.* `docs/rulings.md` says a ruling applies to the case it was given for, and widening one goes to him. The
+    answer of 2026-12-31 names Biso and its tensor. A blind `decision-check` sent the call to him on that ground.
+  - *Where the pairs differ.* The GUI writes the fixed Biso into the tensor, so the fix holds the same displacement. A
+    `lor_strain` fixed at 0 has no block to match, since S = 0 is no legal start for a fit. The GUI starts S at 1000 ppm
+    of ΔM/M. Held there, it widens every peak by 0.057°·tanθ, a width nobody chose.
+  - *Options.* (1) S arrives fixed, as the tensor does. (2) S arrives fixed only where it draws the fixed width, so a
+    `lor_strain` fixed at 0 is left to the plan. (3) As now: declaring the block releases the strain, and the
+    plan refines S. The checker leaned to fixing S.
+  - *Today, on `main` at `84373d005b`.* After `set_vary("phases.0.lor_strain", False)` or `hold`, which is the same call, an edit that adds the
+    block leaves each S at `None`. `sample_refine` and `series_sample_refine` then free it. An `.rxt` document cannot add the block.
+  - *The advice to change with (1) or (2).* `Phase._one_strain_model` refuses the block beside a free `lor_strain` and says to set
+    `lor_strain.vary=False`. Followed in a step of its own, that would fix S too. `None` passes the same check.
+  - *The way back.* Taking the block off returns `lor_strain` as it was left, and the checker picked that.
+
 - **2026-12-31** — closed. PR #2748 (Mike's, merged as `a391a40a74`) made a restraint name its symmetry copy by the CIF code. PR #2761 adds
   the two answers Yue gave today. A displacement a person fixed stays fixed when it turns from Biso into a tensor or back, where the plan used to refine
   the tensor. A structure file saved without its history opens where a restraint's copy is in doubt, and says which copy it took.
