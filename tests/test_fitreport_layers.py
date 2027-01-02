@@ -1264,7 +1264,7 @@ def _pore_proxy_data(seed=17):
 def test_pore_proxy_leaves_its_reading_in_numbers():
     """The WP-1057 headline scenario: a converged host fit over data whose
     scattering contents it lacks.  Measured (2026-11-02): Rwp 0.0403,
-    GoF 2.96, partition Rwp 0.0143 → ratio 2.82; intensity carries 82 % of
+    GoF 2.96, partition Rwp 0.0141 → ratio 2.86 (2.82 until #1552); intensity carries 82 % of
     χ² in 8 gated regions split 5+/3−, best angular template R² = 0.01.  The
     report must carry the gap and the per-region intensity errors of both
     signs, and invent no action, because none applies."""
@@ -1278,7 +1278,7 @@ def test_pore_proxy_leaves_its_reading_in_numbers():
     assert gap is not None
     assert gap.rwp_rietveld == pytest.approx(result.statistics.rwp, rel=1e-6)
     assert gap.rwp_lebail < gap.rwp_rietveld
-    assert gap.ratio > 2.0, gap                    # measured 2.82
+    assert gap.ratio > 2.0, gap                    # measured 2.86
 
     # errors of both signs across the regions, which a scale, an ADP or a
     # texture cannot make: the gated per-region coefficients carry it
@@ -1322,15 +1322,15 @@ def test_broad_abstention_leaves_its_reason_in_the_gates():
 
 def test_sharp_converged_reference_stays_silent(truth):
     """The no-noise control: a converged correct model gets the gap field
-    (measured ratio 0.79 — the partition is not a noise-floor estimator, so
-    ≲ 1 is the healthy reading) and no abstention kind."""
+    (measured ratio 1.001; 0.79 until #1552, while the partition dropped the
+    counts below the background) and no abstention kind."""
     structure, ins, data = truth
     report = _report_for(structure, ins, data)
 
     assert report.layer1_available and report.abstained_kind is None
     gap = report.lebail_gap
     assert gap is not None
-    assert gap.ratio < 1.05, gap
+    assert 0.95 < gap.ratio < 1.05, gap
 
     _plot_state(structure, ins, data, "wp1057_sharp_reference")
 

@@ -296,8 +296,8 @@ def lebail_gap(model, values: dict[str, float], *, rwp_rietveld: float,
     :meth:`~rietx.model.forward.CompiledModel.lebail_update`.  The first two
     are a Le Bail stage's own.  ``misfit_tol`` ends the partition once its Rwp
     has settled, which is all the ratio needs and comes well before the
-    intensities a stage hands on have: at 2 900 reflections, after 26-39 % of
-    the time.  A partition stopped by a small step leaves
+    intensities a stage hands on have: above 1 000 reflections, after 38-53 % of
+    the time (2027-01-01).  A partition stopped by a small step leaves
     overlapped intensities part-way from the flat start, and the ratio then
     reads low.  With one occupancy 15 % off on a simulated 294-reflection
     pattern (Lorentzian size width 0.1°) it is 1.17 after five cycles and 1.93

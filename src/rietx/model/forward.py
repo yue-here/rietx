@@ -584,8 +584,8 @@ def axial_start_scale(model: CompiledModel, values: dict[str, float]) -> float:
     reflection weighted by what the data see of its response to a²: (z·g)²,
     with z its contribution ‖y/σ‖ (:meth:`CompiledModel.reflection_support`).
     A strong low-angle line then sets the start, and a line too weak to see
-    does not.  The two starts' sum is what is sized, so a tied pair, both at
-    the smaller, starts on 0.44 of that tail.  ``model`` is a compile of the pattern and ``values`` the state
+    does not.  The two starts' sum is what is sized, and a tied pair's sum is
+    the same.  ``model`` is a compile of the pattern and ``values`` the state
     the stage found.  Capped at 1, and 1 where nothing is seen.
     """
     weight = moment = 0.0
@@ -612,8 +612,10 @@ def axial_lift_start(path: str, table, scale: float = 1.0) -> float:
     value its partner ratio has when it is written (WP-1955).  ``table`` is the
     pattern's ``ParameterTable`` and ``path`` its own name there.
 
-    **A tied pair starts at the smaller number**, since the profile's reach
-    below 2θ goes as (S/L + H/L)² and one number is written to both (WP-2012).
+    **A tied pair starts at the mean of the two numbers, 0.015**, so its sum,
+    and the tail that goes as (S/L + H/L)², are those of an untied pair
+    (WP-2012).  From 0.0125 and below, two laboratory patterns end on or near 0,
+    where a second minimum or a flat stretch stands.  From 0.015 they end at 0.030 and 0.020.
 
     Equal values put the pair on the S/L = H/L line, where the two columns are
     identical and a step keeps them so, and a fit there can end ``converged``
@@ -633,7 +635,7 @@ def axial_lift_start(path: str, table, scale: float = 1.0) -> float:
     if partner is None:
         return own
     if partner.tie is not None and [src for src, _ in partner.tie.terms] == [path]:
-        return min(own, other)
+        return 0.5 * (own + other)
     return other if table.decode(table.x0())[partner.path] == own else own
 
 
@@ -1180,7 +1182,8 @@ LEBAIL_NEWTON_START_SHARE = 1e-3
 #: the minimiser it is the squared distance left in the intensities' esds, so
 #: 2e-9 is 4.5e-5 esd, under the arithmetic of a fit and far under its esds.
 #: *(Chosen: WP-2316, 2026-11-29 — the probe's value; bar 1 against a solve
-#: stopped on rounding alone is 1e-8 to 4e-6 σ on its six patterns.)*
+#: stopped on rounding alone is 1e-8 to 4e-6 σ on its six patterns, and 1e-9 to
+#: 6e-6 σ on the whole patterns' ratio, 2027-01-01.)*
 LEBAIL_NEWTON_DECREMENT = 2e-9
 #: how many Newton iterations running must predict that the misfit is within
 #: ``misfit_tol`` of its settled value before a partition stops there.  One is
@@ -1323,10 +1326,11 @@ def _partition_step(hessian: np.ndarray, grad: np.ndarray, reach: int) -> np.nda
 
 def _newton_partition(cycle: Callable[[np.ndarray], tuple[np.ndarray, float]],
                       x: np.ndarray, cap: int, tol: float, area: np.ndarray,
-                      a: sp.spmatrix, net: np.ndarray, groups: list[list[int]],
+                      a: sp.spmatrix, counts: np.ndarray, groups: list[list[int]],
                       check: Callable[[], None] | None,
                       variance: float = 1.0,
-                      near: Callable[[np.ndarray, float], bool] | None = None
+                      near: Callable[[np.ndarray, float], bool] | None = None,
+                      under: np.ndarray | float = 0.0,
                       ) -> tuple[np.ndarray, int, bool]:
     """Solve a Le Bail partition's fixed point, in at most ``cap`` cycles.
 
@@ -1336,15 +1340,16 @@ def _newton_partition(cycle: Callable[[np.ndarray], tuple[np.ndarray, float]],
     Vardi 1982, *IEEE Trans. Med. Imaging* 1, 113).  Its fixed point is the
     minimiser of
 
-        f(I) = Σ_k A_k·I_k − Σ_i net_i·log y_i,   y = A·I,   I ≥ floor,
+        f(I) = Σ_k A_k·I_k − Σ_i n_i·log y_i,   y = b + A·I,   I ≥ floor,
 
-    with ``area`` the A_k, a convex problem.  EM reaches it at a linear rate
+    with ``counts`` the n_i, ``under`` the b_i beneath the peaks and ``area`` the
+    A_k, a convex problem wherever no n_i is negative.  EM reaches it at a linear rate
     that slows towards 1 where reflections overlap: thousands of cycles on a
     dense pattern, and a stop on the step reads a crawl as convergence.  So
     plain cycles run only until one moves :data:`LEBAIL_NEWTON_START_SHARE`,
     and projected Newton (Bertsekas 1982, *SIAM J. Control Optim.* 20, 221)
-    takes it from there on the gradient Aᵀ(1 − net/y) and the Hessian
-    Aᵀ·diag(net/y²)·A.  A reflection is held on the floor for a step where its
+    takes it from there on the gradient Aᵀ(1 − n/y) and the Hessian
+    Aᵀ·diag(n/y²)·A.  A reflection is held on the floor for a step where its
     gradient points out and a diagonal step would cross the floor; it takes a
     diagonally scaled gradient step, the rest the reduced Newton step.  An
     Armijo search runs along the projection arc (Nocedal & Wright 2006, §3.1),
@@ -1362,7 +1367,7 @@ def _newton_partition(cycle: Callable[[np.ndarray], tuple[np.ndarray, float]],
     step moves ``tol`` the distance left is of order tol², where a plain cycle
     moving ``tol`` can leave reflections hundreds of counts short.  The Newton
     decrement gᵀH⁻¹g stops it too, at :data:`LEBAIL_NEWTON_DECREMENT`·``variance`` or rounding.  Where
-    y ≈ net, H is the Poisson Fisher information of the intensities in counts,
+    y ≈ n, H is the Poisson Fisher information of the intensities in counts,
     so near the minimiser the decrement is the squared distance to it measured
     in their esds, and 2e-9 is 4.5e-5 esd.  Data scaled by c from counts scale
     the decrement by c, so ``variance`` is the data's variance per unit of
@@ -1417,15 +1422,23 @@ def _newton_partition(cycle: Callable[[np.ndarray], tuple[np.ndarray, float]],
     first = by_column.indices[np.minimum(ends[:-1], b.nnz - 1)]
     last = by_column.indices[ends[1:] - 1]
 
+    # log y is read against log n, a constant in I, so that f keeps the size of
+    # the Bragg counts and its rounding does not grow with the background
+    unit = np.where(counts > 0.0, counts, 1.0)
+
+    def curve(v: np.ndarray) -> np.ndarray:
+        y = drawn(v)
+        return y + (under if y.ndim == 1 or np.ndim(under) == 0 else under[:, None])
+
     def objective(v: np.ndarray, y: np.ndarray | None = None) -> float:
         # clamped where the cycle drops a point, so f has no step for a trial
         # that empties a point holding counts
-        y = drawn(v) if y is None else y
-        return float(area_b @ v) - float(net @ np.log(np.maximum(y, 1e-12)))
+        y = curve(v) if y is None else y
+        return float(area_b @ v) - float(counts @ np.log(np.maximum(y, 1e-12) / unit))
 
     def em(v: np.ndarray) -> np.ndarray:
-        y = drawn(v)
-        r = np.divide(net, y, out=np.zeros_like(y), where=y > 1e-12)
+        y = curve(v)
+        r = np.divide(counts, y, out=np.zeros_like(y), where=y > 1e-12)
         return np.maximum(np.divide(v * (bt @ r), area_b, out=v.copy(), where=~dead), floor)
 
     fs = objective(s)
@@ -1434,9 +1447,9 @@ def _newton_partition(cycle: Callable[[np.ndarray], tuple[np.ndarray, float]],
         if check is not None:
             check()
         run += 1
-        y = drawn(s)
+        y = curve(s)
         live = y > 1e-12
-        r = np.divide(net, y, out=np.zeros_like(y), where=live)
+        r = np.divide(counts, y, out=np.zeros_like(y), where=live)
         grad = area_b - bt @ r
         weight = np.divide(r, y, out=np.zeros_like(y), where=live)
         diag = squares @ weight
@@ -1482,8 +1495,8 @@ def _newton_partition(cycle: Callable[[np.ndarray], tuple[np.ndarray, float]],
                 trial = np.maximum(s + 0.5 ** halvings * step, floor)
                 trial[dead] = s[dead]
                 trials.append(trial)
-            curves = (drawn(trials[0])[:, None] if len(trials) == 1
-                      else drawn(np.stack(trials, axis=1)))
+            curves = (curve(trials[0])[:, None] if len(trials) == 1
+                      else curve(np.stack(trials, axis=1)))
             for halvings, trial in enumerate(trials, start=tried):
                 f_trial = objective(trial, curves[:, halvings - tried])
                 if f_trial <= fs and f_trial <= fs + 1e-4 * float(grad @ (trial - s)):
@@ -5471,12 +5484,29 @@ class CompiledModel:
         Per-hkl intensities are shared across emission lines: reflection k
         contributes through every line l with profile mass w_l·Ω_lk, so
 
-            I_k ← Σ_l Σ_i [I_k·w_l·Ω_lk,i / y_bragg,i] · max(y_obs,i − y_bkg,i, 0)
+            I_k ← I_k · Σ_l Σ_i w_l·Ω_lk,i · y_obs,i / y_calc,i
                   / Σ_l w_l·Σ_i Ω_lk,i
 
         which is a fixed point when y_obs = y_calc (Le Bail et al., 1988).  This
         *is* the Le Bail step.  Pawley mode never runs it: its intensities start
         flat at compile and the least-squares run refines them (WP-2062).
+
+        **Both patterns are whole, the background in each** (issue #1552).  MAUD's
+        Le Bail does the same by default.  GSAS-II divides the net counts
+        instead and drops those below the background, and so did rietx
+        until 1.16.  That keeps the noise above the background and loses the
+        noise below it: on simulated LaB₆ peaks of 2 000 counts over 200 the
+        intensities read 86 % high at the median, and 2 % high this way.  Emission
+        tomography meets the same bias where it zeroes subtracted counts, and
+        keeps the background in the mean to avoid it (Ahn & Fessler 2004, *IEEE
+        Trans. Med. Imaging* 23, 591).
+
+        **A fixed count, ``tol=0``, divides the net counts**, max(y_obs − y_bkg, 0)
+        over y_bragg, the Bragg part of y_calc.  It repeats what a step stored
+        before 1.12 ran, and it nears an answer in a few cycles from
+        a flat start, where the whole pattern's step needs more as the background grows.
+        A step stored by 1.12 to 1.15 ran a stop on the net counts, which is gone,
+        so a replay draws the intensities it stores.
 
         **y_bragg spans every phase, and that is what makes the partition a
         partition** (WP-1028 §(g)).  The shares Σ_p Σ_k I_k·Ω_k / y_bragg sum to
@@ -5539,7 +5569,6 @@ class CompiledModel:
             raise RuntimeError("lebail_update on a Rietveld-mode model")
         if n_cycles < 1:
             return 0, None
-        xp = get_backend()
         # clause 3, and the one thing a peak-landing member costs that a
         # background-landing one does not: a hump is inside ``background``
         # and so is subtracted for free, a peak has to be subtracted here.
@@ -5549,16 +5578,16 @@ class CompiledModel:
         for ip, cp in enumerate(self.phases):
             if cp.mode == "rietveld":
                 rest = rest - self.phase_component(ip, values)
-        net = np.asarray(xp.maximum(rest, 0.0))
         intens = [np.asarray(self.phases[ip].hkl_intensity, dtype=np.float64)
                   for ip in owners]
         ends = np.cumsum([vec.size for vec in intens])[:-1]
         x = np.concatenate(intens)
         if tol > 0.0:
             x, run, settled = self._settle_partition(
-                values, owners, x, rest, net, n_cycles, tol, check, misfit_tol)
+                values, owners, x, rest, n_cycles, tol, check, misfit_tol)
         else:
             run, settled = n_cycles, None
+            net = np.asarray(get_backend().maximum(rest, 0.0))
             terms = self._partition_terms(values, owners)
             for _ in range(n_cycles):
                 if check is not None:
@@ -5610,11 +5639,26 @@ class CompiledModel:
         return new_vectors
 
     def _settle_partition(self, values: dict[str, float], owners: list[int],
-                          x: np.ndarray, rest: np.ndarray, net: np.ndarray,
-                          cap: int, tol: float, check: Callable[[], None] | None,
+                          x: np.ndarray, rest: np.ndarray, cap: int, tol: float, check: Callable[[], None] | None,
                           misfit_tol: float) -> tuple[np.ndarray, int, bool]:
-        """:meth:`lebail_update`'s partition with a stop, from the intensities ``x``."""
+        """:meth:`lebail_update`'s partition with a stop, from the intensities ``x``.
+
+        ``rest`` is the observed pattern less every curve beneath the peaks.
+        """
         a, area = self._partition_system(values, owners)
+        sigma = np.asarray(self.sigma, dtype=np.float64)
+        weighted = np.isfinite(sigma) & (sigma > 0.0)
+        counts = np.array(self.y_obs, dtype=np.float64)
+        under = counts - np.asarray(rest, dtype=np.float64)
+        # data with a background already taken out scatter below zero.  One
+        # constant under both leaves their difference and lifts every count to
+        # zero (the shifted Poisson model; Yavuz & Fessler 1998, Med. Image
+        # Anal. 2, 369, for the form; the size is the smallest that keeps the
+        # problem convex).  A channel with no weight does not set it
+        lift = -min(0.0, float(counts[weighted].min(initial=0.0)),
+                    float(under[weighted].min(initial=0.0)))
+        counts = np.maximum(counts + lift, 0.0)
+        under = np.maximum(under + lift, 0.0)
         at = a.T        # the same arrays, read by row
 
         def cycle(x: np.ndarray) -> tuple[np.ndarray, float]:
@@ -5622,10 +5666,9 @@ class CompiledModel:
             counts that moved."""
             if check is not None:
                 check()
-            # the total Bragg curve the reflections are shares of
-            y_bragg = a @ x
-            num = x * (at @ np.divide(net, y_bragg, out=np.zeros_like(y_bragg),
-                                      where=y_bragg > 1e-12))
+            # the whole calculated pattern, which the observed one is divided by
+            y = a @ x + under
+            num = x * (at @ np.divide(counts, y, out=np.zeros_like(y), where=y > 1e-12))
             # a window with no curve over the cut anywhere needs no case of its
             # own: its intensity is at the floor, or under it
             new = np.maximum(np.divide(num, area, out=x.copy(), where=area > 0.0),
@@ -5639,19 +5682,18 @@ class CompiledModel:
         groups = [[int(off) + k for k in g]
                   for off, ip in zip(offsets, owners, strict=True)
                   for g in self.phases[ip].lattice_groups]
-        # the data's variance per unit of intensity, 1 on counts
-        sigma = np.asarray(self.sigma, dtype=np.float64)
-        weighted = np.isfinite(sigma) & (sigma > 0.0)
-        total = float(np.abs(np.asarray(self.y_obs)[weighted]).sum())
+        # the data's variance per unit of intensity, 1 on counts.  Of the lifted
+        # ones, since the solve's curvature is theirs
+        total = float(counts[weighted].sum())
         variance = float((sigma[weighted] ** 2).sum()) / total if total > 0.0 else 1.0
-        aim = np.asarray(rest, dtype=np.float64)[weighted]
+        aim = counts[weighted]
 
         def near(y: np.ndarray, fall: float) -> bool:
             misfit = (aim - y[weighted]) / sigma[weighted]
             return fall <= 2.0 * misfit_tol * float(misfit @ misfit)
 
-        return _newton_partition(cycle, x, cap, tol, area, a, net, groups, check,
-                                 variance, near if misfit_tol > 0.0 else None)
+        return _newton_partition(cycle, x, cap, tol, area, a, counts, groups, check,
+                                 variance, near if misfit_tol > 0.0 else None, under)
 
     def _partition_system(self, values: dict[str, float], owners: list[int]
                           ) -> tuple[sp.csc_matrix, np.ndarray]:
@@ -5845,8 +5887,8 @@ class CompiledModel:
 
         The 'observed' integrated intensities of McCusker et al. (1999) §6 and
         §11: the net observed counts are handed to the reflections in
-        proportion to their *calculated* profile contributions, which is the
-        same partition :meth:`lebail_update` performs — with one difference
+        proportion to their *calculated* profile contributions, which is
+        one step of the partition :meth:`lebail_update` repeats, with one difference
         that is the whole point.  Le Bail's shares come from empirical per-hkl
         intensities that the partition itself then rewrites; these come from
         the **structural model** (S·m·|F|²·P·Lp·E·A·R), so the answer says how
@@ -5883,6 +5925,23 @@ class CompiledModel:
         weight — the ``RefinementResult.ticks`` lesson (all lines, never just
         the primary) one rank down.
 
+        **The net is signed, so a weak line's I_obs can be negative** (Rietveld
+        1969, *J. Appl. Cryst.* 2, 65; the FullProf manual's eq. 3.15).  At the
+        true model each ratio then averages 1.  Zeroing the counts below the
+        background, as rietx did until 1.16 and GSAS-II does, made R_Bragg
+        read 51 % at the true model of a simulated pattern with peaks of 2 000
+        counts over 200, and 14 % signed.
+
+        **This divides net counts where the settled Le Bail partition divides
+        whole patterns, and the two answer different questions.**  At a peak of
+        height p on a background b, where the data hold (1 + δ)p, the whole ratio is
+        1 + δ·p/(p + b) and the net one 1 + δ.  An iterated share only needs the
+        right fixed point, which both have at δ = 0, and the repeated cycles make up
+        what each one falls short by.  The whole ratio is the one whose fixed point the noise does not
+        bias.  A single step is read as it stands, so the whole ratio would report
+        δ·p/(p + b) as the misfit, and R_Bragg would fall towards 0 as the background
+        rises.
+
         A reflection with W_k = 0 — a dead position off the Ewald sphere, an
         empty frozen window, or an exactly absent |F|² — has no ratio, and is
         returned as NaN in *both* arrays rather than as a zero that would enter
@@ -5893,10 +5952,12 @@ class CompiledModel:
                 "structure_intensity_partition needs calculated structure "
                 f"factors; mode is {self.mode!r}")
         bkg = np.asarray(self.background(values), dtype=np.float64)
-        # clause 3 — see ``lebail_update``; the two nets must agree or Le Bail
-        # and Pawley partition the same pattern differently
+        # clause 3 — see ``lebail_update``.  The counts beneath the peaks are the
+        # same there and here; what each does with them differs (docstring)
         extra = np.asarray(self.extra_peak_curve(values), dtype=np.float64)
-        net = np.maximum(np.asarray(self.y_obs, dtype=np.float64) - bkg - extra, 0.0)
+        # signed (issue #1552): with the counts below the background dropped,
+        # I_obs reads high at the true model, and R_Bragg with it
+        net = np.asarray(self.y_obs, dtype=np.float64) - bkg - extra
 
         # pass 1 — every phase's profiles and the *total* Bragg curve they are
         # shares of.  Per-phase denominators would issue the same counts once

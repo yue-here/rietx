@@ -1869,8 +1869,8 @@ def structure_r_factors(i_obs: np.ndarray, i_calc: np.ndarray,
     weighted fit barely constrains counts as much as one that dominates it, and
     a minor phase's windows sit under the major phase's peaks, so the counts the
     major phase failed to describe are handed out too.  Measured on 11-BM NAC
-    with its 1.34 wt % CaF₂ (WP-1069, re-measured 2026-12-25): 0.036
-    against 0.388, the whole of the impurity's misfit in four reflections at
+    with its 1.34 wt % CaF₂ (WP-1069, re-measured 2027-01-01): 0.038
+    against 0.390, the whole of the impurity's misfit in four reflections at
     I(obs)/I(calc) of 2.2 to 2.3, every
     one of them under a strong NAC peak.  The weighted variant that answers this
     (Cox & Papoular, 1996, *Mater. Sci. Forum* **228-231**, 233) is not computed
@@ -1895,9 +1895,9 @@ def structure_r_factors(i_obs: np.ndarray, i_calc: np.ndarray,
     den_b = float(np.abs(io).sum())
     r_b = float(np.abs(io - ic).sum() / den_b) if den_b > 0 else None
 
-    # |F| = √(I/m).  The partition clips the net counts at zero, so I(obs) ≥ 0
-    # and the root is always real; I(calc) = m|F|² is non-negative by
-    # construction.
+    # |F| = √(I/m).  The net counts are signed, so a weak line's I(obs) can be
+    # negative (issue #1552) and its |F| is then 0; I(calc) = m|F|² is
+    # non-negative by construction.
     f_obs = np.sqrt(np.maximum(io, 0.0) / m)
     f_calc = np.sqrt(np.maximum(ic, 0.0) / m)
     den_f = float(f_obs.sum())

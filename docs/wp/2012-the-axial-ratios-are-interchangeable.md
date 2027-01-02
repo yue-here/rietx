@@ -320,6 +320,53 @@ the declared stages", made while a closing stage redrew the answer (off by defau
 sizing floor of 0.02 is still held to 64 copies, so both build the same number. NAC on 11-BM: 2.2 and 2.3 in the example's
 fit, 4.0 and 1.9 with the ratios freed. Si 640c on 11-BM: 13.6 and 9.3.
 
+### 2027-01-01 (tied start, again) — a tied pair starts at 0.015 (ghostshift runner, branch `axial-start-2`)
+
+A tied S/L = H/L pair freed from zero now starts at 0.015, the mean of S/L's 0.02 and H/L's 0.01. It started at 0.01
+since 2026-12-26 (the entry below). That number was chosen on DRX_33, whose failure from 0.02 was the cap of 64
+integration points, since lifted. Untied pairs start where they did.
+
+**Cause.** Where the model misses the peak shape, χ² along a tied S/L can have a second minimum at 0, or a flat stretch.
+On CPD brucite, with everything else refitted, it rises from 0 to about 0.014 and then falls to 0.030. A start below the rise
+ends on 0, and both answers say `converged`. The stop rule of PR #2775 changes neither: the fall it predicts there is under
+1e-6 of χ².
+
+**Measured**, all on development data. 64 nonmagnetic patterns (laboratory, 11-BM, NSLS, ESRF, neutron), widths and cell
+set from each pattern, up to five plan and mode pairs, 286 in all, tied starts of 0.005 to 0.04:
+
+- No fit was lost from any start. DRX_33 and the other low-angle synchrotron scans give one answer from all of them, since
+  `axial_start_scale` shrinks the start there.
+- Under the two lab presets four patterns depend on the start, all laboratory ones. Rwp and S/L, by Pawley under `lab_bragg_brentano`:
+
+| pattern | 0.01 | 0.015 | 0.02 | 0.03 |
+|---|---|---|---|---|
+| CPD brucite | 0.1618, 0 | 0.1254, 0.0302 | 0.1254, 0.0302 | 0.1255, 0.0302 |
+| round-robin ceria, Cu Kα1 | 0.0582, 0.002(222) | 0.0573, 0.0198(4) | 0.0573, 0.0198(4) | 0.0573, 0.0198(4) |
+| CPD mixture 1b | 0.1204, 0.0068(50) | 0.1204, 0.0068 | 0.1206, 0.0201(17) | 0.1183, 0.0341(5) |
+| CPD corundum | 0.1297, 0 | 0.1297, 0 | 0.1297, 0 | 0.1311, 0.0347(7) |
+
+- Brucite and the ceria each change between 0.0125 and 0.015, in 45 of 45 starting widths, backgrounds and cells, by Pawley.
+  The ceria does so under `lab_bragg_brentano`. Under a plan that ends on the axial stage it reads 0.0199 from every start.
+- Eleven other CPD patterns read S/L 0.029 to 0.033 from every start. One diffractometer has one axial geometry, so an S/L of 0
+  on brucite, corundum or mixture 1b is unlikely. That is an inference, with no independent measurement of the slits.
+- Brucite's cell does not choose: a is 3.14806(29) Å at S/L 0, 3.14973(13) at 0.030, and 3.14714 in mixture 2.
+- Brucite by Rietveld with no texture, a poor model at Rwp 0.46 to 0.55, still ends at 0 from 0.015 and from 0.02.
+- 144 simulated patterns with the right model, true S/L 0 to 0.045: one answer from 0.01 to 0.04.
+- 50 Co3O4 D1B fits begun 10 to 20 times too narrow: 19 lost from 0.01, 0.015 and 0.02 alike, and 1 from 0.03 and 0.04.
+  Without the scale the losses are 1 from 0.02 and 17 from 0.03, so the rescue looks like luck. The tied start is no cure for a
+  wrong starting width.
+
+**Settled by Claude** under the maintainer's delegation of 2026-12-27 ("Axial start size"), with a blind `decision-check`, which picked
+0.015 as a close call over 0.02. 0.015 keeps the pair's sum at the 0.03 that `axial_start_scale` sizes, and adds no constant.
+0.02 clears the rise by more, and its tail is 1.8 times that size. 0.03 is near the laboratory's own S/L and was dropped on the cell.
+On corundum and mixture 1b it gives the other patterns' S/L and displacement, but a lands 2 to 3 esd below its value in seven mixtures (4.7579 Å), with
+the zero shift outside theirs. So those two patterns still end at or near 0.
+
+**Not fixed.** A plan of the caller's own that ends on the axial stage, with no closing stage, cuts its last windows at the start.
+SRM 660c then ends at S/L 0.0303(2) from 0.005 to 0.02, and at 0.0313 with a closing stage. The two lab presets do not.
+
+`AXIAL_START_TAIL_FWHM` keeps its 1. Brucite and the ceria start at 0.015 from 0.5 to 10, and end near 0 from 0.1 and 0.25.
+
 ### 2026-12-26 (tied start) — a tied pair starts at 0.01 (ghostshift runner, branch `upgrade-rehearsal-1226`)
 
 A tied S/L = H/L pair that a stage frees from zero now starts at 0.01. It started at 0.02. On eight real patterns
