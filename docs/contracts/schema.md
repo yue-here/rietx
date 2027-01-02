@@ -1616,3 +1616,8 @@ Also in 0.65 (WP-2113): ``PawleyValidation.background_terms``, the Chebyshev ter
 ``index_pattern``, which runs it once for every candidate, and on ``PawleyValidation`` from a
 direct ``validate_by_pawley``.  All three are additive and ``None`` by default, when the
 background was fitted as declared.  An older build refuses a document carrying any of the keys.
+
+Also in 0.65 (WP-2427): ``ShiftTemplateFit.stderr`` and ``.r2`` can be ``None``, where they
+were 0 and nothing had been computed.  ``stderr`` is ``None`` where fewer than two reflection
+pairs agree, and ``r2`` from reflection pairs and where every shift is 0.  A stored 0 still
+opens and keeps its value.  An older build refuses a record holding the ``None``.

@@ -512,8 +512,8 @@ Each `ShiftTemplateFit` carries:
 |---|---|
 | `ShiftTemplateFit.name` | the template |
 | `ShiftTemplateFit.coefficient` | its amplitude in ° 2θ: z, s in s·cos θ, or t in t·sin 2θ |
-| `ShiftTemplateFit.stderr` | the amplitude's standard error |
-| `ShiftTemplateFit.r2` | R² of the template alone; 0 on the pair road, where it has no meaning |
+| `ShiftTemplateFit.stderr` | the amplitude's standard error; `None` on the pair road where fewer than two pairs agree |
+| `ShiftTemplateFit.r2` | R² of the template alone; `None` on the pair road, where it has no meaning, and where every deviation is 0 |
 | `ShiftTemplateFit.residual_ss` | weighted residual sum of squares against references; on the pair road, 1 over the template's clustered pair count, so smaller is better on both |
 
 Against references, `separable` holds when the runner-up leaves more than twice the best template's residual sum of squares.

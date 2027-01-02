@@ -77,6 +77,13 @@ settled. The build had refused it. It opens on the image an earlier release fitt
 restraint, the codes and the choice. The ground is his ruling of 2026-11-03, "old files must always open". The alternative was to keep the refusal, as
 Mike's first review of the question said to. It never guesses, but the file then opens only after its JSON is edited by hand.
 
+**Settled by Claude on Yue's criterion of 2027-01-02: new Stephens terms stay left to the plan.** Asked whether they should
+start fixed where a person had fixed `lor_strain`, he leaned to "the option least confusing for agents". That is today's behaviour. An
+agent adds the block with `StephensStrain.isotropic(ppm, cell, vary=None)`, whose docstring says the plan frees it, and passes
+`vary=False` there to hold it. `Phase._one_strain_model` tells it to set `lor_strain.vary=False` first, so that fix is a step of the
+recipe. Starting the terms fixed would make the documented recipe refine nothing. It adds no code. The alternatives are in
+the 2027-01-02 entry below.
+
 ## Non-goals
 
 - The nearest-image default, a restraint that names no image. It is unchanged.
@@ -110,7 +117,7 @@ documents opens on its old contact or is named.
 
 ## Handover log
 
-- **2027-01-02** — follow-up 7 below, a fixed isotropic strain replaced by a Stephens block, was looked at and not built. It waits on Yue.
+- **2027-01-02** — follow-up 7 below, a fixed isotropic strain replaced by a Stephens block, was looked at and not built. It waited on Yue; settled the same day (§ Ruling).
   - *Why it is his.* `docs/rulings.md` says a ruling applies to the case it was given for, and widening one goes to him. The
     answer of 2026-12-31 names Biso and its tensor. A blind `decision-check` sent the call to him on that ground.
   - *Where the pairs differ.* The GUI writes the fixed Biso into the tensor, so the fix holds the same displacement. A

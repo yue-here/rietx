@@ -1776,10 +1776,11 @@ class ShiftTemplateFit(Base):
     stderr
         The standard error of ``coefficient``, in degrees 2θ. It comes from the
         scatter of the lines about the template, or of the reflection pairs that
-        agree. 0 where fewer than two pairs do, which is not a precision.
+        agree. ``None`` where fewer than two pairs do, since one pair has no scatter.
     r2
         The share of the lines' weighted squared shifts that the template accounts
-        for, from 0 to 1. 0 from reflection pairs, which do not compute it.
+        for, from 0 to 1. ``None`` from reflection pairs, which do not compute it, and
+        where every shift is exactly 0, which leaves nothing to account for.
     residual_ss
         What the template leaves. It is the sum over the lines of the squared shift
         left, each divided by its squared esd, and has no unit. From reflection
@@ -1789,8 +1790,8 @@ class ShiftTemplateFit(Base):
 
     name: str
     coefficient: float
-    stderr: float
-    r2: float
+    stderr: float | None
+    r2: float | None
     residual_ss: float
 
 
