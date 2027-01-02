@@ -66,6 +66,7 @@ from ..crystallography.symmetry import (
     resolve_group,
 )
 from ..crystallography.twins import applied_twin_merges
+from ..model.geometry import VARIANCE_CANCELLATION_FLOOR
 from ..schemas.common import Diagnostic
 from ..schemas.results import (
     MicroabsorptionCorrection,
@@ -73,6 +74,7 @@ from ..schemas.results import (
     QuantitativePhaseAnalysis,
 )
 from ..schemas.structure import Structure, is_scaffold_phase
+from . import lapack
 
 
 def atomic_weight(species: str) -> float:
@@ -293,6 +295,19 @@ def weight_fractions(zmv, scales, scale_cov=None, *, with_covariance=False):
     are ``None`` when ``scale_cov`` is ``None`` or carries no variance (no scale
     was freed) — an all-zero block is absence of information, not σ(W) = 0.
 
+    **A fraction the model sets by definition has no esd either** (#1600): a
+    lone phase is 100 % whatever its scale does, and phases whose scales are
+    tied in a fixed ratio have the fractions it gives.  The scales
+    have variance there and J·Cov(S)·Jᵀ cancels, to zero or to roundoff (σ up
+    to 3e-11 over fifteen tied fits), which would read as a fraction known
+    exactly.  The test is the one :mod:`~rietx.model.geometry` puts on a
+    symmetry-fixed angle: a variance within
+    :data:`~rietx.model.geometry.VARIANCE_CANCELLATION_FLOOR` of its own
+    quadratic form's absolute terms, |J|·|Cov(S)|·|J|ᵀ, or an esd under the
+    last digit of a fraction of one.  Both esds are then ``None`` where every
+    fraction is so; where only some are, those read ``nan`` in both, and in
+    their row and column of ``Cov(W)``.
+
     ``with_covariance=True`` appends a fourth element, the full correlated
     ``Cov(W)`` (``None`` exactly when the esds are), whose diagonal is
     ``sigma_corr²``; its rows sum to zero because W sums to one.  The first
@@ -314,9 +329,17 @@ def weight_fractions(zmv, scales, scale_cov=None, *, with_covariance=False):
         return none
     jac = (np.diag(zmv) - np.outer(w, zmv)) / total
     cov_w = jac @ cov @ jac.T
+    terms = lapack.quadratic_forms(np.abs(jac), np.abs(cov))
+    defined = np.diag(cov_w) <= np.maximum(VARIANCE_CANCELLATION_FLOOR * terms,
+                                           np.finfo(np.float64).eps ** 2)
+    if defined.all():
+        return none
     sigma_corr = np.sqrt(np.maximum(np.diag(cov_w), 0.0))
     cov_w_indep = jac @ np.diag(np.diag(cov)) @ jac.T
     sigma_indep = np.sqrt(np.maximum(np.diag(cov_w_indep), 0.0))
+    if defined.any():
+        sigma_corr[defined] = sigma_indep[defined] = np.nan
+        cov_w[defined, :] = cov_w[:, defined] = np.nan
     if with_covariance:
         return w, sigma_corr, sigma_indep, cov_w
     return w, sigma_corr, sigma_indep
@@ -332,7 +355,8 @@ def mole_fractions(per_cell, scales, scale_cov=None):
     :func:`weight_fractions` takes with Z·M·V in that place, so its Jacobian
     and its ``(x, sigma_corr, sigma_indep)`` return carry over unchanged:
     J·Cov(S)·Jᵀ over the correlated scale block, and both esds ``None``
-    where that block carries no variance.  The cell volume enters as a
+    where that block carries no variance or the fractions are set by
+    definition.  The cell volume enters as a
     constant, as the cell mass and volume do for W.
     """
     return weight_fractions(per_cell, scales, scale_cov)
@@ -687,7 +711,7 @@ def compute_qpa(structure: Structure, values: dict[str, float],
     measured = [ip for ip in range(len(structure.phases)) if ip not in skip]
     w_of: dict[int, float] = {}
     sigma_of: dict[int, float] = {}
-    # Cov(W) in phase order; stays None wherever the esds do (no scale esds,
+    # Cov(W) in phase order; stays None where every esd does (no scale esds,
     # a blind scale, or a fraction that is a definition, not a measurement)
     covariance: list[list[float | None]] | None = None
     definitional = False     # W = 1 by definition, not from the scales
@@ -712,18 +736,22 @@ def compute_qpa(structure: Structure, values: dict[str, float],
             scale_cov, with_covariance=True)
         w_of = {ip: float(w[k]) for k, ip in enumerate(measured)}
         if sigma_corr is not None:
-            sigma_of = {ip: float(sigma_corr[k]) for k, ip in enumerate(measured)}
-            # an unmeasured phase's row and column carry no number (None),
-            # never a zero that would read as a fraction known exactly
-            slot = {ip: k for k, ip in enumerate(measured)}
+            # a fraction set by definition is left out (nan there, #1600)
+            sigma_of = {ip: float(sigma_corr[k]) for k, ip in enumerate(measured)
+                        if not math.isnan(sigma_corr[k])}
+            # a phase with no fraction, or none with an esd, carries no number
+            # in its row and column (None), never a zero that would read as a
+            # fraction known exactly
+            slot = {ip: k for k, ip in enumerate(measured) if ip in sigma_of}
             covariance = [
                 [float(cov_w[slot[ip], slot[jp]])
                  if ip in slot and jp in slot else None
                  for jp in range(len(structure.phases))]
                 for ip in range(len(structure.phases))]
-        share_of = calibration_shares(w_of, {ip: calibration_rel[ip]
-                                             for ip in measured
-                                             if ip in calibration_rel})
+        # no constant moves a fraction of 1 or 0, so it takes no share of one
+        share_of = {ip: share for ip, share in calibration_shares(
+                        w_of, {ip: calibration_rel[ip] for ip in measured
+                               if ip in calibration_rel}).items() if share > 0.0}
 
     # Mole fractions (WP-1340): the same partition of the same scales, per
     # unit cell always, per formula unit only where every measured phase's Z
@@ -775,7 +803,7 @@ def compute_qpa(structure: Structure, values: dict[str, float],
                      if ip in massive},
                     {} if sx is None
                     else {ip: float(sx[k]) for k, ip in enumerate(measured)
-                          if ip in massive})
+                          if ip in massive and not math.isnan(sx[k])})
         x_cell, x_cell_sigma = partition(
             [zmvs[ip].cell_volume if ip in massive else 0.0 for ip in measured])
         if not withheld:

@@ -1,6 +1,6 @@
 # WP-2073 — The QPA record says what its fraction rests on, and QPA at given values has a route
 
-Milestone: unscheduled · Status: 🔄 2026-12-31 — every task is done, and #1653's three points are on `main`; open: a file for the covariance matrix and what a series table says beside a fraction (both Yue's), and #1600's items 1, 2 and 5 and the reader's half of item 3 (Yue's)
+Milestone: unscheduled · Status: 🔄 2027-01-02 — every task is done, and #1653's three points are on `main`; a fraction set by definition has no esd (#1600 item 5, 2027-01-02); open: a file for the covariance matrix and what a series table says beside a fraction (both Yue's), and #1600's items 1 and 2 and the reader's half of item 3 (Yue's)
 Track: Render what the fit already knows
 Depends on: — (2060 soft: a one-sided limit for a sub-3σ phase is its profile interval)
 Priority: P2 2026-12-24 — was P3: an absent phase over nearly the cell of a real one, with its scale held, takes 26 to 29 wt% with no finding (`### Inherited`, 2026-12-24); the row and the table's caveat now name the held scale
@@ -245,7 +245,7 @@ The 1b docs recipe rests on one synthetic family and says so.
   #1598's); the writer derives Z from the composition; `FractionProfile` carries weight
   fractions only. Items 3 and 4 are reader and writer output, settled per change; item 5
   is one convention for all three esds, and the CLAUDE.md rule that an unmeasurable
-  quantity is absent rather than zero bears on it.
+  quantity is absent rather than zero bears on it. *Item 5 done 2027-01-02.*
 
 ## Non-goals
 
@@ -309,6 +309,48 @@ caveat. A QPA at given values with a supplied scale covariance reproduces the fi
   numbers. Not re-read in triage.
 
 ## Handover log
+
+- **2027-01-02** — A weight fraction that the model sets by definition now has no esd. The only phase of a model read
+  100 % ± 0, and two phases with tied scales read the tie's fractions with an esd near 1e-19. On a contributor's made
+  mixture such a fraction was 8 wt% from the truth. Item 5 of #1600 is done. By a ghostshift runner, branch
+  `fraction-esd-by-definition`.
+
+  *What changed.* `weight_fractions` asks of each fraction what `model/geometry.py` asks of an angle fixed by symmetry:
+  is J·Cov·Jᵀ within `VARIANCE_CANCELLATION_FLOOR` (1e-12) of its own absolute terms. Where it is, the esd is `None`,
+  and so are that phase's row and column of `weight_fraction_covariance`. `mole_fractions` inherits it.
+  `SeriesResult.qpa_trajectory`, the two CSV writers, the printed summary and the browser page already read `None` as
+  absent.
+
+  | case | fraction | esd on `main` | esd now |
+  |---|---|---|---|
+  | both scales free, truth 50.26 % | 50.62 % | 0.22 % | 0.22 % |
+  | tied at 1.4, the true ratio | 50.26 % | 0.0 | `None` |
+  | tied at 1.0 | 58.59 % | 6.2e-19 | `None` |
+  | one phase | 100 % | 0.0 | `None` |
+  | three phases, two tied | measured | a number | the same number |
+
+  The made mixture is the contributor's, and their 15 tied fits gave esds from 0 to 3e-11.
+
+  *Measured: the number borrowed.* Over 200 000 random mixtures of 2 to 6 phases, the relative variance was at most
+  2.3e-16 with every scale tied and at least 1.1e-4 with the scales free and correlated at random. Two scales correlated
+  at 1 − 1e-9 give 5e-10 and keep their esds. An esd the floor drops is under 5e-7 of the largest relative scale esd
+  (the generality judge's algebra, checked by hand), so no number is new. The audit row names its second reader.
+
+  *Measured: nothing else moved.* The round robin, the LaB6 and cBN mixtures, `test_qpa.py` and `test_ponkcs.py` ran on
+  `main` and on the branch with every QPA record written out. 333 rows are equal to the bit and four lost an esd. Those
+  four are two tied fits, which had 0.0 or 9e-13.
+
+  *Siblings found.* (1) `weight_fraction_calibration_stderr` was 0.0 for a lone calibrated phase and for a phase at zero
+  scale, and is `None`. A tied mixture keeps it, since the constant still moves its fractions. (2) A history step that
+  lost some other esd said of a lone phase that its esd "is not known". It asks now whether the scales' covariance was
+  lost. `Refinement.qpa(scale_cov=...)` said that its absent esds came from the matrix supplied, which `/code-review`
+  found. (3) `FractionProfile.excess` divides by the esd, so a tied fit's 6e-19 gave an enormous excess. It is now `None`.
+
+  *Settled by Claude under CLAUDE.md § Invariants ("a quadratic form cancelling to zero" is absent, never zero) and
+  Design Rule 4, blind-checked, all clear calls.* `None` and no diagnostic (alternative: 0.0 exactly, or a
+  `conditional_on` entry, which this file says a tied scale must not get). Geometry's test (alternative: reading the
+  ties, which is wrong for a tie with an offset). The matrix agrees with the esds (alternative: keep its zeros). The
+  status line above said item 5 was Yue's. The check found no written trigger that sends it there.
 
 - **2026-12-31** — The issue on fraction fields that did not travel (#1653) is answered on `main` already: the exported
   fraction table, the series curve and the project dialog each do what it asked. One place it did not name still

@@ -4445,14 +4445,16 @@ def test_checkout_moves_the_working_state_and_branch_names_the_fork(
     assert result["unwritable"] == {}
     assert any(r["esd"] for r in payload["parameters"])
     # an esd built from several parameters is computed for whoever states it
-    # (WP-1990): the fraction's was lost at every move
+    # (WP-1990): the scales' covariance was lost at every move
     assert result["esds_due"]
     whole = client.get("/api/result/whole")[1]
     # its Rwp is its own curve's, as a fit's is, and not the one the stage
     # recorded on the windows it started from
     assert whole["node_id"] == head_before
     assert whole["statistics"]["rwp"] == own_rwp
-    assert whole["qpa"]["phases"][0]["weight_fraction_stderr"] is not None
+    assert whole["qpa"]["scale_cov"][0][0] > 0.0
+    # this project has one phase, and its 100 % is not a measurement (#1600)
+    assert whole["qpa"]["phases"][0]["weight_fraction_stderr"] is None
     # and so is the report's share of a structural parameter that the
     # background could take, which no step stores
     evidence = client.get("/api/report")[1]["report"]["background"]
@@ -6724,6 +6726,12 @@ def test_a_derived_curve_carries_its_second_walk():
     assert rows["qpa.LaB6"]["gap_at"]["label"] == "T500"
     assert rows["r_bragg.LaB6"]["backward"] == [0.07] * 3
     assert rows["r_bragg.LaB6"]["n_sigma"] is None
+    # a fraction the model sets by definition has no esd, so its gap has no size
+    _with_fraction(forward.entries, [0.9, 0.5, 0.11], esd=None)
+    _with_fraction(backward.entries, [0.9, 0.5, 0.0], esd=None)
+    rows = {r["path"]: r for r in series_mod.trajectories(_with_gaps(forward, backward), backward)}
+    assert rows["qpa.LaB6"]["stderr"] == [None] * 3
+    assert rows["qpa.LaB6"]["n_sigma"] is None
 
 
 def test_rejected_is_the_librarys_quarantine_test_not_a_status_read():

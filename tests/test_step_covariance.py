@@ -181,6 +181,22 @@ def test_an_esd_the_step_does_not_confirm_is_absent(mixture):
         recorded["phases.1.scale"] = kept
 
 
+def test_a_lost_esd_elsewhere_does_not_call_a_definition_unknown():
+    """A lone phase is 100 % by definition (#1600).  Its absent esd was not lost
+    with the esd the step could not confirm."""
+    data = synthesize()
+    ref = rx.Refinement(*perturbed_models())
+    ref.fit(data, plan=_plan(STAGES[:2]))
+    node_id = ref._head_id
+    ref.history[node_id].metrics.stderr["phases.0.cell.a"] *= 1.05
+    result = _redrawn(ref, data, node_id)
+    assert result._derived_esds_lost
+    assert result.cell_volumes[0].stderr is None
+    assert result.qpa.scale_cov is not None
+    assert result.qpa.phases[0].weight_fraction_stderr is None
+    assert result.qpa.esd_basis is None
+
+
 def test_a_step_that_held_a_phase_it_could_not_see():
     """``free_paths`` lists the held cell; the covariance is taken without it."""
     structure, ins = _absent_phase_inputs()

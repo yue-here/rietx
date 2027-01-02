@@ -161,7 +161,7 @@ def test_the_calibrated_phase_measures_another_mixture(calibration, scales, seed
     _assert_calibration_share(result.qpa, cal)
 
 
-def _assert_calibration_share(qpa, cal):
+def _assert_calibration_share(qpa, cal, *, scales_esd=True):
     """The constant's share of each fraction's esd, by hand and by difference.
 
     By hand: σ(c)/c times W_α(1 − W_α) for the calibrated phase and W_α·W_p
@@ -184,7 +184,30 @@ def _assert_calibration_share(qpa, cal):
     dw = (fractions(cal.cell_mass + h) - fractions(cal.cell_mass - h)) / (2 * h)
     np.testing.assert_allclose(got, np.abs(dw) * cal.stderr, rtol=1e-6)
     # beside the scales' esd, never folded into it
-    assert all(r.weight_fraction_stderr is not None for r in rows)
+    assert all((r.weight_fraction_stderr is not None) is scales_esd for r in rows)
+
+
+def test_a_calibrated_phase_alone_takes_no_share_from_its_constant(calibration):
+    """100 % whatever the constant is, so there is no esd of 0 to read."""
+    _p, _h, held, _r, cal, _d = calibration
+    qpa = compute_qpa(Structure(phases=[cal.calibrated_phase]), held._answer["values"],
+                      np.array([[1e-12]]))
+    row, = qpa.phases
+    assert row.weight_fraction == 1.0
+    assert row.weight_fraction_stderr is None
+    assert row.weight_fraction_calibration_stderr is None
+
+
+def test_a_tied_mixture_keeps_the_share_its_constant_gives_it(calibration):
+    """The tie sets the scales' ratio and the constant still moves the fractions,
+    so the share is a number where the scales' esd is none."""
+    _p, _h, held, _r, cal, _d = calibration
+    s0, s1 = (held._answer["values"][f"phases.{k}.scale"] for k in (0, 1))
+    column = np.array([1.0, s1 / s0])
+    qpa = compute_qpa(Structure(phases=[cal.calibrated_phase, held.structure.phases[1]]),
+                      held._answer["values"], np.outer(column, column) * (0.01 * s0) ** 2)
+    assert [r.weight_fraction_stderr for r in qpa.phases] == [None, None]
+    _assert_calibration_share(qpa, cal, scales_esd=False)
 
 
 def test_the_calibration_share_is_present_exactly_where_a_constant_is_measured(calibration):
