@@ -117,6 +117,18 @@ documents opens on its old contact or is named.
 
 ## Handover log
 
+- **2027-01-02** — follow-up 6 below is built (branch `small-fixes-0102b`). A tensor read from a TOPAS file leaves its Biso to the plan
+  when it is switched off, where the Biso came back looking fixed by a person. The CIF and Jana readers already wrote it so, and no
+  other reader builds a tensor.
+  - *No fit moves.* With the tensor on, three plans on a two-atom synthetic pattern gave the same free rows, holds, values, esds, Rwp and
+    messages from a Biso at `False` and at `None`.
+  - *Settled by Claude under the ruling of 2026-12-31, with a blind check that picked the same:* the recipe in `help.py` changes a Biso
+    only where it is set to refine (`None if atom.biso.vary else atom.biso.vary`), as the GUI's switch does. A plain `None`, which the
+    follow-up proposed, would release a Biso a person had fixed when the recipe runs inside an edit. Writing nothing was the smaller
+    option; the printed line would then raise on a refined Biso.
+  - `Atom`'s refusal of a tensor beside a refined Biso says `biso.vary=None`. `Phase._one_strain_model` still says
+    `lor_strain.vary=False`, since the 2027-01-02 settlement above rests on it.
+
 - **2027-01-02** — follow-up 7 below, a fixed isotropic strain replaced by a Stephens block, was looked at and not built. It waited on Yue; settled the same day (§ Ruling).
   - *Why it is his.* `docs/rulings.md` says a ruling applies to the case it was given for, and widening one goes to him. The
     answer of 2026-12-31 names Biso and its tensor. A blind `decision-check` sent the call to him on that ground.
