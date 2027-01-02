@@ -124,6 +124,21 @@ issue #113 saying its (a) slice landed — #113 stays open for the fenced
 
 ## Handover log
 
+### 2027-01-02 — a number that is no width is refused by name (ghostshift runner, branch `small-fixes-0102b`)
+
+`constant_wavelength_neutron(fwhm_deg=-0.3)` built the same instrument as 0.3, because `w` is the width's square. It now raises
+before the square is taken. Zero, nan, infinity and a width outside `w`'s box raised already, in pydantic's words about `w`; they now
+name `fwhm_deg` and the range. No file reader passes a width, so no file is refused that `main` reads.
+
+*Settled by Claude under Rule 4, "A new API"*, with a blind `decision-check` that agreed on every line but the last:
+
+- `StephensStrain.isotropic` squares its argument too, and refuses a negative, infinite or nan strain. It keeps 0, the zero block
+  that `Stage.strain_seed` lifts before a fit.
+- `ProfileTCHZ.coarse` refuses what it refused, and now names the width. The check proposed this; my first list left it out.
+- `delta_q_fwhm` and `apparent_size` still take an infinite width and return its limit. Nothing in `src` calls them.
+
+*Not built.* A negative `Stage.strain_seed` is ignored without a word, and `StageSpec.strain_seed` has no `ge=0` where its neighbours do.
+
 ### 2027-01-01 — a neutron instrument with no width given starts at 0.5° (ghostshift runner, PR #2776)
 
 A neutron refinement set up without a peak width now finds its lines. Before, it started from a synchrotron's width, and
