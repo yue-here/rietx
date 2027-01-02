@@ -18,6 +18,7 @@ import pytest
 import rietx as rx
 from rietx.schemas import PatternData, Structure
 from rietx.schemas.structure import (
+    AnisoU,
     BondRestraint,
     ExpressionRestraint,
     LinearRestraint,
@@ -409,8 +410,172 @@ def test_a_merge_reads_a_value_onto_its_own_phase(change, name):
 
 def test_a_merge_gives_a_new_phase_nothing():
     ref, _, other = _branched(_replace)
-    ref.merge(other, prefer="ours")
+    with pytest.warns(UserWarning, match=r"left out values .* phases\.1\.lor_size"):
+        ref.merge(other, prefer="ours")
     assert _sizes(ref) == {"A": 0.0, "C": 0.0}
+
+
+def test_a_merge_names_a_phase_only_the_other_side_has():
+    ref = _model(history=True)
+    data = _pattern(ref)
+    ref.run_stage(data, SCALES)
+    shared = ref._head_id
+    _edit(ref, lambda phases: phases.append(_c()))
+    other = ref._head_id
+    ref.checkout(shared)
+    ref.set_values({SIZE: 0.25})
+    with pytest.warns(UserWarning, match=r"no such parameter: phases\.2\.\* \('C'\)\. The"):
+        ref.merge(other, prefer="ours")
+    assert [p.name for p in ref.structure.phases] == ["A", "B"]
+
+
+def _merged(ours, theirs, prefer="ours", start=None) -> tuple[rx.Refinement, list[str]]:
+    """A merge of two branches from one fitted step, and what it warned."""
+    ref = _model(history=True)
+    if start is not None:
+        start(ref.structure.phases[1])
+    ref.run_stage(_pattern(ref), SCALES)
+    shared = ref._head_id
+    theirs(ref)
+    other = ref._head_id
+    ref.checkout(shared)
+    ours(ref)
+    with warnings.catch_warnings(record=True) as said:
+        warnings.simplefilter("always", UserWarning)
+        ref.merge(other, prefer=prefer)
+    return ref, [str(w.message) for w in said]
+
+
+def _tie_size(ref):
+    ref.tie(SIZE, "phases.0.lor_size", scale=0.5)       # both 0, so the tie moves no value
+
+
+def _tie_size_by_formula(ref):
+    ref.add_variable("v", 0.0)
+    ref.tie(SIZE, expression="2 * v")
+
+
+@pytest.mark.parametrize("prefer", ["ours", "theirs"])
+@pytest.mark.parametrize("tied", [_tie_size, _tie_size_by_formula])
+def test_a_merge_names_a_value_that_a_tie_of_the_preferred_side_sets(prefer, tied):
+    """The value went onto the tied size, and the next verb wrote the tie's over it in silence."""
+    sides = [tied, lambda ref: ref.set_values({SIZE: 0.25})]
+    ref, (said,) = _merged(*sides[::1 if prefer == "ours" else -1], prefer=prefer)
+    assert f"ties the parameter to others: {SIZE}. The paths are" in said
+    assert ref.structure.phases[1].lor_size.value == 0.25      # the merged model is as before
+    ref.set_values({"phases.0.scale": 1.1})
+    assert ref.structure.phases[1].lor_size.value == 0.0
+
+
+def _orthorhombic(phase):
+    phase.space_group = "P m m m"
+
+
+def _orthorhombic_tensor(phase):
+    _orthorhombic(phase)
+    phase.atoms[1].aniso = AnisoU.from_values((0.01, 0.01, 0.01, 0.0, 0.0, 0.0))
+
+
+def _cubic(ref):
+    _edit(ref, lambda phases: setattr(phases[1], "space_group", "P m -3 m"))
+
+
+def _narrow(ref):
+    _edit(ref, lambda phases: setattr(phases[1].lor_size, "max", 0.1))
+
+
+#: start, what the preferred side changed, what the other set, the table's reason, and
+#: a value the preferred side can hold
+REFUSED = {
+    "cell": (_orthorhombic, _cubic, {"phases.1.cell.b": 3.7},
+             "ties phases.1.cell.b to a by symmetry", {"phases.1.cell.a": 3.7}),
+    "tensor": (_orthorhombic_tensor, _cubic, {"phases.1.atoms.O1.adp.1": 0.02},
+               "not compatible with the site symmetry", {"phases.1.atoms.O1.adp.0": 0.02}),
+    "limit": (None, _narrow, {SIZE: 0.25}, "breaks its own bounds", {SIZE: 0.1}),
+}
+
+
+@pytest.mark.parametrize("prefer", ["ours", "theirs"])
+@pytest.mark.parametrize("case", REFUSED)
+def test_a_merge_its_table_refuses_moves_nothing(case, prefer, tmp_path):
+    """The merge was recorded, and the next call raised.  It is refused as ``edit``
+    refuses a model (WP-1035), and both ways on that it names work."""
+    start, kept_side, moved, reason, can_hold = REFUSED[case]
+    log = tmp_path / "fit.jsonl"
+    ref = _model(history=log)
+    if start is not None:
+        start(ref.structure.phases[1])
+    ref.run_stage(_pattern(ref), SCALES)
+    shared = ref._head_id
+    sides = [kept_side, lambda ref: ref.set_values(moved)][::1 if prefer == "ours" else -1]
+    sides[1](ref)
+    other = ref._head_id
+    ref.checkout(shared)
+    sides[0](ref)
+    here = ref._head_id
+    structure, before, text = ref.structure, ref.snapshot(), log.read_bytes()
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        with pytest.raises(ValueError, match=reason) as refused:
+            ref.merge(other, prefer=prefer)
+    said = str(refused.value)
+    assert said.startswith(f"the merge of {other} into {here} is refused")
+    assert ref.structure is structure and ref.snapshot() == before
+    assert (ref._head_id, ref.history.head) == (here, here)
+    assert log.read_bytes() == text
+    ref.parameters()
+
+    swap = "theirs" if prefer == "ours" else "ours"
+    assert f"prefer={swap!r}" in said
+    kept = here if prefer == "ours" else other
+    if prefer == "theirs":
+        assert f"checkout({kept!r})" in said
+        ref.checkout(kept)
+    ref.set_values(can_hold)
+    ref.parameters()
+    ref.checkout(here)
+    with warnings.catch_warnings():     # a cubic tensor has one pattern of its own
+        warnings.filterwarnings("ignore", "the merge left out values")
+        ref.merge(other, prefer=swap)
+    values = {r.path: r.value for r in ref.parameters()}
+    assert {p: values[p] for p in moved} == pytest.approx(moved)
+
+
+def test_a_merge_says_nothing_of_a_tie_that_gives_the_merged_value():
+    def tied_and_moved(ref):
+        _tie_size(ref)
+        ref.set_values({"phases.0.lor_size": 0.3})
+
+    ref, said = _merged(_tie_size, tied_and_moved)
+    assert said == [] and ref.structure.phases[1].lor_size.value == pytest.approx(0.15)
+
+
+def test_a_merge_says_nothing_of_a_coordinate_whose_displacement_is_tied():
+    """A tied displacement is counted from the coordinate the model holds, so the merged place stands."""
+    def orthorhombic(phase):
+        phase.space_group, phase.atoms[1].x.value = "P m m m", 0.3
+
+    def tied(ref):
+        ref.add_variable("shift", 0.0)
+        ref.tie("phases.1.atoms.O1.dof.0", "vars.shift")
+
+    ref, said = _merged(tied, lambda ref: ref.set_values({"phases.1.atoms.O1.dof.0": 0.01}),
+                        start=orthorhombic)
+    ref.set_values({"phases.0.scale": 1.1})
+    assert said == [] and ref.structure.phases[1].atoms[1].x.value == pytest.approx(0.31)
+
+
+def test_a_merge_names_only_what_a_users_tie_sets():
+    """A moment's component is computed from its modulus and angles, and cubic ``b`` from ``a``.
+    Neither is a tie a caller declared, so a value given to one is not named."""
+    ref = _model("tie")
+    phase = ref.structure.phases[0]
+    phase.magnetic_symmetry, phase.space_group, phase.atoms[0].species = "1.1", "P 1", "Mn"
+    phase.atoms[0].moment = rx.Moment.from_values((0.0, 0.0, 2.0), "Mn2+")
+    component = "phases.0.atoms.La1.moment.crystalaxis_x"
+    assert component in {r.path for r in ref.parameters()}
+    assert ref._set_by_ties({component: 1.0, "phases.1.cell.b": 3.7, SIZE: 0.25}) == [SIZE]
 
 
 def test_a_step_picked_from_another_branch_frees_its_own_phase():
@@ -501,7 +666,9 @@ def test_a_phase_whose_restraint_the_renaming_edit_rewrote_is_followed(verb, cha
     _edit(ref, change)
     ref.run_stage(data, SCALES)
     if verb == "merge":
-        ref.merge(other, prefer="ours")
+        with warnings.catch_warnings():     # A's scale goes with A, where the edit took it out
+            warnings.filterwarnings("ignore", "the merge left out values .* phases.0.scale")
+            ref.merge(other, prefer="ours")
         assert _sizes(ref)["X"] == 0.25
     else:
         ref.cherry_pick(picked, data)
@@ -601,7 +768,7 @@ def _series_from(ref, prepare):
     series = rx.SequentialRefinement(ref, history=False)
     series.fit([data] * 2, prepare=prepare, plan=rx.RefinementPlan(
         stages=[rx.Stage("size", ["phases.*.lor_size"], max_iter=3)]))
-    return [{p.name: p.lor_size.value for p in s.phases} for s in series.fitted_structures]
+    return [{p.name: p.lor_size.value for p in s.phases} for s in series.fitted_structures.values()]
 
 
 def test_a_series_started_from_a_fit_keeps_its_tie_on_its_phase():

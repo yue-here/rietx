@@ -1995,6 +1995,40 @@ def test_a_crawl_does_not_pass_the_shift_test():
     assert float(np.max(np.abs(out.x - best) / esd)) < 0.1
 
 
+def test_the_shift_test_waits_while_the_step_still_lowers_s():
+    """#2721: two columns that differ by 1e-3 of their length each have a
+    wide esd, so a start one part in a thousand off along their sum passes on
+    every shift while S would still fall.  ``fall_tol`` holds the stop back,
+    and it reads the fall exactly on a linear model."""
+    rng = np.random.default_rng(5)
+    u, v = rng.normal(size=(2, 400))
+    J = np.column_stack([u, u + 1e-3 * v])
+    best = np.array([1.0, 2.0])
+    noise = rng.normal(size=400)
+    noise -= J @ np.linalg.lstsq(J, noise, rcond=None)[0]   # so best is the minimum
+    lo, hi = np.full(2, -np.inf), np.full(2, np.inf)
+
+    def run(t, **kw):
+        return lm.minimize(lambda x: J @ (x - best) + noise, lambda x: J,
+                           best + t, lo=lo, hi=hi, shift_tol=0.1, **kw)
+
+    left = 1.0 - float(noise @ noise) / float(np.sum((J @ [0.3, 0.3] + noise) ** 2))
+    assert left > 0.2
+    alone = run(0.3)
+    assert (alone.termination, alone.nfev) == ("shift_over_esd", 1)
+    assert alone.gauss_newton_fall == pytest.approx(left, rel=1e-6)
+    held = run(0.3, fall_tol=0.01)
+    assert held.termination == "shift_over_esd" and held.nfev > 1
+    assert held.gauss_newton_fall < 1e-9
+    assert 2.0 * held.cost == pytest.approx(float(noise @ noise), rel=1e-9)
+    # a fall within the limit holds nothing back, and the run is the shift
+    # test's own to the bit
+    near, off = run(0.03, fall_tol=0.01), run(0.03)
+    assert 1e-3 < near.gauss_newton_fall < 0.01
+    assert near.nfev == off.nfev == 1
+    np.testing.assert_array_equal(near.x, off.x)
+
+
 def test_the_shift_test_off_is_the_driver_before_it():
     """``shift_tol=None`` takes the code path the driver had before the test,
     and a test that never fires leaves the run as it was, to the bit."""

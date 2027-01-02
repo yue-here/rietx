@@ -1245,7 +1245,7 @@ def _constrain_in_declared_numbering(ref: Refinement, declared: Structure,
         if notes:
             said[site] = notes
     ref.structure = _with_site_fields(hooked, back)
-    ref._carry_twin_moves(numbering_moves(hooked, ref.structure), ref._twin_findings)
+    ref._carry_twin_moves(numbering_moves(hooked, ref.structure), ref._twin_findings, {})
     for site, notes in said.items():
         ref._say_on_site(site, notes, ref._twin_findings)
 
@@ -2407,7 +2407,9 @@ def _constraints_of(ref: Refinement) -> Callable[[int, Refinement], None] | None
                                 through=member._from_declared[0])
         member._variables = {n: v.model_copy(deep=True) for n, v in variables.items()}
         member._ties = {p: t.model_copy(deep=True) for p, t in ties.items()}
-        member._carry_twin_moves(moves, member._twin_findings)
+        for p, t in member._ties.items():
+            t._declared = f"the tie {p} = {t.describe()}"
+        member._carry_twin_moves(moves, member._twin_findings, {})
         entries = member._entries_from_declared.named
         if entries:
             member._renumber_registers(lambda p: renumber_entry(p, entries), _NO_ENTRY)
@@ -3595,6 +3597,8 @@ class SequentialRefinement:
             entry.floored = [renumber_path(p, moves) or p for p in best_ref._floored]
             refined[k] = _refined_increments(best_ref, best, entry)
             entry.held_values = _held_values(best_ref, moves)
+            entry.ties_and_restraints_dropped = [*best_ref._dropped,
+                                                 *best_ref._ties_not_applied()]
             entry.held_shift_over_esd = _held_shift_over_esd(best_ref, data, moves)
             if len(tried) > 1:
                 entry.rwp_warm = rwp_of.get(tried[0])
@@ -3759,6 +3763,7 @@ class SequentialRefinement:
         """
         structure = self.structure.model_copy(deep=True)
         instrument = self.instrument.model_copy(deep=True)
+        dropped: list[str] = []
         displaced: list[str] = []
         opened: dict[str, tuple[float, float]] = {}
         # the declared paths in this pattern's structure and back, past ``prepare``
@@ -3823,6 +3828,7 @@ class SequentialRefinement:
                              history=self._history_spec(label + history_suffix))
         ref._from_declared = (hooked, unhooked)
         ref._entries_from_declared = entries
+        ref._dropped = list(dropped)
         if previous is not None and previous_split:
             ref._answer_split = _counts_carried(previous_split, previous[0], ref.structure,
                                                 _onto(previous, hooked))

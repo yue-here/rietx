@@ -156,7 +156,7 @@ def api_call(stage: StageSpec, *, plan=None) -> str:
     """
     from ..model.forward import WINDOW_AREA_TOL
     from ..schemas.history import NodeAction
-    from ..schemas.plan import SHIFT_OVER_ESD_TOL
+    from ..schemas.plan import PREDICTED_CHI2_REDUCTION_TOL, SHIFT_OVER_ESD_TOL
 
     # the shift test run_stage applies when given none (WP-2317 R6), or the
     # stored plan's, which ``Project.run_stage`` passes on: NodeAction's own
@@ -165,6 +165,8 @@ def api_call(stage: StageSpec, *, plan=None) -> str:
                 {"correlation_guard": plan.correlation_guard,
                  "phase_support_sigma": plan.phase_support_sigma,
                  "shift_over_esd_tol": plan.shift_over_esd_tol})
+    # what holds that test back (#2721), for which a plan has no setting
+    settings["predicted_chi2_reduction_tol"] = PREDICTED_CHI2_REDUCTION_TOL
     # the fraction run_stage records when given none (the declared stages' 2 %
     # since WP-2222), so the tooltip and the node's line agree
     return NodeAction(kind="stage", name=stage.name, turn_on=list(stage.turn_on),

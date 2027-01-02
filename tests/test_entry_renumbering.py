@@ -24,7 +24,7 @@ import numpy as np
 import pytest
 
 import rietx as rx
-from rietx.crystallography.bodies import add_body, body_from_atoms
+from rietx.crystallography.bodies import add_body, body_from_atoms, place_body_atoms
 from rietx.schemas.common import Parameter
 from rietx.schemas.instrument import (
     BackgroundManual,
@@ -754,6 +754,7 @@ def test_another_body_in_a_bodys_place_refuses_the_edit(on):
             ValueRestraint(path=f"{BODY.format(1)}.origin.x", target=0.3, sigma=0.01)]
     other = _renamed_body(ref, "B", "D")
     other.phases[0].rigid_bodies[1].origin.z.value = 0.45
+    other.phases[0] = place_body_atoms(other.phases[0])
     with pytest.raises(ValueError, match="takes 'B' out of phase .* and brings in 'D'"):
         ref.edit(structure=other)
     assert [b.name for b in ref.structure.phases[0].rigid_bodies] == ["A", "B", "C"]

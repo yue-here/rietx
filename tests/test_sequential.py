@@ -989,7 +989,7 @@ def test_a_tensor_a_hook_declares_keeps_the_fix_of_its_biso(thermal_patterns):
     runner = SequentialRefinement(structure, instrument)
     runner.fit(thermal_patterns[:2], plan=_CHEAP, prepare=prepare)
     assert [[a.aniso.u11.vary for a in s.phases[0].atoms]
-            for s in runner.fitted_structures] == [[None, False]] * 2
+            for s in runner.fitted_structures.values()] == [[None, False]] * 2
 
 
 def test_a_hold_the_carry_globs_exclude_restarts_on_every_rung(thermal_patterns):

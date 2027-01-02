@@ -2346,8 +2346,9 @@ class CandidateEvidence(Base):
     :class:`CellCandidate`, assembled so the inputs to the gate's judgement
     arrive together instead of scattered (WP-1043).  The magnetite pair is the
     argument for the three whole-profile figures sitting side by side: on the
-    correct cell ``predicted_but_absent`` reads 2 and on its wrong rival **0**
-    — the detector is backwards there — while Rwp reads 0.2545 against 0.7884.
+    correct cell ``predicted_but_absent`` read 2 and on its wrong rival **0**
+    — the detector was backwards there — while Rwp read 0.2545 against 0.7884
+    (before the line screen and #1552; the two fits now read alike).
     A reasoner given both can see the detector has failed; the gate, reading
     one number, cannot.  That is an argument for *surfacing* Rwp, never for
     scoring on it: WP-1020 kept the fit's Rwp off the ranking panel because
