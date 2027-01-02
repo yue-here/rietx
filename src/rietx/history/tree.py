@@ -629,6 +629,9 @@ def _pull_alike(one: list[Any] | None, two: list[Any] | None) -> bool:
     It does where both read the same, since two operations can reach one place
     there, and a plane's distances are the same with every sign turned.  It does
     too where a distance limit is met at both, since such a row pulls nothing.
+
+    *(Chosen: WP-2435, 2026-12-31 — 1e-5 Å or degrees between two readings of one
+    contact: two operations reaching one place differ by rounding alone.)*
     """
     if one is None or two is None:
         return False

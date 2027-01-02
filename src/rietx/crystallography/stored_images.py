@@ -71,13 +71,14 @@ from ..schemas.structure import (
 from .symmetry import _group_arrays, group_key, resolve_group, site_orbit
 
 #: The first schema whose fits counted a site's images once a call (release
-#: 1.12, WP-2052), where each stage had counted them afresh.
-_ONCE_A_CALL = "0.61"
+#: 1.11, WP-2052), where each stage had counted them afresh.  A development
+#: build already stamped 0.60 before WP-2052 reads as the release.
+_ONCE_A_CALL = "0.60"
 #: The first whose calls keep the count of the fit before them while the site
 #: stands where that fit left it (release 1.15, WP-2418).
 _KEPT_BETWEEN_CALLS = "0.64"
 
-#: What releases 1.12 to 1.14 recorded on a stage of a plan with more to come,
+#: What releases 1.11 to 1.14 recorded on a stage of a plan with more to come,
 #: and the name of the stage a plan added at its end.  Literals, since a stored
 #: file keeps them whatever ``schemas.plan`` and ``strategy.staged`` say later.
 _PLAN_FTOL = 1e-6
@@ -386,7 +387,7 @@ def settle(steps: Sequence[Any], written: str, accepted: Collection[str] = ()
         more to come: such a stage records the plan's looser tolerance
         (:data:`_PLAN_FTOL`) or windows sized for a refit (``movement_slack``).
         They were one too where the second is a plan's closing stage, by its name.
-        No other tolerance tells: ``run_stage`` takes its own, and 1.12 recorded
+        No other tolerance tells: ``run_stage`` takes its own, and 1.11 and 1.12 recorded
         the closing stage's window tolerance for each.  So a call stopped part
         way and run again reads as one, and so does a stage run alone at exactly
         the plan's tolerance.  Otherwise the file does not say, and that covers a

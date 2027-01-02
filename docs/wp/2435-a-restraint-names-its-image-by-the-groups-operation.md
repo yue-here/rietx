@@ -150,9 +150,9 @@ documents opens on its old contact or is named.
 - **2027-01-02** — three follow-ups from Yue's review of PR #2748 (1 to 3 in the list of 2026-12-31), merged with PR #2761.
   - *A saved fit that already held the wrong contact* opened with no note. `HISTORY_OTHER_IMAGE_RESTRAINED` now names each such
     restraint while its atoms stand where that fit put them, with both codes, the value at each and the step to fit again from. Which list
-    a fit counted is that release's rule (`stored_images.settle`). For 1.12 to 1.14 it matters whether two stages were one call: a
+    a fit counted is that release's rule (`stored_images.settle`). For 1.11 to 1.14 it matters whether two stages were one call: a
     `refit_key` note ends a call, a stage inside a plan records the plan's own 1e-6 `ftol` or its movement slack, and the closing stage has
-    its name (1.12 recorded the closing window tolerance on every `run_stage`, so that alone tells nothing). Where none is there it says
+    its name (1.11 and 1.12 recorded the closing window tolerance on every `run_stage`, so that alone tells nothing). Where none is there it says
     "may have". A call stopped part way and run again reads as one call, with no note. A restraint taken out or changed since is
     named too, and a later fit of the cell alone does not end the note, since the atoms stand where the wrong contact pulled them. At a
     merge each coordinate is followed to the parent it came from. On

@@ -495,10 +495,14 @@ def test_going_back_to_the_step_named_puts_the_contact_right(tmp_path):
     assert "n0002" in notes[0].suggestion
     _, data = _pattern(o3=True)
     there = rx.Refinement.from_node(tree, "n0002").fit(data, plan=PLAN)
+    _save_picture(there, "restraint_image_back_from_the_step_named.png")
     assert there.restraints.rows[0].computed == pytest.approx(2.122, abs=5e-3) and there.statistics.rwp < 0.002
     again = []
     RefinementTree.load(tmp_path / "history.jsonl", diagnostics=again)
     assert not [d for d in again if d.code == OTHER]
+    stayed = rx.Refinement.from_node(tree, "n0003").fit(data, plan=PLAN)
+    _save_picture(stayed, "restraint_image_from_the_saved_coordinates.png")
+    assert stayed.statistics.rwp > 0.4
 
 
 def test_a_fit_that_counted_the_old_list_is_not_named(tmp_path):
@@ -560,10 +564,11 @@ def _to_its_own_tolerance(nodes):
     (_after_the_closing_stage, "0.61", "n0003 restrained"),   # nothing follows it in a plan
     (_each_run_alone, "0.61", "may have restrained"),
     (_to_its_own_tolerance, None, "may have restrained"),
-    (_within_a_plan, "0.60", "n0003 restrained"),      # before 1.12 each stage counted
+    (_within_a_plan, "0.60", None),                    # 1.11.0 counted once a call (WP-2052)
+    (_within_a_plan, "0.59", "n0003 restrained"),      # before 1.11 each stage counted
 ])
 def test_whether_two_stages_on_end_were_one_call(tmp_path, change, schema, said):
-    """Releases 1.12 to 1.14 counted once a call.  A stage with more of its plan to come records the plan's looser
+    """Releases 1.11 to 1.14 counted once a call.  A stage with more of its plan to come records the plan's looser
     tolerance, and an accepted answer is noted on the step that holds it."""
     _, notes = _saved(tmp_path, ("n0000", "n0001", "n0003"), schema=schema, change=change)
     assert bool(notes) == (said is not None)
@@ -670,7 +675,7 @@ def test_a_later_fit_that_moved_no_atom_leaves_the_note(tmp_path):
     tree, before = _saved(tmp_path)
     _, data = _pattern(o3=True)
     scale = rx.RefinementPlan(stages=[rx.Stage("scale", ["phases.*.scale"])])
-    rx.Refinement.from_node(tree, "n0003").fit(data, plan=scale)
+    _save_picture(rx.Refinement.from_node(tree, "n0003").fit(data, plan=scale), "restraint_image_later_scale.png")
     again = []
     after = RefinementTree.load(tmp_path / "history.jsonl", diagnostics=again)
     assert len(after.nodes) == 5 and after.nodes[after.head].action.kind == "stage"
@@ -682,7 +687,7 @@ def test_a_later_fit_that_moved_the_cell_alone_leaves_the_note(tmp_path):
     tree, before = _saved(tmp_path)
     _, data = _pattern(o3=True)
     cell = rx.RefinementPlan(stages=[rx.Stage("cell", ["phases.*.scale", "phases.*.cell.a"])])
-    rx.Refinement.from_node(tree, "n0003").fit(data, plan=cell)
+    _save_picture(rx.Refinement.from_node(tree, "n0003").fit(data, plan=cell), "restraint_image_later_cell.png")
     again = []
     after = RefinementTree.load(tmp_path / "history.jsonl", diagnostics=again)
     was, now = (after.nodes[n].state.structure.phases[0] for n in ("n0003", after.head))

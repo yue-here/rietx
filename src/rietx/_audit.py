@@ -2928,9 +2928,11 @@ ROWS: tuple[Row, ...] = (
                   "or atoms of it were last moved by such a fit (stored_images.settle, "
                   "history.tree._held_elsewhere), with both codes and the value at each. Which "
                   "list a fit counted is that release's own rule: afresh at each stage before "
-                  "1.12, once a call from 1.12 (WP-2052), kept between calls while the site "
+                  "1.11, once a call from 1.11 (WP-2052), kept between calls while the site "
                   "stands from 1.15 (WP-2418). Checked against release 1.14.0's own report of "
-                  "its fits (tests/data/stored_1_14_0_restraint_images). In releases 1.12 to "
+                  "its fits (tests/data/stored_1_14_0_restraint_images); that log holds "
+                  "single-stage calls, so the other releases' rules, and two stages in one "
+                  "call, rest on their source and on that log edited by hand. In releases 1.11 to "
                   "1.14 two stages on end were two calls where the first carries the refit_key "
                   "note, and one where it records the plan's own 1e-6 ftol or movement slack, "
                   "or the second is the plan's closing stage by name; where the file has none "
@@ -11257,8 +11259,9 @@ ROWS: tuple[Row, ...] = (
     Row("rietx._symcode.SYMMETRY_CODE_MIN_SHIFT", "constant", tier=1, value=-5,
         evidence="format: the digit 0 of the same code, as SYMMETRY_CODE_MAX_SHIFT is its 9"),
     Row("rietx.crystallography.stored_images._PLAN_FTOL", "constant", tier=1, value=1e-06,
-        evidence=("what a file holds, not a threshold: releases 1.12 to 1.14 stored their plans' "
-                  "intermediate_ftol, 1e-6, on each stage with more to come. Matched exactly, as "
+        evidence=("what a file holds, not a threshold: releases 1.11 to 1.14 stored their plans' "
+                  "intermediate_ftol, 1e-6, on each declared stage but the last, unless the stage "
+                  "set its own. Matched exactly, as "
                   "evidence that the next stage belonged to the same call")),
     Row("rietx.model.geometry.VARIANCE_CANCELLATION_FLOOR", "constant", tier=1, value=1e-12,
         evidence=("numerical floor: about 4.5e3 x fp64 eps, five orders below the smallest powder "
