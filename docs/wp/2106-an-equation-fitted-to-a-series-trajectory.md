@@ -77,9 +77,9 @@ its code. Any reader takes the stored format from a file's contents.
   since their gap is path dependence nothing resolves; `TrajectoryFit.skipped` names each
   point left out.)
 - [x] Measure on a synthetic ramp against the joint fit: do the coefficients agree within
-  their combined esds, and how much wider are the esds? (Yes, within 0.05 combined esd on
-  twenty seeds; the unscaled esds equal the joint ones within 1.1 %, and the scaled ones
-  move with five degrees of freedom' χ²/ν, 0.35-1.30× the joint ones.
+  their combined esds, and how much wider are the esds? (Yes, within 0.068 combined esd on
+  twenty seeds; the unscaled esds equal the joint ones within 1 %, and the scaled ones
+  move with five degrees of freedom' χ²/ν, 0.35-1.28× the joint ones.
   `2106-measure/trajectory_vs_joint.py` and its results file.)
 - [x] GSAS-II's stored equations: read `SeqParFitEqList` from a `.gpx` into this fit's
   input, or refuse by name. Lower GSAS-II's spelling onto the grammar, with a table of
@@ -93,7 +93,7 @@ its code. Any reader takes the stored format from a file's contents.
   equation fitted to a trajectory, and `reference/foreign-models.md` § Equations stored
   with a sequential fit.)
 - [x] Skill: the series reference's row. (`references/series.md` is unchanged, being at
-  its budget; `references/api.md`'s series section names `fit_trajectory` instead, in its
+  its budget; `references/api-series.md` names `fit_trajectory` instead, in its
   lead sentence and as a row of the API index.)
 
 ## Acceptance
@@ -109,6 +109,14 @@ its code. Any reader takes the stored format from a file's contents.
 - WP-1964 (the grammar), WP-1325 (the joint fit), WP-1051 (quarantine).
 
 ## Handover log
+
+- **2027-01-02 (the maintainer's sixth review of #1491)** — A blank frame is now no point of a
+  fitted equation. `fit_trajectory` leaves out what the chain carried nothing on from and lists
+  a frame no better than its background alone as `background_only`; the maintainer approved that
+  act at tier 3 on 2027-01-01. `TrajectoryFit.basis_changes` says when a phase fraction's fitted
+  points sit on different sets of phases, and `TrajectoryFit.status` names the points from fits
+  that did not converge. Measured on the synthetic seven-pattern LaB₆ ramp with pattern 3 blank,
+  Rietveld and Pawley.
 
 - **2026-12-23 (a defect review of our own, on `main` merged in)** — Twelve defects in the code, the
   messages and the docs, each reproduced by a probe; the code ones have a test that failed first.

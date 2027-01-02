@@ -25,9 +25,11 @@ reported and neither is chosen for the caller: the package's convention,
 scaled by χ²/ν, and the unscaled one a caller who trusts each pattern's esd
 would quote (:class:`~rietx.schemas.sequential.TrajectoryVariable`).
 
-**Two kinds of point are left out, and each is named.**  A quarantined
-pattern (``schemas.sequential._rejected``, the test that keeps it out of the
-chain's median) and a point with no positive, finite esd, which has no weight.
+**A point the fit cannot use is left out, and named.**  A pattern the chain
+carried nothing on from (``schemas.sequential._passed_over``, the test that
+keeps it out of the chain's median): a rejected fit, which was quarantined, or
+one no better than its background alone, as a blank frame is.  A point with no
+finite value, and one with no positive, finite esd, which has no weight.
 """
 
 from __future__ import annotations
@@ -47,6 +49,7 @@ from .schemas.sequential import (
     TrajectoryFit,
     TrajectorySkip,
     TrajectoryVariable,
+    _passed_over,
     _rejected,
     _unservable,
 )
@@ -105,9 +108,10 @@ def fit_trajectory(series: SeriesResult, path: str, expression: str,
     variable, fewer usable points than free variables, a pattern with no
     value for a coordinate the expression uses, an equation that is not finite
     at its start, does not change with a free variable there, or whose
-    derivative stops being finite on the way.  A ``path`` the series does not
-    have raises :meth:`SeriesResult.resolve_trajectory`'s ``KeyError``, which
-    names the nearest path.  A malformed expression raises
+    derivative stops being finite on the way.  A misspelt ``path`` raises
+    :meth:`SeriesResult.resolve_trajectory`'s ``KeyError``, which names the
+    nearest path.  A ``qpa.<phase>`` that names no phase, and a parameter no
+    pattern refined, raise ``ValueError``.  A malformed expression raises
     :class:`~rietx.params.expression.ExpressionError`.
     """
     if not isinstance(series, SeriesResult):
@@ -138,16 +142,23 @@ def fit_trajectory(series: SeriesResult, path: str, expression: str,
         raise ValueError(_unservable(read, path) + (f"; {hint}" if hint else ""))
     points: list[tuple[int, float, float]] = []
     skipped: list[TrajectorySkip] = []
-    for value, esd, pos, label in zip(traj.value, traj.stderr, traj.positions,
-                                      traj.labels, strict=True):
-        if _rejected(read.entries[pos]):
-            skipped.append(TrajectorySkip(position=pos, label=label, reason="quarantined"))
+    # a fraction's basis, per point: the phases its pattern quoted none for
+    unmeasured = getattr(traj, "unmeasured", None)
+    bases: set[tuple[str, ...]] = set()
+    for k, (value, esd, pos, label) in enumerate(zip(
+            traj.value, traj.stderr, traj.positions, traj.labels, strict=True)):
+        if _passed_over(read.entries[pos]):
+            # a rejected fit failed; one no better than its background did not
+            why = "quarantined" if _rejected(read.entries[pos]) else "background_only"
+            skipped.append(TrajectorySkip(position=pos, label=label, reason=why))
         elif not math.isfinite(value):
             skipped.append(TrajectorySkip(position=pos, label=label, reason="no_value"))
         elif esd is None or not math.isfinite(esd) or esd <= 0.0:
             skipped.append(TrajectorySkip(position=pos, label=label, reason="no_esd"))
         else:
             points.append((pos, value, esd))
+            if unmeasured is not None:
+                bases.add(tuple(unmeasured[k]))
 
     varied = [name for name, p in variables.items() if p.vary]
     if not varied:
@@ -224,6 +235,7 @@ def fit_trajectory(series: SeriesResult, path: str, expression: str,
 
     from scipy.optimize import least_squares
 
+    from .optimize.least_squares import XTOL
     from .optimize.statistics import (
         column_norms,
         covariance_from_factors,
@@ -235,15 +247,15 @@ def fit_trajectory(series: SeriesResult, path: str, expression: str,
     # on its start where the same fit in GPa moved 10 esds.  The other two are
     # relative, χ² by nature and the step once each variable is in units of its
     # own esd at the start, where a large offset cannot hide a small slope.
-    # *(Chosen: WP-2106, 2026-12-23 — both stops at 1e-12, far under an esd,
-    # since a step of this fit costs microseconds.)*
+    # *(Chosen: WP-2106, 2026-12-23 — both stops at the package's XTOL, far
+    # under an esd, since a step of this fit costs microseconds.)*
     norms = column_norms(jacobian(x0))
     if not np.all(norms > 0.0):
         flat = varied[int(np.flatnonzero(~(norms > 0.0))[0])]
         raise ValueError(
             f"{expression!r} does not change with {flat!r} at its start ("
             + ", ".join(f"{n} = {t:g}" for n, t in zip(varied, x0, strict=True))
-            + "), so the fit cannot move it; start the variables elsewhere, such as "
+            + "), so the fit has no slope to follow there; start the variables elsewhere, such as "
             f"away from 0, or hold {flat!r} (vary=False)")
     scale = 1.0 / norms
 
@@ -254,7 +266,7 @@ def fit_trajectory(series: SeriesResult, path: str, expression: str,
     solution = least_squares(lambda u: residual(own(u)), np.clip(x0 / scale, lo / scale, hi / scale),
                              jac=lambda u: jacobian(own(u)) * scale,
                              bounds=(lo / scale, hi / scale), method="trf", x_scale="jac",
-                             ftol=1e-12, xtol=1e-12, gtol=None)
+                             ftol=XTOL, xtol=XTOL, gtol=None)
     theta = own(np.asarray(solution.x, dtype=np.float64))
     resid = residual(theta)
     jac = jacobian(theta)
@@ -297,6 +309,8 @@ def fit_trajectory(series: SeriesResult, path: str, expression: str,
         series_direction=series.direction, variables=out, covariance=covariance,
         chi2=chi2, dof=dof, reduced_chi2=reduced, positions=positions,
         fitted=[float(v) for v in evaluate(theta)[1]], skipped=skipped,
+        status=[read.entries[pos].status for pos in positions],
+        basis_changes=None if unmeasured is None else len(bases) > 1,
         converged=bool(solution.status > 0), message=str(solution.message))
 
 

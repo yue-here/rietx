@@ -166,7 +166,7 @@ With seven points χ²/ν has five degrees of freedom, so the scaled esd moves w
 
 The result says which chain it read, because a chain's values depend on the direction it walked.
 A series run with `direction="both"` takes `chain="forward"` or `chain="backward"`, since the gap between the two is the path dependence the series measures.
-A pattern the series quarantined is left out, as is a point with no esd, and `fit.skipped` names each one.
+A pattern the series quarantined is left out, as is one it stepped over because the fit was no better than the background alone (a blank frame), and a point with no esd. `fit.skipped` names each one and why.
 
 A GSAS-II project's stored equations read straight into this call.
 `rx.read_gsas2_gpx` puts each on `model.sequential_equations`, with its text rewritten in rietx's grammar and its variables as `rx.Parameter`s ([Switching from GSAS-II](../switching/gsas2.md#a-parametric-equation-is-fitted-with-the-patterns)).

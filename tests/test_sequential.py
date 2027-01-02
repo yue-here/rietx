@@ -2142,6 +2142,24 @@ def test_blank_frames_do_not_cost_the_real_frame_after_them():
         assert series[k].value("phases.0.cell.a") == pytest.approx(TRUE_A[k], rel=2e-5)
 
 
+@pytest.mark.parametrize("mode", ["rietveld", "pawley"])
+def test_a_blank_frame_is_no_point_of_a_fitted_equation(thermal_patterns, mode):
+    """Pattern 3 of the ramp holds its background alone.  Its fit converges
+    with no error code, and its cell (Pawley) or scale is fitted to noise, so
+    ``fit_trajectory`` leaves it out as the chain does (WP-2106, WP-2005)."""
+    frames = list(thermal_patterns)
+    frames[3] = _simulate(A0, seed=14, scale=0.0)
+    series = rx.refine_sequential(frames, *_start_models(), mode=mode,
+                                  plan="mccusker_default")
+    assert series[3].status == "converged" and series[3].carried is False
+    fit = rx.fit_trajectory(
+        series, "phases.0.cell.a" if mode == "pawley" else "phases.0.scale",
+        "c0 + k*x", {"c0": rx.Parameter(value=0.0, vary=True),
+                     "k": rx.Parameter(value=1e-6, vary=True)})
+    assert [(s.position, s.reason) for s in fit.skipped] == [(3, "background_only")]
+    assert 3 not in fit.positions
+
+
 def test_a_rung_that_clears_the_error_is_kept_and_seeds(thermal_patterns):
     """The ladder stops at the first rung with no error-level code, and that
     rung is an ordinary accepted pattern.  ``max_iter`` is not a rejection

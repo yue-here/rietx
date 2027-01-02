@@ -31,8 +31,8 @@ this; everything in `rx.` is `import rietx as rx`.*
 
 - `rx.fit_trajectory(series: SeriesResult, path: str, expression: str, variables: Mapping[str, Parameter], *, coordinates: CoordinateTable | None = None, chain: Literal['forward', 'backward'] | None = None) -> TrajectoryFit` — Fit `expression` to the trajectory of `path`, weighted by its esds.
 - `rx.TrajectoryFit` — An equation fitted to one parameter's trajectory (WP-2106).
-  Fields: `path: str`, `expression: str`, `chain: Literal['forward', 'backward']`, `series_direction: Literal['forward', 'backward', 'both']`, `variables: list[TrajectoryVariable] = []`, `covariance: list[list[float]] | None = None`, `chi2: float`, `dof: int`, `reduced_chi2: float | None = None`, `positions: list[int] = []`, `fitted: list[float] = []`, `skipped: list[TrajectorySkip] = []`, `converged: bool`, `message: str = ''`
+  Fields: `path: str`, `expression: str`, `chain: Literal['forward', 'backward']`, `series_direction: Literal['forward', 'backward', 'both']`, `variables: list[TrajectoryVariable] = []`, `covariance: list[list[float]] | None = None`, `chi2: float`, `dof: int`, `reduced_chi2: float | None = None`, `positions: list[int] = []`, `fitted: list[float] = []`, `skipped: list[TrajectorySkip] = []`, `status: list[str] = []`, `basis_changes: bool | None = None`, `converged: bool`, `message: str = ''`
 - `rx.TrajectoryVariable` — One variable of an equation fitted to a trajectory (WP-2106).
   Fields: `name: str`, `value: float`, `vary: bool`, `esd: float | None = None`, `esd_unscaled: float | None = None`, `at_bound: bool | None = None`
 - `rx.TrajectorySkip` — One point of a trajectory the fit left out, and why (WP-2106).
-  Fields: `position: int`, `label: str`, `reason: Literal['quarantined', 'no_value', 'no_esd']`
+  Fields: `position: int`, `label: str`, `reason: Literal['quarantined', 'background_only', 'no_value', 'no_esd']`

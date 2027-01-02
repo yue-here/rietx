@@ -337,7 +337,7 @@ The per-histogram results table itself is not carried, and the read says so.
 | `Gsas2SequentialEquation.expression` | the same equation in rietx's [expression grammar](expressions.md), or `None` when it is refused |
 | `Gsas2SequentialEquation.variables` | each label the equation fits, as an `rx.Parameter` with the stored value and refine flag |
 | `Gsas2SequentialEquation.names` | the name GSAS-II keys each of those variables by, label to name |
-| `Gsas2SequentialEquation.shared` | the labels whose name another equation of the same item also fits |
+| `Gsas2SequentialEquation.shared` | the labels whose name another equation of the same item also holds, where one of the two fits it |
 | `Gsas2SequentialEquation.bindings` | each other label, and the table column it reads, by GSAS-II's name for that column |
 | `Gsas2SequentialEquation.dependent` | the column the equation is fitted to, by GSAS-II's name |
 | `Gsas2SequentialEquation.dependent_text`, `Gsas2SequentialEquation.dependent_expression`, `Gsas2SequentialEquation.dependent_bindings` | where that column is a GSAS-II pseudo-variable: its own equation as stored, in the grammar, and the columns it reads |

@@ -2496,8 +2496,10 @@ class TrajectorySkip(Base):
     """One point of a trajectory the fit left out, and why (WP-2106).
 
     ``reason`` is ``"quarantined"`` for a pattern the chain rejected
-    (diverged, or carrying an ``error``-level code: the test the chain's
-    median uses), ``"no_value"`` for a point whose value is not finite, and
+    (diverged, or carrying an ``error``-level code), ``"background_only"``
+    for one the chain stepped over without a failure, its fit no better than
+    the background alone, as a blank frame's is
+    (:attr:`SeriesEntry.carried`), ``"no_value"`` for a point whose value is not finite, and
     ``"no_esd"`` for a point with no positive, finite esd, which has no
     weight.  A pattern the path is absent from is no point of the trajectory,
     so it is not listed.
@@ -2509,12 +2511,13 @@ class TrajectorySkip(Base):
     label
         The label of the point's pattern.
     reason
-        Why the point was left out: ``quarantined``, ``no_value`` or ``no_esd``.
+        Why the point was left out: ``quarantined``, ``background_only``,
+        ``no_value`` or ``no_esd``.
     """
 
     position: int
     label: str
-    reason: Literal["quarantined", "no_value", "no_esd"]
+    reason: Literal["quarantined", "background_only", "no_value", "no_esd"]
 
 
 class TrajectoryFit(Base):
@@ -2559,6 +2562,14 @@ class TrajectoryFit(Base):
     skipped
         One :class:`TrajectorySkip` for each point left out of the fit. Empty where
         every point was fitted.
+    status
+        The fit status of each fitted point's pattern, in the order of ``positions``.
+        A point from a fit that stopped at its iteration limit is fitted, and reads
+        ``max_iter`` here.
+    basis_changes
+        For a ``qpa.<phase>`` path, True where the fitted points are fractions of
+        different sets of phases (:attr:`QPATrajectory.basis_changes`, over the
+        fitted points only). ``None`` for any other path.
     converged
         True where the least-squares solver met one of its convergence tests.
     message
@@ -2588,6 +2599,12 @@ class TrajectoryFit(Base):
     #: the equation at each fitted point, aligned with :attr:`positions`
     fitted: list[float] = Field(default_factory=list)
     skipped: list[TrajectorySkip] = Field(default_factory=list)
+    #: each fitted point's :attr:`SeriesEntry.status`, aligned with
+    #: :attr:`positions`
+    status: list[str] = Field(default_factory=list)
+    #: for ``qpa.<phase>``, whether the fitted points are fractions of
+    #: different sets of phases; ``None`` for a path that is no fraction
+    basis_changes: bool | None = None
     #: whether the least-squares solver met a convergence test
     converged: bool
     #: the solver's own account of why it stopped
@@ -2610,6 +2627,13 @@ class TrajectoryFit(Base):
         red = "n/a" if self.reduced_chi2 is None else f"{self.reduced_chi2:.3g}"
         lines.append(f"  χ² {self.chi2:.4g} on {self.dof} dof, χ²/ν {red}"
                      + ("" if self.converged else f"; not converged: {self.message}"))
+        if self.basis_changes:
+            lines.append("  the points fitted are fractions of different sets of phases "
+                         "(SeriesResult.qpa_trajectory names what each leaves out)")
+        capped = sum(s != "converged" for s in self.status)
+        if capped:
+            lines.append(f"  {capped} of the points fitted {'is' if capped == 1 else 'are'} "
+                         "from a fit that did not converge (TrajectoryFit.status)")
         for v in self.variables:
             if not v.vary:
                 lines.append(f"  {v.name} = {_number(v.value)} (held)")

@@ -2170,3 +2170,16 @@ def test_a_y_of_another_size_refuses_the_pattern_but_not_the_count(tmp_path):
     assert read_gsas2_gpx(path).histograms[0].n_points == 12
     with pytest.raises(ValueError, match="three equal-length arrays"):
         rx.read_pattern(path)
+
+
+def test_the_manual_says_which_equations_gsas2_fits_together():
+    """GSAS-II fits one item's equations in one least squares, not a project's,
+    and a label is shared where another equation names it, fitted or held
+    (``_shared_names``, pinned above)."""
+    docs = Path(__file__).parents[1] / "docs" / "docs"
+    switching = (docs / "switching" / "gsas2.md").read_text(encoding="utf-8")
+    assert "all of a project's stored equations" not in switching
+    assert "GSAS-II fits all of one item's equations at once" in switching
+    reference = (docs / "reference" / "foreign-models.md").read_text(encoding="utf-8")
+    assert "another equation of the same item also fits" not in reference
+

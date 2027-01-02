@@ -757,7 +757,8 @@ class Gsas2SequentialEquation:
     #: the name GSAS-II keys each of :attr:`variables` by, label to name
     names: dict[str, str] = field(default_factory=dict)
     #: the labels of :attr:`variables` whose name another equation stored in
-    #: the same item also fits, which GSAS-II fits as one variable
+    #: the same item also holds, where one of them fits it: GSAS-II keys them
+    #: as one variable
     shared: tuple[str, ...] = ()
     bindings: dict[str, str] = field(default_factory=dict)
     dependent: str | None = None

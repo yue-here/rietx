@@ -852,6 +852,7 @@ OTHER_RECORD_FIELDS: frozenset[str] = frozenset({
     "rietx.schemas.sequential.SeriesResult.phase_names",
     "rietx.schemas.sequential.SeriesResult.provenance",
     "rietx.schemas.sequential.SeriesResult.x_label",
+    "rietx.schemas.sequential.TrajectoryFit.basis_changes",
     "rietx.schemas.sequential.TrajectoryFit.chain",
     "rietx.schemas.sequential.TrajectoryFit.chi2",
     "rietx.schemas.sequential.TrajectoryFit.converged",
@@ -864,6 +865,7 @@ OTHER_RECORD_FIELDS: frozenset[str] = frozenset({
     "rietx.schemas.sequential.TrajectoryFit.positions",
     "rietx.schemas.sequential.TrajectoryFit.reduced_chi2",
     "rietx.schemas.sequential.TrajectoryFit.series_direction",
+    "rietx.schemas.sequential.TrajectoryFit.status",
     "rietx.schemas.sequential.TrajectoryFit.variables",
     "rietx.schemas.sequential.TrajectorySkip.label",
     "rietx.schemas.sequential.TrajectorySkip.position",
@@ -6755,26 +6757,39 @@ ROWS: tuple[Row, ...] = (
                   "2026-11-03). The combined esd replaced the later fit's on 2026-12-24, settled "
                   "by Claude with a blind check: DirectionGap.gap_esd's form; neighbours' errors "
                   "correlate at |rho| <= 0.04 on 150 synthetic LaB6 series, one family (WP-2003)")),
-    Row("rietx.schemas.sequential.TrajectoryFit.skipped", "action", tier=1, ambiguity=1,
+    Row("rietx.schemas.sequential.TrajectoryFit.skipped", "action", tier=3, ambiguity=1,
         evidence=("records each point of a trajectory fit_trajectory left out, with its reason "
                   "(trajectory_fit.py; TrajectorySkip.reason names the test). A point with "
                   "no positive, finite esd has no weight in weighted least squares, the "
-                  "package's sigma <= 0 rule (WP-1952), and a non-finite value is no point; "
-                  "a quarantined pattern is one schemas/sequential.py _rejected rejects "
-                  "(diverged, or an error-level code), which generality.md § The rule reads "
-                  "as 'do not read the values, for any purpose'. The skip adds no number of "
-                  "its own: _rejected keeps its tier-3 row under SEQUENTIAL_UNRECOVERED, "
-                  "approved 2026-11-03. Dissenter: none named; the WP-2106 judge's open case "
-                  "is an error-level code about one phase that leaves another phase's point "
-                  "sound. Tiers proposed by the maintainer's review of #1491, 2026-11-24")),
-    Row("rietx.schemas.sequential.TrajectorySkip.reason", "action", tier=1, ambiguity=1,
-        evidence=("arithmetic and the package's own read-nothing rule: 'no_esd' where the "
-                  "esd is None, not finite or <= 0 (no weight, WP-1952), 'no_value' where "
-                  "the value is not finite, 'quarantined' where _rejected holds (a diverged "
-                  "fit or an error-level code, generality.md § The rule: do not read the "
-                  "values, for any purpose); no threshold of its own "
+                  "package's sigma <= 0 rule (WP-1952), and a non-finite value is no point. "
+                  "A pattern the chain carried nothing on from is one "
+                  "schemas/sequential.py _passed_over answers True for: a rejected fit "
+                  "(diverged, or an error-level code), or one no better than its background "
+                  "alone (SeriesEntry.carried, rietx.report.layer2._BACKGROUND_TEST_ALPHA, "
+                  "whose row holds the numbers). On the seven-pattern LaB6 ramp with one "
+                  "blank frame that entry converges with no error code and a finite cell esd "
+                  "under Pawley (the maintainer's review of #1491, 2027-01-01; "
+                  "tests/test_sequential.py pins the case). Development data, synthetic. "
+                  "Dissenter: none named; the WP-2106 judge's open case is an error-level "
+                  "code about one phase that leaves another phase's point sound"),
+        grounds=("Whether a frame is no better than its background is rietx's own test, so "
+                 "the act is not arithmetic. It is the act of SeriesEntry.carried: a fit "
+                 "that found no phase holds no value a fitted equation should read. The "
+                 "point is listed with its reason. Yue approved it on 2027-01-01, for "
+                 "leaving the frame out and listing it with its reason."),
+        approved="2027-01-01"),
+    Row("rietx.schemas.sequential.TrajectorySkip.reason", "action", tier=3, ambiguity=1,
+        evidence=("'no_esd' where the esd is None, not finite or <= 0 (no weight, WP-1952), "
+                  "'no_value' where the value is not finite, 'quarantined' where _rejected "
+                  "holds (a diverged fit or an error-level code), 'background_only' where "
+                  "_passed_over holds on a fit that was not rejected "
                   "(trajectory_fit.py fit_trajectory; maintainer's review of #1491, "
-                  "2026-11-24)")),
+                  "2027-01-01). The test behind 'background_only' is rietx's own "
+                  "(rietx.report.layer2._BACKGROUND_TEST_ALPHA); no number of its own"),
+        grounds=("A frame that did not fail is not called quarantined, and the reason says "
+                 "which test left it out. Yue approved it on 2027-01-01, for leaving the "
+                 "frame out and listing it with its reason."),
+        approved="2027-01-01"),
     Row("rietx.solve.solution.RaceRecord.winner", "action", tier=2, ambiguity=2,
         evidence=("successive halving over a group's site-class assignments: every assignment "
                   "runs one seed of race_sweeps sweeps, the better half by lowest J continues "

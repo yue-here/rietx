@@ -21,7 +21,7 @@ import pytest
 import rietx as rx
 from rietx.crystallography.cif import format_su
 from rietx.schemas.common import Diagnostic
-from rietx.schemas.results import RefinedParameter
+from rietx.schemas.results import PhaseQuantity, QuantitativePhaseAnalysis, RefinedParameter
 from rietx.schemas.sequential import SeriesEntry, SeriesResult, TrajectoryFit
 
 PATH = "phases.0.cell.a"
@@ -453,3 +453,78 @@ def test_too_few_points_names_the_reasons_that_applied():
     series.entries[2].parameters[0].stderr = None
     with pytest.raises(ValueError, match=r"1 usable point.*2 left out \(no_esd, no_value\)"):
         rx.fit_trajectory(series, PATH, "a0 + k*x", {"a0": _free(4.0), "k": _free(0.0)})
+
+
+def _line(series):
+    return rx.fit_trajectory(series, PATH, "a0 + k*(x - 600)",
+                             {"a0": _free(4.16), "k": _free(0.0)})
+
+
+def test_a_pattern_the_chain_stepped_over_is_left_out_with_its_own_reason():
+    """A blank frame converges with no error, and the chain carries nothing on
+    from it (``SeriesEntry.carried``).  It did not fail, so it is not called
+    quarantined.  A document written before the field keeps every point."""
+    series = _series(status={5: "diverged"})
+    series.entries[3].carried = False
+    series.entries[5].carried = False
+    fit = _line(series)
+    assert [(s.position, s.reason) for s in fit.skipped] == [
+        (3, "background_only"), (5, "quarantined")]
+    assert fit.positions == [0, 1, 2, 4, 6]
+    assert _line(_series()).skipped == []
+
+
+def _qpa_series(unmeasured: dict[int, list[str]], *, blank: int | None = None):
+    series = _series()
+    for k, entry in enumerate(series.entries):
+        entry.qpa = QuantitativePhaseAnalysis(
+            phases=[PhaseQuantity(name="A", weight_fraction=0.5 + 0.01 * k,
+                                  weight_fraction_stderr=0.002, z=1.0,
+                                  molar_mass=1.0, cell_volume=1.0)],
+            unmeasured_phases=unmeasured.get(k, []))
+        if k == blank:
+            entry.carried = False
+    return series
+
+
+def test_a_fraction_fitted_over_a_changing_basis_says_so():
+    def fit(series, path="qpa.A"):
+        return rx.fit_trajectory(series, path, "c0 + k*x",
+                                 {"c0": _free(50.0), "k": _free(0.0)})
+
+    mixed = fit(_qpa_series({2: ["B"]}))
+    assert mixed.basis_changes is True
+    assert "different sets of phases" in str(mixed)
+    one = fit(_qpa_series({}))
+    assert one.basis_changes is False
+    assert "different sets of phases" not in str(one)
+    # only the fitted points count: a skipped one can carry the odd basis
+    assert fit(_qpa_series({2: ["B"]}, blank=2)).basis_changes is False
+    # a path that is no fraction has no basis to compare
+    assert fit(_qpa_series({2: ["B"]}), PATH).basis_changes is None
+
+
+def test_a_point_from_a_fit_that_stopped_at_its_limit_is_named():
+    fit = _line(_series(status={2: "max_iter"}))
+    assert fit.status == ["converged"] * 2 + ["max_iter"] + ["converged"] * 4
+    assert fit.skipped == [] and fit.n_points == 7
+    assert "1 of the points fitted is from a fit that did not converge" in str(fit)
+    assert "did not converge" not in str(_line(_series()))
+    back = TrajectoryFit.model_validate_json(fit.model_dump_json())
+    assert back.status == fit.status
+
+
+def test_the_docstring_names_the_errors_an_unfitted_path_raises():
+    """A misspelt path raises ``KeyError``; a fraction of no phase, and a
+    parameter no pattern refined, raise ``ValueError`` (the two tests above)."""
+    doc = " ".join(rx.fit_trajectory.__doc__.split())
+    assert ("A ``qpa.<phase>`` that names no phase, and a parameter no pattern "
+            "refined, raise ``ValueError``") in doc
+
+
+def test_a_flat_start_is_not_called_a_fit_that_cannot_move_it():
+    """``T0`` moves once ``A`` does, so only the start has no slope."""
+    with pytest.raises(ValueError, match="does not change with 'T0' at its start") as e:
+        rx.fit_trajectory(_series(), PATH, "a0 + A*exp(-x/T0)",
+                          {"a0": _free(4.16), "A": _free(0.0), "T0": _free(300.0)})
+    assert "cannot move it" not in str(e.value)

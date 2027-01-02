@@ -107,7 +107,7 @@ fit = rx.fit_trajectory(series, "phases.0.cell.a", eq.expression, eq.variables,
 ```
 
 An equation the grammar cannot carry, such as one calling `np.exp` or one of GSAS-II's external functions, stays on the model with `refused` naming why.
-GSAS-II fits all of a project's stored equations at once, so two that name one variable share it there; here each is read on its own, `shared` names that label, and the read says so.
+GSAS-II fits all of one item's equations at once, so two of them that name one variable share it there; here each is read on its own, `shared` names that label, and the read says so.
 The formula's text follows [Expressions](../reference/expressions.md), which is close to GSAS-II's python syntax:
 
 | GSAS-II | rietx |
