@@ -1283,3 +1283,113 @@ def test_a_value_restraint_follows_its_body():
     (kept,) = seq.fitted_structures[0].phases[0].restraints
     assert kept.path == "phases.0.rigid_bodies.0.origin.x"
     assert result.trajectory(f"{BODY}.origin.x").value == pytest.approx([0.31], abs=8e-4)
+
+
+def test_a_phase_out_of_sight_hands_on_its_bodies_in_their_own_order():
+    """Pattern 1 does not see the phase and keeps its cold rung, so pattern 2
+    starts it from pattern 0, whose hook left the two bodies in another order.
+    Read in pattern 1's order, each body started and ended at the other's pose, 70°
+    off, at the same Rwp."""
+    other = _turned(Q_TRUE, 70.0, (1, 0, 0))
+
+    def model(a, *, seen=True, off=0.0):
+        structure = two_body_structure(_turned(Q_TRUE, off), _turned(other, off))
+        structure.phases.append(Phase(
+            name="cubic", space_group="P m -3 m", cell=Cell(
+                **{k: Parameter(value=a) for k in "abc"},
+                **{k: Parameter(value=90.0) for k in ("alpha", "beta", "gamma")}),
+            atoms=[Atom(label="Cs", species="Cs", x=Parameter(value=0.0),
+                        y=Parameter(value=0.0), z=Parameter(value=0.0))],
+            scale=Parameter(value=3e-3, min=0.0, transform="softplus")))
+        if not seen:
+            structure.phases[0].scale.value = 0.0
+        return structure
+
+    def hook(index, data, structure, instrument):
+        if index == 0:                # before the cubic phase's cell steps
+            for c in "abc":
+                getattr(structure.phases[1].cell, c).value = 4.20
+        if index == 1:
+            structure.phases[0].rigid_bodies.reverse()
+
+    series = SequentialRefinement(model(4.101, off=2.0), INS)
+    result = series.fit(
+        [synthesize(model(4.20), seed=1), synthesize(model(4.10, seen=False), seed=2),
+         synthesize(model(4.10), seed=3)], prepare=hook, reseed_factor=1.5,
+        plan=RefinementPlan(stages=[
+            Stage("body", [*BODY_GLOBS, "phases.1.cell.a"], max_iter=200)]))
+    unseen = result.entries[1]
+    assert unseen.rung == "cold"
+    assert "PHASE_UNCONSTRAINED" in {d.code for d in unseen.diagnostics}
+    series.results_[2].plot(path=str(OUT / "bodies_series_phase_out_of_sight.png"))
+    for body, truth in zip(series.fitted_structures[2].phases[0].rigid_bodies,
+                           (Q_TRUE, other), strict=True):
+        assert _angle_deg(body.orientation, truth) < 0.5
+
+
+def _swap_bodies(phases):
+    a, b = phases[0].rigid_bodies
+    a.name, b.name = b.name, a.name
+
+
+def _swap_phases(phases):
+    phases[0].name, phases[1].name = phases[1].name, phases[0].name
+
+
+@pytest.mark.parametrize("swap", [_swap_bodies, _swap_phases])
+def test_a_told_tie_follows_its_body_and_not_a_name(swap):
+    """As one on an atom does.  The hook only swaps two names, and the tie that
+    makes body 0 follow body 1 became one that makes body 1 follow body 0."""
+    structure = two_body_structure(Q_TRUE, _turned(Q_TRUE, 70.0, (1, 0, 0)))
+    other = structure.phases[0].model_copy(update={"name": "other"}, deep=True)
+    other.rigid_bodies.reverse()
+    structure.phases.append(other)
+    ref = Refinement(structure, INS, history=False)
+    ref.tie(f"{BODY}.origin.dof.0", "phases.0.rigid_bodies.1.origin.dof.0")
+    told = {p: t.describe() for p, t in ref._ties.items()}
+    seen = []
+
+    class Seen(Exception):
+        pass
+
+    def read(index, member):
+        seen.append({p: t.describe() for p, t in member._ties.items()})
+        raise Seen
+
+    with pytest.raises(Seen):
+        SequentialRefinement(ref).fit(
+            [synthesize(body_structure(Q_TRUE))], plan=PLAN, constrain=read,
+            prepare=lambda index, data, structure, instrument: swap(structure.phases))
+    assert seen == [told]
+
+
+def test_a_z_matrix_value_follows_its_atom():
+    """A hook that lists two lines of a body's Z-matrix in the other order left each
+    at the other's bond length, as read by place."""
+    from rietx.crystallography.twins import handed_over, value_moves
+    from rietx.sequential import _Source, _values_onto
+
+    def value(v):
+        return Parameter(value=v)
+
+    lines = [ZLine(atom="Z0"), ZLine(atom="Z1", b=0, r=value(1.5)),
+             ZLine(atom="Z2", b=0, c=1, r=value(1.1), angle=value(110.0)),
+             ZLine(atom="Z3", b=0, c=1, d=2, r=value(1.4), angle=value(100.0),
+                   dihedral=value(120.0)),
+             ZLine(atom="Z4", b=0, c=1, d=2, r=value(1.7), angle=value(105.0),
+                   dihedral=value(-120.0))]
+    structure = body_structure(Q_TRUE)
+    structure.phases[0] = add_body(
+        structure.phases[0], "Z", [z.atom for z in lines], ["C", "N", "O", "F", "S"], None,
+        (0.6, 0.6, 0.2), orientation=(1.0, 0.0, 0.0, 0.0), zmatrix=lines)
+    was, handed = structure.model_copy(deep=True), handed_over(structure)
+    body = structure.phases[0].rigid_bodies[-1]
+    for held in (body.atoms, body.template, body.zmatrix):
+        held[3], held[4] = held[4], held[3]
+    there, back = value_moves(was, structure, handed)
+    base = "phases.0.rigid_bodies.1.zmatrix"
+    for source, hooked in ((_Source(was, INS, {p: p for p in there}), there),
+                           (_Source(was, INS), None)):
+        values = _values_onto(source, structure, hooked)
+        assert (values[f"{base}.3.r"], values[f"{base}.4.r"]) == (1.7, 1.4)
+    assert back[f"{base}.3"] == f"{base}.4"

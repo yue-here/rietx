@@ -18,6 +18,7 @@ caller builds one: a deep copy of the working model, changed.
 
 from __future__ import annotations
 
+import re
 import warnings
 
 import numpy as np
@@ -722,6 +723,40 @@ def test_a_restraint_leaves_with_the_last_body():
     ref.structure.phases[0].restraints = [
         ValueRestraint(path=f"{BODY.format(2)}.origin.x", target=0.7, sigma=0.01)]
     said = _edit(ref, structure=_with_bodies(ref, "A", "B"))
+    assert not ref.structure.phases[0].restraints
+    assert any("1 restraint(s) named" in s for s in said)
+
+
+@pytest.mark.parametrize("on, place", [("A", 2), ("C", 0)])
+def test_a_restraint_follows_its_body_in_a_renamed_phase(on, place):
+    """The edit also renames the phase and adds another, so no phase of the old
+    name or contents is left to compare with.  The restraint stood on a place,
+    and another body had it, with nothing said."""
+    ref = _three_bodies()
+    ref.untie([*ref._ties])
+    was = BODY.format("ABC".index(on)) + ".origin.x"
+    ref.structure.phases[0].restraints = [ValueRestraint(path=was, target=0.3, sigma=0.01)]
+    structure = _with_bodies(ref, "C", "B", "A")
+    extra = structure.phases[0].model_copy(update={"name": "extra", "restraints": []}, deep=True)
+    structure.phases[0].name = "renamed"
+    structure.phases.append(extra)
+    now = f"{BODY.format(place)}.origin.x"
+    with pytest.warns(UserWarning, match=re.escape(f"{was} is now on {now}")):
+        ref.edit(structure=structure)
+    assert [r.path for r in ref.structure.phases[0].restraints] == [now]
+
+
+def test_a_restraint_leaves_with_its_body_in_a_renamed_phase():
+    """The same edit takes the body out: the restraint held the next body."""
+    ref = _three_bodies()
+    ref.untie([*ref._ties])
+    ref.structure.phases[0].restraints = [
+        ValueRestraint(path=f"{BODY.format(0)}.origin.x", target=0.3, sigma=0.01)]
+    structure = _with_bodies(ref, "B", "C")
+    extra = structure.phases[0].model_copy(update={"name": "extra", "restraints": []}, deep=True)
+    structure.phases[0].name = "renamed"
+    structure.phases.append(extra)
+    said = _edit(ref, structure=structure)
     assert not ref.structure.phases[0].restraints
     assert any("1 restraint(s) named" in s for s in said)
 

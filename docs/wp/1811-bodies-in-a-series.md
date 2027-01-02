@@ -234,6 +234,18 @@ from issue #1558 under the 2026-11-17 ruling, sized M.
     said, on `main` after #2685 too: a list of the same length read as entries changed where
     they stood. Now `edit` and a series refuse it. A body under a new name is A where it alone
     holds all that A held, which replaces the test on its atoms in the entry below.
+  - *A fresh reader found five more places* (2027-01-02), each now with a test. (1) A phase a
+    pattern cannot see, kept from its cold rung, is handed on as the pattern before held it. It
+    was read in the unseen pattern's order of bodies, so a hook that reversed them there gave
+    each body the other's pose: 70° off on the next pattern, at the Rwp of the right answer
+    (0.0186) and with the same codes. `main` did not do this. (2) A tie told on a
+    `Refinement` follows the body the hook was given (`entry_moves`' `through`), as it
+    follows an atom. Two bodies or two phases that swapped names turned A follows B into B
+    follows A. (3) A value restraint in a phase that is renamed while another phase comes or
+    goes is read through that phase's own lists; it stood on the body's old place. (4) A
+    Z-matrix line's values follow its atom. (2) to (4) were on `main` too.
+  - *Still open, on `main` too*: bodies reordered in `ref.structure` itself. `_settle_phases`
+    refuses a phase list changed in place, and looks at none of the lists a phase holds.
   - Next: as the entry below says. #2725 is its own pull request.
 
 - **2026-12-29** — `main` is merged (PR #2486), so a series can start from a fit whose bodies

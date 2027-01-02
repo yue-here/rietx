@@ -23,6 +23,7 @@ The angle between any two patterns is twice the angle whose cosine is |q₁·q�
 A series started from a `Refinement` starts each body where that fit left it, with its ties and settings; the turn is still measured from the series' own reference pattern.
 A jump of 180°, 120°, 90° or 60° in a symmetric body may be the same body relabelled.
 A series follows a rigid body, and a torsion of one, by its name: a `prepare` hook may add, remove or reorder them, and each keeps its own pose, ties, restraints and curves.
+Change a body list on a copy, with `Refinement.edit`: a tie or a restraint does not follow a list reordered in `ref.structure` itself.
 A path numbers the bodies as the declared structure does, then each new name in the order met; `SeriesEntry.pattern_paths` gives the path in that pattern's own fitted structure.
 A body the hook renames gets a path of its own and keeps its pose; another body put in its place starts at the pose the hook gives it, and a tie or a restraint on the one it replaced stops the series.
 `SeriesResult.body_trajectory` is the turn against `x`, with no point for a body no fit measured, and `plot_trajectory` takes its path, the body's with `.turn` added; `SeriesResult.body_names` lists the bodies.

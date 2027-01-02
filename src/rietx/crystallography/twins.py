@@ -701,9 +701,11 @@ _ATOM_PATH = re.compile(rf"^(phases\.\d+\.atoms\.{SEGMENT})(?=\.|$)")
 #: A phase's own path at the start of a dot-path: ``phases.i``.
 _PHASE_PATH = re.compile(r"^(phases\.\d+)(?=\.|$)")
 
-#: A rigid body's own path, and a torsion's, which both count places.
+#: A rigid body's own path, and that of a torsion or a Z-matrix line in it, which
+#: all count places.
 _BODY_PATH = re.compile(r"^(phases\.\d+\.rigid_bodies\.\d+)(?=\.|$)")
-_TORSION_PATH = re.compile(r"^(phases\.\d+\.rigid_bodies\.\d+\.torsions\.\d+)(?=\.|$)")
+_IN_BODY_PATH = re.compile(
+    r"^(phases\.\d+\.rigid_bodies\.\d+\.(?:torsions|zmatrix)\.\d+)(?=\.|$)")
 
 #: A site-symmetry DOF a renumbering moves: a coordinate's or an anisotropic ADP's.
 _SITE_DOF = re.compile(r"\.(?:dof|adp)\.\d+$")
@@ -722,11 +724,11 @@ def renumber_path(path: str, atoms: dict[str, str | None]) -> str | None:
     an atom or a phase the new structure no longer has is ``None``.  A
     :class:`NumberingMoves` is refused, since it keys coordinate directions and
     would pass every path unchanged (#2724).  :func:`value_moves`' answer names
-    each rigid body and torsion too, and then a path on one is read through it.
+    each rigid body and what is in it too, and then a path on one is read through it.
     """
     if isinstance(atoms, NumberingMoves):
         raise TypeError("a NumberingMoves holds coordinate directions; use its renumber()")
-    for pattern in (_ATOM_PATH, _TORSION_PATH, _BODY_PATH, _PHASE_PATH):
+    for pattern in (_ATOM_PATH, _IN_BODY_PATH, _BODY_PATH, _PHASE_PATH):
         m = pattern.match(path)
         if m is not None and m.group(1) in atoms:
             new = atoms[m.group(1)]
@@ -1001,20 +1003,32 @@ def atom_moves(old: Structure | CoordinateSnapshot, new: Structure | CoordinateS
 
 def handed_over(structure: Structure) -> list[tuple]:
     """Each phase of ``structure``, with its atoms and its rigid bodies, each
-    with its torsions: the objects :func:`value_moves` looks for after a hook."""
-    return [(p, list(p.atoms), [(b, list(b.torsions)) for b in p.rigid_bodies])
-            for p in structure.phases]
+    with its torsions and Z-matrix lines: the objects :func:`value_moves` looks for
+    after a hook."""
+    return [(p, list(p.atoms), [(b, {held: list(getattr(b, held)) for held in _IN_BODY})
+                                for b in p.rigid_bodies]) for p in structure.phases]
 
 
-def _body_path(i: int, b: int, t: int | None = None) -> str:
-    """The path of rigid body ``b`` of phase ``i``, or of its torsion ``t``."""
-    return f"phases.{i}.rigid_bodies.{b}" + ("" if t is None else f".torsions.{t}")
+#: The lists a rigid body holds, each with what names an item of it.
+_IN_BODY = {"torsions": "name", "zmatrix": "atom"}
+
+
+def _body_path(i: int, b: int) -> str:
+    """The path of rigid body ``b`` of phase ``i``."""
+    return f"phases.{i}.rigid_bodies.{b}"
+
+
+def _in_body(i: int, b: int, body) -> list[str]:
+    """The path of that body, and of each torsion and Z-matrix line in it."""
+    base = _body_path(i, b)
+    return [base, *(f"{base}.{held}.{k}" for held in _IN_BODY
+                    for k in range(len(getattr(body, held))))]
 
 
 def body_moves(old: Structure, new: Structure,
                through: Mapping[str, str | None] | None = None) -> dict[str, str | None]:
-    """``{path in old: path in new, or None}`` of each rigid body and torsion, for
-    the values they hold.
+    """``{path in old: path in new, or None}`` of each rigid body, and of each
+    torsion and Z-matrix line in it, for the values they hold.
 
     ``through`` is :func:`value_moves`' answer for the hooks between the two.
     Where no hook ran, each is the one of its name.
@@ -1025,19 +1039,22 @@ def body_moves(old: Structure, new: Structure,
     out: dict[str, str | None] = {}
     for io, phase in enumerate(old.phases):
         for bo, body in enumerate(phase.rigid_bodies):
-            at = partners.get((io, bo))
-            out[_body_path(io, bo)] = None if at is None else _body_path(*at)
-            held = {} if at is None else _same_items(
-                body.torsions, new.phases[at[0]].rigid_bodies[at[1]].torsions, "name")
-            out.update({_body_path(io, bo, t): _body_path(*at, held[t]) if t in held else None
-                        for t in range(len(body.torsions))})
+            out.update(dict.fromkeys(_in_body(io, bo, body)))
+            if (at := partners.get((io, bo))) is None:
+                continue
+            a, b = _body_path(io, bo), _body_path(*at)
+            out[a] = b
+            for held, field in _IN_BODY.items():
+                out.update({f"{a}.{held}.{k}": f"{b}.{held}.{m}" for k, m in _same_items(
+                    getattr(body, held),
+                    getattr(new.phases[at[0]].rigid_bodies[at[1]], held), field).items()})
     return out
 
 
 def value_moves(old: Structure, new: Structure, handed: Sequence[tuple]
                 ) -> tuple[dict[str, str | None], dict[str, str | None]]:
-    """Where a series' ``prepare`` hook left each atom, rigid body, torsion and
-    phase, for the values they hold.
+    """Where a series' ``prepare`` hook left each atom, phase and rigid body, and
+    each torsion and Z-matrix line in one, for the values they hold.
 
     ``old`` is a copy taken before the hook, and ``handed`` the objects the hook
     was given in ``old``'s order (:func:`handed_over`).  Returns ``{path in old:
@@ -1060,8 +1077,7 @@ def value_moves(old: Structure, new: Structure, handed: Sequence[tuple]
         return {path: None for i, p in enumerate(structure.phases)
                 for path in (f"phases.{i}", *_atom_paths.bases(i, p.atoms), *(
                     path for b, body in enumerate(p.rigid_bodies)
-                    for path in (_body_path(i, b), *(
-                        _body_path(i, b, t) for t in range(len(body.torsions))))))}
+                    for path in _in_body(i, b, body)))}
 
     there, back = all_of(old), all_of(new)
     for io, i in shared(old.phases, [x[0] for x in handed], new.phases, "name").items():
@@ -1072,9 +1088,11 @@ def value_moves(old: Structure, new: Structure, handed: Sequence[tuple]
             for jo, jn in shared(before, atoms, after, "label").items()]
         was, now = old.phases[io].rigid_bodies, new.phases[i].rigid_bodies
         for bo, b in shared(was, [x[0] for x in bodies], now, "name").items():
-            same += [(_body_path(io, bo), _body_path(i, b))] + [
-                (_body_path(io, bo, t), _body_path(i, b, m)) for t, m in shared(
-                    was[bo].torsions, bodies[bo][1], now[b].torsions, "name").items()]
+            x, y = _body_path(io, bo), _body_path(i, b)
+            same += [(x, y)] + [
+                (f"{x}.{held}.{k}", f"{y}.{held}.{m}") for held, field in _IN_BODY.items()
+                for k, m in shared(getattr(was[bo], held), bodies[bo][1][held],
+                                   getattr(now[b], held), field).items()]
         there.update(same)
         back.update((b, a) for a, b in same)
     return there, back
@@ -1267,9 +1285,70 @@ def instrument_moves(was: InstrumentLists, now: InstrumentLists, *,
     return out
 
 
+def _phase_entry_moves(before: Phase, after: Phase, io: int, i: int,
+                       through: Mapping[str, str | None] | None = None) -> EntryMoves:
+    """:func:`entry_moves` for the lists phase ``before``, number ``io``, held and
+    ``after``, number ``i``, holds."""
+    out = EntryMoves()
+
+    def carry(old_keys, new_keys, path: str) -> None:
+        out.update(item_moves(old_keys, new_keys, path.format, unsure=out.unsure))
+
+    def targets(equations) -> list[str]:
+        return [eq.target for eq in equations]
+
+    def modes(phase) -> list[tuple]:
+        held = phase.distortion_modes
+        return [] if held is None else [
+            (m.irrep, m.k, m.isotropy_group, m.index, m.site) for m in held.modes]
+
+    def partners(was, now, at: str) -> dict[int, int]:
+        """``{old index: new index}`` of the items of the list at ``at``, a path in the
+        old structure: as ``through`` says, else by :func:`_same_items`."""
+        if through is None:
+            return _same_items(was, now, "name")
+        return {j: int(new.rsplit(".", 1)[1]) for j in range(len(was))
+                if (new := through.get(f"{at}.{j}")) is not None}
+
+    def named(was, now, at: str, path: str, what: str, where: str) -> None:
+        """Each path of the list at ``at`` that moves, in ``out``.  An item the edit
+        took out while it brought another is in ``unsure``, whatever ``through``
+        says, as an atom is (:func:`unplaced_items`): nothing says it is that one."""
+        pairs, by_name = partners(was, now, at), _same_items(was, now, "name")
+        arrived = [x.name for j, x in enumerate(now) if j not in by_name.values()]
+        for j, x in enumerate(was):
+            if j not in by_name and arrived:
+                out.unsure[f"{path}.{j}"] = (
+                    _may_hold(what, x.name, where, arrived),
+                    f"Rename or remove {x.name!r} in an edit of its own")
+            if (k := pairs.get(j)) != j:
+                out[f"{path}.{j}"] = None if k is None else f"{path}.{k}"
+
+    carry(targets(before.peak_equations), targets(after.peak_equations),
+          f"phases.{i}.peak_equations.{{}}")
+    # what is inside a body before the body itself, since the first key a path is
+    # under is the one read (:func:`renumber_entry`)
+    was, now, bodies = before.rigid_bodies, after.rigid_bodies, f"phases.{io}.rigid_bodies"
+    for bo, bn in partners(was, now, bodies).items():
+        base = _body_path(i, bo)
+        had = set(out)
+        named(was[bo].torsions, now[bn].torsions, f"{bodies}.{bo}.torsions",
+              f"{base}.torsions", "torsion",
+              f"rigid body {now[bn].name!r} of phase {after.name!r}")
+        carry([row.atom for row in was[bo].zmatrix], [row.atom for row in now[bn].zmatrix],
+              f"{base}.zmatrix.{{}}")
+        for path in out.keys() - had:
+            if out[path] is not None:
+                out[path] = _body_path(i, bn) + out[path][len(base):]
+    named(was, now, bodies, f"phases.{i}.rigid_bodies", "rigid body", f"phase {after.name!r}")
+    carry(modes(before), modes(after), f"phases.{i}.distortion_modes.modes.{{}}")
+    return out
+
+
 def entry_moves(old_structure: Structure, new_structure: Structure,
                 old_instrument, new_instrument, *,
-                handed: InstrumentLists | None = None) -> EntryMoves:
+                handed: InstrumentLists | None = None,
+                through: Mapping[str, str | None] | None = None) -> EntryMoves:
     """``{old path: new path, or None}`` for each unlabelled list entry an edit renumbers.
 
     An atom has a label and a phase a name (:func:`atom_moves`).  These lists
@@ -1299,7 +1378,9 @@ def entry_moves(old_structure: Structure, new_structure: Structure,
     background of another kind has none of the old one's terms (WP-2439).
 
     ``handed`` is the old instrument's lists as a series' ``prepare`` hook was
-    given them, which hold the very objects it edits.
+    given them, which hold the very objects it edits.  ``through`` is
+    :func:`value_moves`' answer for that hook.  A tie the series was told follows its
+    phase, its body and what is in the body by it, as it follows its atom.
 
     The keys are paths in the *new* structure's phase numbering
     (``phases.i.peak_equations.j``), and the paths of a manual point are the
@@ -1307,55 +1388,12 @@ def entry_moves(old_structure: Structure, new_structure: Structure,
     :func:`renumber_entry` after :meth:`NumberingMoves.renumber`.
     """
     out = EntryMoves()
-
-    def carry(old_keys, new_keys, path: str) -> None:
-        out.update(item_moves(old_keys, new_keys, path.format, unsure=out.unsure))
-
-    def targets(equations) -> list[str]:
-        return [eq.target for eq in equations]
-
-    def modes(phase) -> list[tuple]:
-        held = phase.distortion_modes
-        return [] if held is None else [
-            (m.irrep, m.k, m.isotropy_group, m.index, m.site) for m in held.modes]
-
-    def named(was, now, path: str, what: str, where: str) -> dict[int, int]:
-        """``{old index: new index}`` of the items of a list that names them, by
-        :func:`_same_items`, with each path it moves in ``out``.  One the edit took
-        out while it brought another is in ``unsure``: nothing says it is that one."""
-        pairs = _same_items(was, now, "name")
-        arrived = [x.name for j, x in enumerate(now) if j not in pairs.values()]
-        for j, x in enumerate(was):
-            if j not in pairs and arrived:
-                out.unsure[path.format(j)] = (
-                    _may_hold(what, x.name, where, arrived),
-                    f"Rename or remove {x.name!r} in an edit of its own")
-            if (k := pairs.get(j)) != j:
-                out[path.format(j)] = None if k is None else path.format(k)
-        return pairs
-
-    def carry_bodies(was, now, i: int, phase: str) -> None:
-        """The bodies, and before each what is inside it, since the first key a
-        path is under is the one read (:func:`renumber_entry`)."""
-        for bo, bn in _same_items(was, now, "name").items():
-            base = _body_path(i, bo)
-            had = set(out)
-            named(was[bo].torsions, now[bn].torsions, f"{base}.torsions.{{}}", "torsion",
-                  f"rigid body {now[bn].name!r} of phase {phase!r}")
-            carry([row.atom for row in was[bo].zmatrix], [row.atom for row in now[bn].zmatrix],
-                  f"{base}.zmatrix.{{}}")
-            for path in out.keys() - had:
-                if out[path] is not None:
-                    out[path] = _body_path(i, bn) + out[path][len(base):]
-        named(was, now, f"phases.{i}.rigid_bodies.{{}}", "rigid body", f"phase {phase!r}")
-
     if new_structure is not old_structure:
-        for io, i in _phase_pairs(old_structure, new_structure):
-            was, now = old_structure.phases[io], new_structure.phases[i]
-            carry(targets(was.peak_equations), targets(now.peak_equations),
-                  f"phases.{i}.peak_equations.{{}}")
-            carry_bodies(was.rigid_bodies, now.rigid_bodies, i, now.name)
-            carry(modes(was), modes(now), f"phases.{i}.distortion_modes.modes.{{}}")
+        for io, i in _phase_pairs(old_structure, new_structure, through=through):
+            moved = _phase_entry_moves(old_structure.phases[io], new_structure.phases[i],
+                                       io, i, through)
+            out.update(moved)
+            out.unsure.update(moved.unsure)
     if new_instrument is old_instrument:
         return out
     instrument = instrument_moves(handed or instrument_lists(old_instrument),
@@ -1389,7 +1427,8 @@ class HookedEntries(NamedTuple):
     """What a series' hooks did to the entries of one pattern's lists (WP-2439).
 
     ``named`` is :func:`entry_moves`' for what names an entry, a tie or a
-    restraint.  ``there`` and ``back`` are for the values the instrument's entries
+    restraint, and ``told`` the same past the hook's own objects (its ``through``),
+    for a tie the series was told.  ``there`` and ``back`` are for the values the instrument's entries
     hold: each a list of maps to read a path through in turn, from the declared
     instrument to the pattern's and the reverse (:func:`instrument_moves`).
     """
@@ -1397,6 +1436,7 @@ class HookedEntries(NamedTuple):
     named: EntryMoves | None = None
     there: tuple[EntryMoves, ...] = ()
     back: tuple[EntryMoves, ...] = ()
+    told: EntryMoves | None = None
 
     def then(self, was: InstrumentLists, now: InstrumentLists, *,
              replaced: bool = False) -> HookedEntries:
@@ -1580,6 +1620,7 @@ def _arrived_value(r, pn: int, old: Structure, came: Sequence[int], unplaced, at
     own = (m := _PHASE_PATH.match(r.path)) is not None and m.group(1) == f"phases.{io}"
     if own:
         atoms = {**atoms, f"phases.{io}": f"phases.{pn}"}
+        entries = _phase_entry_moves(old.phases[io], after, io, pn)
     else:
         refuse_unplaced(unplaced, [r.path], f"the value restraint on {r.path}")
     entries.refuse([renumber_path(r.path, atoms) or ""], "take the restraint off")

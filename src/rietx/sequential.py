@@ -2234,8 +2234,9 @@ def _unseen_phases(diagnostics: Sequence[Diagnostic]) -> set[int]:
 
 
 def _unseen_as_handed_in(structure: Structure, handed_in: Structure,
-                         diagnostics: Sequence[Diagnostic]
-                         ) -> tuple[Structure, set[int]]:
+                         diagnostics: Sequence[Diagnostic],
+                         onto: Mapping[str, str | None] | None = None
+                         ) -> tuple[Structure, dict[int, int]]:
     """The carry source with every phase this pattern could not see as it
     was handed in, its scale apart (WP-1301's rule along the series).
 
@@ -2245,17 +2246,26 @@ def _unseen_as_handed_in(structure: Structure, handed_in: Structure,
     :func:`_floor_unsupported_moments` keeps a modulus.
     So along a chain the successor looks for the phase at the cell it had when
     last seen, or at the declared one.  The scale is carried as fitted: it is
-    the one number the pattern did measure.  Returns the structure and the
-    phases put back, which :func:`_say_next_start` reports; the structure is
+    the one number the pattern did measure.
+
+    ``onto`` is :func:`_onto`'s answer where ``handed_in`` is another pattern's
+    model, past that pattern's own ``prepare``.  Returns the structure and the
+    phases put back, each with its number in ``handed_in``, which
+    :func:`_say_next_start` reports; the structure is
     unchanged, and no copy, where every phase is seen.
     """
     out = structure
-    put_back: set[int] = set()
+    put_back: dict[int, int] = {}
+    stated = {now: was for was, now in (onto or {}).items() if was.count(".") == 1}
     for ip in sorted(_unseen_phases(diagnostics)):
-        # by name, its own number first, since two phases may share a name
+        # as the hooks left it, else by name, its own number first, since two
+        # phases may share a name
         name = structure.phases[ip].name
-        began = next((p for p in [*handed_in.phases[ip:ip + 1], *handed_in.phases]
-                      if p.name == name), None)
+        n = len(handed_in.phases)
+        io = (int(stated[f"phases.{ip}"].split(".")[1]) if f"phases.{ip}" in stated else
+              next((i for i in (ip, *range(n)) if i < n and handed_in.phases[i].name == name),
+                   None))
+        began = None if io is None else handed_in.phases[io]
         # a site the fit merged is another numbering, so that phase is left
         if began is None or ([a.label for a in began.atoms]
                              != [a.label for a in structure.phases[ip].atoms]):
@@ -2264,9 +2274,29 @@ def _unseen_as_handed_in(structure: Structure, handed_in: Structure,
             out = structure.model_copy(deep=True)
         phase = began.model_copy(deep=True)
         phase.scale.value = structure.phases[ip].scale.value
+        if phase.name != name:
+            phase.name = name
         out.phases[ip] = phase
-        put_back.add(ip)
+        put_back[ip] = io
     return out, put_back
+
+
+def _declared_as_put_back(source: _Source, last: _Source, put_back: Mapping[int, int]
+                          ) -> Mapping[str, str | None] | None:
+    """``source``'s ``declared`` once each phase in ``put_back`` is ``last``'s own.
+
+    Such a phase lists its rigid bodies, and what is in them, as ``last``'s
+    ``prepare`` left them, so its paths are read as ``last`` reads them.
+    """
+    if source.declared is None or last.declared is None:
+        return source.declared
+    out = {path: was for path, was in source.declared.items()
+           if int(path.split(".")[1]) not in put_back}
+    for ip, io in put_back.items():
+        out.update({".".join(("phases", str(ip), *rest)): was
+                    for path, was in last.declared.items()
+                    for _, i, *rest in [path.split(".")] if int(i) == io})
+    return out
 
 
 def _say_next_start(diagnostics: Sequence[Diagnostic], carried: Structure,
@@ -2410,7 +2440,7 @@ def _constraints_of(ref: Refinement) -> Callable[[int, Refinement], None] | None
         for p, t in member._ties.items():
             t._declared = f"the tie {p} = {t.describe()}"
         member._carry_twin_moves(moves, member._twin_findings, {})
-        entries = member._entries_from_declared.named
+        entries = member._entries_from_declared.told
         if entries:
             member._renumber_registers(lambda p: renumber_entry(p, entries), _NO_ENTRY)
         if counts:
@@ -3653,9 +3683,10 @@ class SequentialRefinement:
                 # a pattern kept from the cold rung began at the declared
                 # model, and the last pattern that saw the phase is nearer
                 fitted = models[k][0]
+                last = previous if best_rung == "cold" and previous else None
                 carried, put_back = _unseen_as_handed_in(
-                    fitted, previous[0] if best_rung == "cold" and previous
-                    else best_ref._handed_in, best.diagnostics)
+                    fitted, last[0] if last else best_ref._handed_in, best.diagnostics,
+                    _onto(last, best_ref._from_declared[0]) if last else None)
                 if not cancelled and position + 1 < n:
                     # a narrow ``carry`` hands on neither, so nothing is said
                     entry.diagnostics = _say_next_start(
@@ -3672,7 +3703,9 @@ class SequentialRefinement:
                     carried,
                     [r.model_copy(update={"path": own.get(r.path, r.path)})
                      for r in entry.magnetic])
-                previous = models[k]._replace(structure=carried)
+                previous = models[k]._replace(
+                    structure=carried, declared=_declared_as_put_back(
+                        models[k], last, put_back) if last else models[k].declared)
                 previous_split = getattr(best_ref, "_answer_split", None)
                 # the register, never ``StageResult.tied``: a kept Le Bail
                 # pass after the first found the tie standing and records none
@@ -3794,9 +3827,10 @@ class SequentialRefinement:
             # and then the checks a list changed in place skipped, as
             # ``Refinement.edit`` runs them, so a broken hook is named here
             carry_displacement_fix(warm, structure, hooked)
-            entries = HookedEntries(entry_moves(
-                warm, structure, warm_instrument, instrument, handed=lists)
-                ).then(lists, instrument_lists(instrument), replaced=True)
+            named, told = (entry_moves(warm, structure, warm_instrument, instrument,
+                                       handed=lists, through=at) for at in (None, hooked))
+            entries = HookedEntries(named, told=told).then(
+                lists, instrument_lists(instrument), replaced=True)
             try:
                 unplaced = unplaced_items(warm, structure) if self._told_ties else {}
                 # its atoms and phases alone: ``entries`` reads the bodies
@@ -3804,7 +3838,7 @@ class SequentialRefinement:
                 for path, spec in self._told_ties.items():
                     refuse_unplaced(unplaced, [path, *spec.sources],
                                     f"the tie {path} = {spec.describe()}")
-                    entries.named.refuse(
+                    entries.told.refuse(
                         [renumber_path(p, atoms) or "" for p in (path, *spec.sources)],
                         "untie it on the Refinement the series starts from")
                 structure, dropped, followed = carry_restraints(
