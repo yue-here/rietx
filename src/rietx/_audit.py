@@ -1482,12 +1482,14 @@ ROWS: tuple[Row, ...] = (
                   'density or a weight fraction, since one copy of the orbit was dropped')),
     Row("CIF_SITE_MULTIPLICITY_DISAGREES", "code", tier=1, ambiguity=3,
         evidence=("read the raise site (cif._snap_to_stated_multiplicity): fires exactly when a "
-                  "site's _atom_site_symmetry_multiplicity (or Wyckoff symbol) differs from the "
-                  "multiplicity its coordinates give, and no move within "
+                  "site's stated multiplicity (either name of the column, or the number in a Wyckoff "
+                  "symbol) differs from the multiplicity its coordinates give, and no move within "
                   "CIF_STATED_MULTIPLICITY_SNAP_TOL reaches the stated one (or the stated one is "
-                  "larger); nothing moves "
+                  "larger); nothing moves. The current name is read before "
+                  "the deprecated one, and in a magnetic CIF it is not read, so a disagreement there "
+                  "is silent (WP-1933) "
                   "(tests/test_cif_stated_columns.py::test_a_stated_multiplicity_the_coordinates_cannot_reach_is_named). "
-                  "Silent where the column holds the order of the site symmetry, as SHELXL-97 wrote "
+                  "Silent where the deprecated column holds the order of the site symmetry, as SHELXL-97 wrote "
                   "it: stated times computed is the general multiplicity at every stating site, on "
                   "its coordinates or within the snap's reach of them, and either a general one "
                   "states 1 or the file names SHELXL, any version, as its creator, its refinement "
