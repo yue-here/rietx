@@ -182,9 +182,8 @@ def test_a_pre_set_user_token_reports_nothing_as_a_budget_statement(
 
 def test_a_cancelled_validation_raises_rather_than_refuting(tiny_pattern):
     """Trap 1 of the WP: ``RefinementCancelled`` must re-raise *before* the
-    generic handler.  Swallowed, it becomes ``status="failed"`` — which the
-    gate reads as ``validation_failed``, a **refuting** caveat — for a cell the
-    run merely ran out of time on."""
+    generic handler.  Swallowed, it becomes ``status="failed"``, which reports
+    an error for a cell the run merely ran out of time on."""
     from rietx.indexing.workflow import validate_by_pawley
     from rietx.schemas.indexing import CellCandidate
 
@@ -201,7 +200,8 @@ def test_a_validation_stopped_mid_loop_caps_and_never_refutes(
         cubic_peaks, tiny_pattern, monkeypatch):
     """The loop half of trap 1: the token fires after the first validation, the
     run still returns, and the unreached candidates read ``not_validated``
-    (capping) — ``validation_failed`` (refuting) appears nowhere.
+    (capping) — neither ``validation_failed`` nor ``validation_raised``
+    appears.
 
     A claim about the validation loop, so one engine reporting two candidates
     carries it: one validated, one the token stops.  The ambiguity sweep over a
@@ -229,9 +229,107 @@ def test_a_validation_stopped_mid_loop_caps_and_never_refutes(
     assert len(calls) == 1 and len(res.candidates) == 2
     assert res.validated
     caveats = {c for cand in res.candidates for c in cand.confidence_caveats}
-    assert "validation_failed" not in caveats
+    assert not caveats & {"validation_failed", "validation_raised"}
     assert any(cand.pawley is None and "not_validated" in
                cand.confidence_caveats for cand in res.candidates)
+
+
+@pytest.mark.parametrize("n_raising", [1, 2])
+def test_a_run_whose_every_fit_raised_is_not_validated(
+        cubic_peaks, tiny_pattern, monkeypatch, n_raising):
+    """A raised fit measured nothing, so it caps its own candidate, and a run
+    with nothing but raised fits reads as not validated (Mike, #1059 answer
+    2).  One fit that ran is a validation."""
+    from rietx.refine import Refinement
+
+    peaks, _cell = cubic_peaks
+    data, instrument, _a = tiny_pattern
+    real, calls = Refinement.fit, []
+
+    def raising(self, *args, **kwargs):
+        calls.append(1)
+        if len(calls) <= n_raising:
+            raise RuntimeError("a mis-declared profile")
+        return real(self, *args, **kwargs)
+
+    monkeypatch.setattr(Refinement, "fit", raising)
+    res = index_pattern(peaks, data=data, instrument=instrument,
+                        spec=SearchSpec(systems=("cubic",), max_candidates=2),
+                        engines=("dichotomy",), preset="full")
+    assert len(calls) == 2 and len(res.candidates) == 2
+    raised = [c for c in res.candidates if c.pawley.status == "failed"]
+    assert len(raised) == n_raising
+    for cand in raised:
+        assert "validation_raised" in cand.confidence_caveats
+        assert not {"validation_failed", "not_validated"} & set(
+            cand.confidence_caveats)
+    assert res.validated is (n_raising < 2)
+    assert sum(row.validated for row in res.evidence().candidates) == 2 - n_raising
+    said = [d for d in res.diagnostics if d.code == "INDEX_NOT_VALIDATED"]
+    assert len(said) == (n_raising == 2)
+    if said:
+        assert "stopped with an error (2)" in said[0].message
+        assert any("a mis-declared profile" in w for w in said[0].where)
+
+
+@pytest.mark.parametrize("fault, error", [
+    ("limits", "outside the pattern"), ("short pattern", "fewer than 10 points")])
+def test_a_shared_input_raises_every_fit_and_the_text_names_it(
+        cubic_peaks, tiny_pattern, fault, error):
+    """Every validation fit shares the pattern and ``two_theta_limits``, so a
+    range past the pattern's end, or a pattern of 8 points, raises them all.
+    The run then shows the error and names both inputs (#2735's review)."""
+    from rietx.schemas.pattern import PatternData
+
+    peaks, _cell = cubic_peaks
+    data, instrument, _a = tiny_pattern
+    end, limits = float(data.tt().max()), None
+    if fault == "limits":
+        limits = (end + 20.0, end + 60.0)
+    else:
+        data = PatternData(two_theta=list(data.tt()[:8]),
+                           intensity=list(data.intensity[:8]))
+    res = index_pattern(peaks, data=data, instrument=instrument,
+                        spec=SearchSpec(systems=("cubic",), max_candidates=2),
+                        engines=("dichotomy",), preset="full",
+                        two_theta_limits=limits)
+    assert res.candidates and not res.validated
+    said = [d for d in res.diagnostics if d.code == "INDEX_NOT_VALIDATED"]
+    said += [d for c in res.candidates for d in c.pawley.diagnostics
+             if d.code == "INDEX_VALIDATION_FAILED"]
+    assert len(said) == 1 + len(res.candidates)
+    assert all("the pattern, two_theta_limits" in d.suggestion for d in said)
+    assert any(error in w for w in said[0].where)
+
+
+def test_the_ceiling_counts_the_cells_it_left_unchecked(
+        cubic_peaks, monkeypatch):
+    """``INDEX_BUDGET_EXHAUSTED`` says how many cells the cut left without an
+    ambiguity check, and those cells cap instead of refuting (Mike, #1059
+    answer 1).  The clock runs out as the second sweep starts."""
+    from rietx.indexing import ambiguity
+
+    peaks, _cell = cubic_peaks
+    real, calls = ambiguity.ambiguity_partners, []
+
+    def expiring(*args, cancel=None, **kwargs):
+        calls.append(1)
+        if len(calls) == 2:
+            cancel.seconds = 1e-9
+            return None
+        return real(*args, cancel=cancel, **kwargs)
+
+    monkeypatch.setattr(ambiguity, "ambiguity_partners", expiring)
+    res = index_pattern(peaks, engines=("dichotomy",), check_top=3,
+                        spec=SearchSpec(systems=("cubic",), max_candidates=3,
+                                        total_budget_seconds=3600.0))
+    assert len(calls) == 2 and len(res.candidates) == 3
+    (said,) = [d for d in res.diagnostics if d.code == "INDEX_BUDGET_EXHAUSTED"]
+    assert ("2 leading candidate(s) not checked for another cell that fits as well"
+            in said.where)
+    unchecked = [c for c in res.candidates
+                 if "ambiguity_unchecked" in c.confidence_caveats]
+    assert len(unchecked) == 2
 
 
 @pytest.mark.parametrize("ceiling", [600.0, None])
@@ -389,12 +487,13 @@ def test_progress_is_one_flat_ladder_on_the_existing_kinds(cubic_peaks):
     ``n_stages``, neither of which is a new kind.  The constant was "3" from
     WP-1322's run header, a record and not a kind, and is "4" since #562 S2b's
     solve kinds; the indexing ladder never moved it.  WP-2007 moved it to "5"
-    by taking two fields off ``index_end``.
+    by taking two fields off ``index_end``, and #1059 to "6" by taking
+    ``confidence`` off a completed system's streamed candidates.
 
     Every engine runs, because the claim is that every engine feeds the ladder.
     One candidate is reported: the ambiguity sweep over a full report runs after
     the ladder, emits nothing on it, and was ~12 s of this test (WP-2019)."""
-    assert EVENT_SCHEMA_VERSION == "5"
+    assert EVENT_SCHEMA_VERSION == "6"
 
     peaks, _cell = cubic_peaks
     events = []

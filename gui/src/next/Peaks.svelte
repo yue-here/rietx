@@ -77,8 +77,8 @@
     /** what the fit is called, where it is not the last one */
     named?: string | null;
     theme?: string;
-    /** other fits drawn over the last one: a compared step, the agent's
-     *  running fit (WP-2398) */
+    /** fits drawn with the last one: a compared step, solid and over it, and
+     *  the agent's running fit, dashed and under it (WP-2398) */
     overlays?: { drawn: Drawn; dashed: boolean }[];
     oncurves?: (curves: Curves | null) => void;
     /** what the person set, which the frame holds; `acted` where they did, and
@@ -388,6 +388,11 @@
     return pv ? netCurve(pv.y_calc, pv.y_background) : null;
   });
 
+  /** The fits drawn with the last one as this view draws the last: whole, or
+   *  over their own backgrounds. */
+  const others = $derived(overlays.map(({ drawn: { tt, y, bkg }, dashed }) =>
+    ({ tt, y: draws === "data" ? y : netCurve(y, bkg), dashed })));
+
   const previewing = $derived(!!preview && windows.length > 0);
   const pct = (x: number | null | undefined) => (x == null ? "" : `${(x * 100).toFixed(2)} %`);
   const titleTip = $derived(previewing ? "Preview, not refined"
@@ -402,7 +407,7 @@
     void height;
     void wins;
     void preview;
-    void overlays;
+    void others;
     void draws;
     // one microtask: the shell stamps the theme in an effect of the same flush
     void Promise.resolve().then(() => canvases.forEach((cv, i) => cv && draw(cv, wins[i])));
@@ -439,26 +444,13 @@
     // the y range is the last fit's and the fits' drawn over it, so a preview
     // never rescales it
     const [y0, y1] = data
-      ? windowRange(tt, obs, lastFit.on, w.lo, w.hi, overlays.map((o) => o.drawn))
-      : fitTT && lastFit.net ? shapeRange(fitTT, lastFit.net, w.lo, w.hi) : [0, 1];
+      ? windowRange(tt, obs, lastFit.on, w.lo, w.hi, others)
+      : fitTT && lastFit.net ? shapeRange(fitTT, lastFit.net, w.lo, w.hi, others) : [0, 1];
     const py = (y: number) => T + ((y1 - y) / (y1 - y0)) * ph;
     ctx.save();
     ctx.beginPath();
     ctx.rect(L, T, pw, ph);
     ctx.clip();
-    if (data) {
-      // observed points: crosses, as every rietx pattern draws them
-      ctx.strokeStyle = c.obs;
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      for (let i = 0; i < tt.length; i++) {
-        if (tt[i] < w.lo || tt[i] > w.hi) continue;
-        const x = px(tt[i]), y = py(obs[i]), r = 2.6;
-        ctx.moveTo(x - r, y - r); ctx.lineTo(x + r, y + r);
-        ctx.moveTo(x - r, y + r); ctx.lineTo(x + r, y - r);
-      }
-      ctx.stroke();
-    }
     const line = (xs: ArrayLike<number>, ys: ArrayLike<number>, ink: string, lw: number, dash: number[] = []) => {
       ctx.strokeStyle = ink;
       ctx.lineWidth = lw;
@@ -472,15 +464,30 @@
         pen = true;
       }
       ctx.stroke();
+      ctx.setLineDash([]);
     };
+    // a fit still running lies under everything else, as on the Pattern graph
+    // (`gui/STYLE.md` § Plots): nobody asked for it. A compared step lies over
+    for (const o of others) if (o.dashed) line(o.tt, o.y, c.compare, 1.4, [4, 3]);
+    if (data) {
+      // observed points: crosses, as every rietx pattern draws them
+      ctx.strokeStyle = c.obs;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      for (let i = 0; i < tt.length; i++) {
+        if (tt[i] < w.lo || tt[i] > w.hi) continue;
+        const x = px(tt[i]), y = py(obs[i]), r = 2.6;
+        ctx.moveTo(x - r, y - r); ctx.lineTo(x + r, y + r);
+        ctx.moveTo(x - r, y + r); ctx.lineTo(x + r, y - r);
+      }
+      ctx.stroke();
+    }
     // under a preview the last fit turns grey, and stays solid (the
     // maintainer, 2026-11-18); the preview takes the model's ink
     const fitY = data ? calc : lastFit.net;
     if (fitTT && fitY) line(fitTT, fitY, pv ? c.last : c.calc, pv ? 1.2 : 1.3);
     if (pv) line(pv.two_theta, data ? pv.y_calc : previewNet ?? pv.y_calc, c.calc, 1.5);
-    // an overlay carries no background of its own, so it needs the data's axis
-    if (data) for (const o of overlays) line(o.drawn.tt, o.drawn.y, c.compare, 1.4, o.dashed ? [4, 3] : []);
-    ctx.setLineDash([]);
+    for (const o of others) if (!o.dashed) line(o.tt, o.y, c.compare, 1.4);
     ctx.restore();
     if (data) {
       // the residual strip: the preview's when there is one, else the last fit's
@@ -521,8 +528,9 @@
           }
           ctx.stroke();
         };
+        for (const { drawn, dashed } of overlays) if (dashed) strip(drawn.tt, drawn.delta, c.compare, [4, 3]);
         strip(rx, ry, c.diff);
-        for (const o of overlays) strip(o.drawn.tt, o.drawn.delta, c.compare, o.dashed ? [4, 3] : []);
+        for (const { drawn, dashed } of overlays) if (!dashed) strip(drawn.tt, drawn.delta, c.compare);
         ctx.restore();
       }
     }

@@ -1,6 +1,9 @@
-"""WP-2352: a Le Bail fit from a Lorentzian start stalls far above the minimum a
-Gaussian start reaches, and says nothing that sets ``usable`` False.  Pawley,
-from the same starts, reaches its own minimum.
+"""WP-2352 and #1552: a structure-free fit from a Lorentzian start, its background
+starting low, reaches the minimum a Gaussian start reaches.
+
+Pawley always did.  Le Bail stalled at 34 times that minimum, ``usable`` True,
+while its partition dropped the counts below the background.  It divides the whole
+patterns since #1552, and reaches it too.
 
 The fixture is a synthetic LaB₆-like pattern in the regime an outside lab
 reported (Cu Kα₁,₂ on a flat plate, 2θ 25-122° at a 0.095° step).  The peaks
@@ -11,40 +14,30 @@ constant starts at the 5th percentile of pattern - blank, as the reporter's
 protocol has it.  Each fit is the reporter's plan: scale and background, then
 W, then the other free widths, under ``lebail_passes = 8``.
 
-Measured on macOS arm64, ``[dev]``, 2026-12-13 (Rwp over the same mode's
+Measured on Windows x86-64, ``[dev]``, 2027-01-01 (Rwp over the same mode's
 Gaussian start's; ``usable`` True on every row):
 
-==========================================================  =======  =======
-start                                                       Le Bail  Pawley
-==========================================================  =======  =======
-U = V = 0, W = (0.6H)², X = 0.6H: SKILL.md §1, U-Y free     34×      0.99×
-the reference's own widths held from the first cycle        7.2×     1.00×
-the same, on a Gaussian truth of the same width             1.00×    —
-==========================================================  =======  =======
+==========================================================  ===============  =======  =======
+start                                                       Le Bail, before  Le Bail  Pawley
+==========================================================  ===============  =======  =======
+U = V = 0, W = (0.6H)², X = 0.6H: SKILL.md §1, U-Y free     34×              0.94×    1.01×
+the reference's own widths held from the first cycle        38×              1.00×    1.00×
+==========================================================  ===============  =======  =======
 
-The manual's § Le Bail passes (``docs/docs/reference/refinement.md``) quotes
-this table.
+(macOS read 34 and 7.2 for the first column on 2026-12-13.)  The Gaussian start's own
+Le Bail fit still falls at the cap of 8 passes, which is why the skill's start
+ends under it.  It ends 6 % over Pawley's.
 
-**The mechanism** (WP-2352 handover, 2026-12-09).  The first partition hands
-the reflections every count between the low seed and the truth: after pass 1
-of the held fit they carry 1.9 times the true Bragg counts.  The excess is
-spread in proportion along the tails: far from every reflection the fitted
-Bragg curve carries 1.8 times the true one, 1.0 % of the background against
-the truth's 0.5 % and the reference fit's 0.4 %.  The background then closes
-a third to a half of its gap per pass, so the true answer arrives after about
-32 passes, long after the cap of 8.  The broad Lorentzian tails are what let
-the reflections take the pedestal: on a Gaussian truth of the same width the
-held fit reaches the reference within its eight passes.  On the reporter's
-pattern the held fit does not arrive at all: at 100 passes it stops at a fixed
-point a few times the reference.
+**The mechanism of the stall** (WP-2352 handover, 2026-12-09).  The first partition
+handed the reflections every count between the low seed and the truth, 1.9 times the
+true Bragg counts, spread along the broad Lorentzian tails.  Each pass gave the
+background a part of its gap back, and the passes ended before it closed.  The
+whole patterns' ratio moves no more than the whole misfit: after one pass the
+background is at 0.984 of the truth, where it was at 0.913.
 
-The maintainer ruled on 2026-12-11 that Le Bail keeps the established
-programs' alternation and the documentation steers to Pawley.  The steer rests
-on two claims, the stall and Pawley's escape from it, and each has a test.
-The stall's bars (10 and 3 times) sit well under the measured 34 and 7.2.  The
-mechanism tests' bars (0.95 on a measured 0.913, 1.05 on a measured 1.00) sit
-on fits of fixed Poisson draws, so only the solver's stopping point can move
-them.
+The maintainer ruled on 2026-12-11 that the documentation steers a structure-free
+fit to Pawley.  The stall was one reason.  Pawley's two tests here hold another: it
+reaches its minimum from each start with no passes at all.
 """
 
 from __future__ import annotations
@@ -193,26 +186,26 @@ def pawley_reference(lorentzian):
 
 
 @pytest.mark.xdist_group("lebail-false-minimum")
-def test_the_first_extraction_hands_the_low_background_to_the_reflections(lorentzian):
-    """One pass from the true widths: the background is low and the reflections
-    hold the difference, along their tails as much as under their peaks."""
+def test_the_first_extraction_leaves_the_background_near_the_truth(lorentzian):
+    """One pass from the true widths, the background starting low: the reflections
+    do not keep the counts the background lacked, under their peaks or along their tails."""
     y, blank, bragg = lorentzian
     result, _ = _fit(y, blank, LORENTZIAN, held=True, passes=1)
     tt = np.asarray(result.two_theta)
     inside = (GRID >= tt[0] - 1e-9) & (GRID <= tt[-1] + 1e-9)
     true_back = LEVEL * (_blank_curve(GRID) + _pedestal(GRID))[inside]
     fitted = np.asarray(result.y_calc) - np.asarray(result.y_background)
-    # measured 0.913 and 1.912
-    assert np.mean(np.asarray(result.y_background) / true_back) < 0.95
-    assert fitted.sum() / bragg[inside].sum() > 1.5
-    # far from every reflection the fitted Bragg curve carries the excess too:
-    # 1.83 times the true one there, 0.010 of the background against 0.005
+    # measured 0.984 and 1.020; 0.913 and 1.912 until #1552
+    assert 0.97 < np.mean(np.asarray(result.y_background) / true_back) < 1.01
+    assert 0.95 < fitted.sum() / bragg[inside].sum() < 1.05
+    # far from every reflection the fitted Bragg curve is 0.75 of the true one, which
+    # is 0.6 % of the background there; it was 1.83 of it
     far = bragg[inside] < 0.01 * np.median(true_back)
-    assert np.mean(fitted[far]) / np.mean(bragg[inside][far]) > 1.5
+    assert np.mean(fitted[far]) / np.mean(bragg[inside][far]) < 1.1
 
 
 @pytest.mark.xdist_group("lebail-false-minimum")
-def test_the_stall_needs_the_lorentzian_tails():
+def test_a_gaussian_truth_reaches_its_minimum_with_the_profile_held():
     """The same fixture on a Gaussian truth of the same width: the held fit
     reaches its own Gaussian-start minimum (1.00×)."""
     y, blank, _ = _pattern(GAUSSIAN)
@@ -224,24 +217,25 @@ def test_the_stall_needs_the_lorentzian_tails():
 
 
 @pytest.mark.xdist_group("lebail-false-minimum")
-def test_lebail_from_the_documented_starts_stalls_and_stays_usable(
-        lorentzian, lebail_reference):
-    """The table's Le Bail column, the stall the steer to Pawley rests on
-    (measured 34 and 7.2 times).  A Le Bail change that reaches the minimum
-    fails this test, and the manual's § Le Bail passes changes with it."""
+def test_lebail_from_the_documented_starts_reaches_its_gaussian_minimum(
+        lorentzian, lebail_reference, pawley_reference):
+    """The table's Le Bail column (measured 0.942 and 0.996 times).  Until #1552
+    both fits stalled, at 34 and 7 to 38 times."""
     y, blank, _ = lorentzian
     h, base = lebail_reference
     start = {"u": 0.0, "v": 0.0, "w": (0.6 * h) ** 2, "x": 0.6 * h, "y": 0.0}
     skill, _ = _fit(y, blank, start, free="uvwxy", name="lebail_skill_start")
     held, _ = _fit(y, blank, base[1], held=True, name="lebail_held")
-    assert skill.statistics.rwp > 10.0 * base[0].statistics.rwp and skill.usable
-    assert held.statistics.rwp > 3.0 * base[0].statistics.rwp and held.usable
+    assert skill.statistics.rwp <= 1.05 * base[0].statistics.rwp and skill.usable
+    assert held.statistics.rwp <= 1.05 * base[0].statistics.rwp and held.usable
+    # 1.061 times Pawley's, at the cap of eight passes and still falling
+    assert base[0].statistics.rwp <= 1.10 * pawley_reference[1][0].statistics.rwp
 
 
 @pytest.mark.xdist_group("lebail-false-minimum")
 def test_pawley_from_a_lorentzian_start_reaches_its_gaussian_minimum(
         lorentzian, pawley_reference):
-    """SKILL.md §1's start, where Le Bail stalls at 34 times (measured 0.993)."""
+    """SKILL.md §1's start (measured 0.993 on macOS, 1.010 on Windows)."""
     y, blank, _ = lorentzian
     h, base = pawley_reference
     start = {"u": 0.0, "v": 0.0, "w": (0.6 * h) ** 2, "x": 0.6 * h, "y": 0.0}
@@ -252,8 +246,7 @@ def test_pawley_from_a_lorentzian_start_reaches_its_gaussian_minimum(
 @pytest.mark.xdist_group("lebail-false-minimum")
 def test_pawley_with_its_profile_held_from_the_first_cycle_reaches_it(
         lorentzian, pawley_reference):
-    """The calibrated-profile route, where Le Bail stalls at 7.2 times (measured
-    0.998)."""
+    """The calibrated-profile route (measured 0.998 on macOS, 1.000 on Windows)."""
     y, blank, _ = lorentzian
     _, base = pawley_reference
     result, _ = _fit(y, blank, base[1], held=True, mode="pawley", name="pawley_held")

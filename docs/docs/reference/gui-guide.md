@@ -254,7 +254,7 @@ with a ±3 esd band. The title line switches `Data and model` to
 `Peak shape alone`, the model over its background without the data. While the
 Interactive tab has values waiting, the preview is drawn over the last fit. The
 y range stays the last fit's, so a peak the preview grows runs off the top of
-its window.
+its window. A step you compare shows in both views.
 
 Before any fit there is nothing to frame, and the graph says so. In the Peaks
 and indexing workflow the same tab draws the peak fits instead
@@ -426,6 +426,7 @@ states with the cases it does not cover.
 | `Major alternative only` | for a file with disorder groups, each assembly's most occupied group alone |
 | `Images outside the cell` | atoms close outside the cell |
 | `Depth cue` | fades each surface toward the background with its distance |
+| `Ambient occlusion` | darkens crowded atoms and sticks |
 | `Fill planar rings` | fills each ring of five or six bonded atoms within 0.1 Å of one plane |
 | `Default` | puts every choice back |
 
@@ -444,11 +445,11 @@ CsCl's 14-atom environment, and its switch starts off, as every shell of more
 than six does. An intermetallic's environments are asked for the same way.
 `Default` goes back to the rule, and so does a change of phase.
 
-`Depth cue` makes the near layer stand out from the far one in a still picture.
 `Fill planar rings` draws a translucent grey face. Flat is all the fill says:
 coordinates cannot tell an aromatic ring from any other flat one. The viewer
-draws one cell, so a ring that crosses the cell's boundary stays open; a block drawn by
-`render_structure` closes it. Both start off.
+draws one cell, so a ring crossing its boundary stays open; a
+`render_structure` block closes it. The fill, `Depth cue` and
+`Ambient occlusion` start off.
 
 `Save image…` renders the picture again, 3000 pixels on its long side, with the
 a, b, c letters drawn in. That is a 17 cm figure at 300 dpi with room to crop.
@@ -843,8 +844,8 @@ node's name follows it, and its note runs underneath.
 
 Two buttons stand at the right of a row. They act on its last step.
 
-- `Compare` overlays that step's fit on the Pattern graph. Press it again to take it off. The
-  first row has no fit, so it has no `Compare`.
+- `Compare` overlays that step's fit on the Pattern and Peaks graphs. Press it again to
+  take it off. The first row has no fit, so it has no `Compare`.
 - `Restore` goes back to that step whole. Its atoms and phases, values, ties, holds,
   restraints and [settings](gui-menus.md#a-node-you-move-to) come back, and an edit not yet
   applied stays pending.
