@@ -1,6 +1,6 @@
 # Le Bail fits
 
-This page gives the passes a `mode="lebail"` fit makes, what stops them, and how the fit compares with a Pawley fit of the same pattern.
+This page gives the passes a `mode="lebail"` fit makes, what stops them, how the fit compares with a Pawley fit of the same pattern, and how Pawley fits a time-of-flight bank, where Le Bail is refused.
 The modes themselves are on [The refinement](refinement.md#modes).
 
 ## Le Bail passes
@@ -95,3 +95,33 @@ Its Rwp is above the reference by 0.35 % of it at the median, by over 1 % in 33 
 Four of those five started with the background at zero.
 The extraction finds the intensities most likely under counting statistics, which is not the weighted least-squares solution Pawley takes, and a few Le Bail fits end slightly below it.
 So a small difference between the two does not show that the cell or the space group is wrong.
+
+## Pawley on a bank
+
+`Refinement.fit(data, mode="pawley")` gives every reflection of one bank a free intensity, refined with the cell, the calibration, the peak shape and the background.
+Pass a plan that names the bank's parameters, because the presets' zero and profile stages name 2θ ones:
+
+```python
+import rietx as rx
+
+shape = "instrument.source.profile_tof."
+plan = rx.RefinementPlan(stages=[
+    rx.Stage("background", ["instrument.background.c*"]),
+    rx.Stage("cell", ["phases.*.cell.*"]),
+    rx.Stage("shape", [shape + "sig1", shape + "beta0", "phases.*.lor_strain"]),
+])  # pass it as fit(..., plan=plan)
+```
+
+An intensity is the area of the peak before the incident spectrum and the channel width multiply it, so it compares with a Rietveld fit's scale·m·|F|²·d⁴·sin θ, absorption and extinction included.
+The intensities, their esds and the merged groups are in `RefinementState.reflections`.
+
+A reflection centred outside the fitted flight times is fitted on the tail that reaches the data, so its esd does not cover an error in the peak shape.
+It is listed with its value and esd, and [`PAWLEY_OFF_DATA_UNDETERMINED`](diagnostics-tof.md#pawley_off_data_undetermined) names it.
+With no tail on the data its intensity is blank in the reflection table and its esd in the history is infinite.
+
+Where the lines leave no gap between them, usually at short d, nothing separates the background from the intensities: draw `RefinementResult.y_background` and raise the lower limit if it dives below the data.
+A minor phase whose cell is close to another's can settle on a false cell, so start from a Rietveld answer and hold it with `Refinement.hold`.
+
+Pawley holds the incident spectrum's coefficients, since each intensity takes up the spectrum at its own peak.
+A Pawley phase beside Rietveld phases and `Refinement.extracted_phase` are refused on a bank.
+`Refinement.suggest` in Pawley mode needs a stage already run on a bank.

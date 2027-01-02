@@ -63,7 +63,7 @@ For a fit with no structure, start with `"pawley"`.
 A Le Bail fit needs a cell and peak widths near the answer, and more starts are lost than with Pawley ([Le Bail against Pawley](le-bail.md#le-bail-against-pawley)).
 
 Le Bail and Pawley fix every atom parameter, every phase scale and every texture coefficient, because the data do not constrain them in those modes.
-Pawley also holds a [bank's incident spectrum](instrument.md#pawley-on-a-bank).
+Pawley also holds a [bank's incident spectrum](le-bail.md#pawley-on-a-bank).
 The emission-line weights and a wavelength refine in both modes: the doublet's ratio is a shape the per-reflection intensities cannot absorb.
 A wavelength refines only against a held cell ([Held rows](parameter-table.md#held-rows)).
 `ParameterRow.mode_fixed` marks those rows ([Parameter map](parameters.md)).
