@@ -154,6 +154,7 @@ _PACKAGE = pathlib.Path(__file__).resolve().parent
 #: a row has no ``approved``, so nothing reads as an approval nobody gave.  The
 #: row still says the case for its value.  It only shrinks.
 AWAITING_APPROVAL: dict[str, str] = {
+    "rietx.refine.PAWLEY_UNRESOLVED_REL": "Mike",
     "rietx.schemas.interval.PARAMETER_INTERVAL_SETTLE_RUNS": "Mike",
 }
 
@@ -4408,6 +4409,51 @@ ROWS: tuple[Row, ...] = (
                   "fires exactly when such reflections exist; the ridge's floor "
                   "(model.forward.PAWLEY_OFF_DATA_SCALE_FLOOR, tier 3) shapes the ridge and "
                   "decides nothing here")),
+    Row("PAWLEY_OFF_DATA_UNDETERMINED", "code", tier=3, ambiguity=3,
+        evidence=("It fires for every line of a time-of-flight bank's Pawley fit whose peak is "
+                  "centred outside the fitted flight times, whatever its esd.  Threshold: "
+                  "PAWLEY_UNRESOLVED_REL (0.3), the esd over |value| above which a value does "
+                  "not start the next stage; here it decides nothing else, neither what is "
+                  "listed nor what is named.  It was picked for the overlap groups and reused; it was "
+                  "not varied for them either.  Synthetic bank (#1982), where the peak shape is "
+                  "right by construction: 576 planted lines past the edge (0.02-3 FWHM), both "
+                  "ends, spectrum flat, rising and falling 100x, two widths, height 0.05-5x the "
+                  "other lines, one and two stages; noise-free, every line under the cutoff "
+                  "comes back within 1 esd; with counting noise, 5 of 964 under it over 3 esd, "
+                  "worst 3.3.  Counting noise, 1375 lines, one width, flat spectrum: no line "
+                  "with a positive value off by more than 3 esd at any cutoff from 10 % to "
+                  "none.  Real banks, Pawley fit of the full range against the same fit with "
+                  "the range cut so that a known line's centre lies 0.1, 0.25, 0.5, 0.75 and 1 "
+                  "FWHM outside, at both ends.  SNS POWGEN Mn3O4 60 K (d > 1.0 A), 8 lines, 40 "
+                  "cuts: 20 values have an esd within 30 %, none more than 3 combined esds from "
+                  "its full-range value.  ISIS HRPD Si, backscattering and 90-degree banks, "
+                  "14 lines, 75 cuts, on fits with declared peaks for features at least 1.9 "
+                  "ms from any silicon line: 55 have an esd within 30 %, 2 of them, two cuts "
+                  "of (6 2 0) on the 90-degree bank, more than 3 combined esds off, worst "
+                  "6.0; within 10 %, 2 of 29; at any esd, 2 of 74, so a cutoff on the esd "
+                  "does not select them.  The 20 over 30 % lie within 2 esds.  Two of the "
+                  "90-degree bank's five declared peaks sit at their width caps, and its (2 2 "
+                  "0) is left out because one lies in its window.  Three banks of two "
+                  "facilities, one material each"),
+        grounds=("A named value rests on the line's tail, so an error of the peak shape "
+                 "enters it and the esd does not include it: (6 2 0) of HRPD Si, cut 0.5 and "
+                 "0.75 FWHM outside, came back 25 and 53 counts low with esds of 4.8 and 8.5, "
+                 "while the other 73 cuts came within 3 combined esds.  A cutoff on the esd does not say which values "
+                 "are wrong, so every line is listed with its value and esd, as inside the "
+                 "range, and every one is named.  Listing them all also makes a replay's "
+                 "curve the fit's.  A line with no part on the data is in the table "
+                 "with its intensity blank, and the message says it has no measured "
+                 "intensity.  A value whose esd is over 30 % "
+                 "can be any number, since nothing holds it, so the next stage starts it "
+                 "flat, as a first stage does.  Dissenter: a refiner whose peak shape is "
+                 "known to be right, for whom the warning is noise; and one who wants no such "
+                 "line listed, who can drop the named ones.  A ridge was tried on the "
+                 "synthetic cells: it left 34 of 990 measured lines over 3 esd, worst 4.1, "
+                 "against 5 of 964 here. Ruled by Mike on PR #2533."),
+        approved="2026-12-23", response="warning",
+        responds=("Quote a named reflection's intensity with the caution that its esd leaves "
+                  "out the peak shape, or leave it out, and widen the fitted range to measure a "
+                  "line whose esd is large")),
     Row("PEAK_ASYMMETRY_UNMODELLED", "code",
         evidence=("fires on 11 of 11 patterns, and on 10 at 8 sigma (eleven measured patterns, picker "
                   "sweep of 2026-12-26 (docs/wp/2007-batch/README.md)), so it says nothing about one "
@@ -13247,6 +13293,39 @@ ROWS: tuple[Row, ...] = (
         grounds=("Rare feature: gates the moment hold and turn, kept at the measured value and "
                  "untested beyond its one real family (B2, ruled 2026-10-19)."),
         approved="2026-10-19"),
+    Row("rietx.refine.PAWLEY_UNRESOLVED_REL", "constant", tier=3, value=0.3,
+        evidence=("decides only whether a line past a bank's edge starts the next stage from its "
+                  "own value or flat; PAWLEY_OFF_DATA_UNDETERMINED's row holds the values "
+                  "themselves. Always flat (0) can stop a fit early: on a synthetic bank with "
+                  "cell, sig1, beta0 and alpha1 freed together, 3 of 960 fits ended converged "
+                  "more than 10 in chi^2 above the best answer found (worst 1571 against 970), "
+                  "and none from the fitted value; 0.1, 0.3 and no limit all repair the three, "
+                  "and so does running the stage again. Without alpha1, none of 960 either way. "
+                  "On one cut of SNS POWGEN Mn3O4, second frame, chi^2 ends 81 % higher from "
+                  "flat than at 0.3; that fit has two minima, and the lower one, which 0.3 "
+                  "reaches, has its a over 20 esd and its c 13 from the full-range fit's, against under "
+                  "2. "
+                  "The lines that needed their value have esds of 0.5 to 8 % of it. Lines that "
+                  "ran away (55 synthetic Gaussian fits, 10 to 3600 times the tallest line) have "
+                  "34 % or more, and starting from them cost at most 2.6 in chi^2. Elsewhere the "
+                  "value moved little: 0.1, 1 and no limit against 0.3 changed chi^2 by at most "
+                  "0.05 in 171 synthetic fits and 68 cuts of three real banks, and no limit by "
+                  "at most 0.23 in 159 cuts of 14 real banks. Development data. The two sides, "
+                  "not the value: "
+                  "tests/test_tof_pawley.py::test_a_runaway_past_the_data_starts_no_later_stage, "
+                  "::test_a_known_line_past_the_data_starts_the_next_stage"),
+        grounds=("A line its tail measures keeps what the last stage learned, and one that ran "
+                 "away does not start a stage (except after a checkout of a pattern cropped by "
+                 "hand onto a longer one, a known limit). 0.3 is the value it had for the overlap groups, "
+                 "whose own use went with WP-2004; any value from about 0.1 to 0.34 separates "
+                 "the cases measured. Below three unrelated families: the need for the fitted "
+                 "value rests on one synthetic bank, and the one real cut that depends on the "
+                 "start does not say which start is better. No runaway was found with a "
+                 "Lorentzian line, and none was looked for on a real bank. Dissenter: a refiner who would start "
+                 "every line from its fitted value, as rietx does on a scan, and drop the "
+                 "number; that way no synthetic fit ended more than 4 in chi^2 above the best "
+                 "answer found, and none of 159 real cuts more than 0.23 above the flat "
+                 "start's.")),
     Row("rietx.refine.RESONANT_ABSORBER_SEVERE_BARN", "constant", tier=1, value=1000.0,
         evidence=("arithmetic: names a set of natural elements in the shipped table and measures "
                   "nothing; among the resonant absorbers the element cross-sections jump from Yb's "
@@ -18176,6 +18255,9 @@ ROWS: tuple[Row, ...] = (
                   '(readers.py:268-273)')),
     Row("PAWLEY_OFF_DATA_RIDGED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
         evidence="arithmetic: the one input that measures them, a wider fitted range"),
+    Row("PAWLEY_OFF_DATA_UNDETERMINED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
+        evidence=("arithmetic: a wider fitted range is the one input that measures a line whose "
+                  "esd is large, and the suggestion is for that line alone")),
     Row("PEAK_ASYMMETRY_UNMODELLED.suggestion", "suggestion", tier=1, ambiguity=1, value=1,
         evidence=("physics: axial divergence is the odd aberration the picker's profile has "
                   "terms for, and they take the diffractometer's own aperture ratios, a fact "

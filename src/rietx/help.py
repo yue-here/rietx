@@ -5402,6 +5402,23 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "leave them out. Widen the fitted range if you need them."
         ),
     ),
+    "PAWLEY_OFF_DATA_UNDETERMINED": HelpEntry(
+        title="Pawley intensities fitted on a peak's tail alone",
+        description=(
+            "Some reflections of a time-of-flight bank are centred outside the fitted "
+            "flight times, so the data see only their tails. The reflection list "
+            "gives their intensities with their esds, and so does the message, for "
+            "every such reflection. An intensity found from a tail depends on the peak "
+            "shape far from the centre. The esd takes that shape as right, so the value can "
+            "be wrong by more than its esd says. A large esd means the data leave "
+            "the line unknown: no restraint holds it on a bank, so it can run to any value. "
+            "Where no part of the line reaches the data, the reflection table leaves its "
+            "intensity blank, and its esd in the history is infinite. "
+            "Where the esd is over 30 % of the value, or there is none, "
+            "the next stage does not start from the value. "
+            "Widen the fitted range to measure a line whose esd is large."
+        ),
+    ),
     "PEAK_POSITION_AT_BOUND": HelpEntry(
         title="Positions pressed against their bound",
         description=(

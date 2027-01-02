@@ -27,7 +27,6 @@ from rietx.crystallography.lattice import d_spacings, direct_metric_tensor
 from rietx.crystallography.structure_factor import structure_factors_ab
 from rietx.crystallography.symmetry import expand_positions, get_spacegroup
 from rietx.model.forward import compile_model
-from rietx.model.forward_tof import compile_tof_model
 from rietx.params.vector import ParameterTable
 from rietx.schemas.instrument import Dispersion
 from rietx.solve.fourier import (
@@ -458,15 +457,25 @@ def test_a_range_that_holds_no_peak_says_so():
         fourier_maps_from_model(*_own_pattern(structure, tt=between), structure)
 
 
-def test_a_time_of_flight_bank_is_refused():
-    """The observed intensities are not partitioned on a TOF bank yet; the
-    refusal names the map and not the method that is missing."""
-    from tests.test_forward_tof import bank, blank_pattern, silicon, values_of
+def test_a_bank_reflection_centred_off_the_data_stays_out_of_the_maps():
+    """The same rule on a time-of-flight bank, whose peaks carry four widths
+    and lie on a grid in µs: the bank's own pattern with counting noise, cut
+    above its two shortest flight times' centres, read by the model that made
+    it.  With the two tails in, the difference map's σ is 0.027 of the observed
+    map's, and 0.011 without."""
+    from tests.test_tof_pawley import GRID, bank, compiled, pattern, perovskite
 
-    structure, instrument = silicon(), bank()
-    model = compile_tof_model(structure, instrument, blank_pattern())
-    with pytest.raises(NotImplementedError, match="time-of-flight bank"):
-        fourier_maps_from_model(model, values_of(structure, instrument), structure)
+    structure = perovskite()
+    model, _t, values = compiled(structure, bank(), pattern(np.ones(len(GRID))))
+    counts = np.random.default_rng(1).poisson(np.asarray(model.evaluate(values)))
+    model, _t, values = compiled(structure, bank(), pattern(counts),
+                                 limits=(11300.0, 51000.0))
+    maps = fourier_maps_from_model(model, values, structure)
+    centre = np.asarray(model.phase_peaks(0, values)[0][0])
+    on_data = (centre >= model.grid[0]) & (centre <= model.grid[-1])
+    assert (~on_data).sum() == 2  # the positive arm: the compile holds such rows
+    assert (maps.n_reflections, maps.n_off_data) == (on_data.sum(), 2)
+    assert maps.difference.sigma < 0.02 * maps.observed.sigma
 
 
 # ---------------------------------------------------------------- real data

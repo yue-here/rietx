@@ -1950,12 +1950,19 @@ def primary_line_measured(model: "CompiledModel", values: dict[str, float],
     and a harmonic at 1 % of the primary puts reflections to half its d_min on
     the data with nothing but noise to weigh them by.  A monochromator box widens
     the line's top by its own width.
+
+    A time-of-flight bank has one line and no box, and its peak carries four
+    widths where a scan's carries two, so position is read as the first slot
+    and the widths as every slot between it and the intensity
+    (:func:`_reflection_peaks`' reading).  Both are in µs there, as the grid is.
     """
     peaks = model.phase_peaks(ip, values)
-    pos, gamma, eta, _ = peaks[0]
-    boxes = model.box_widths(values, peaks)
-    return measured_mask(model.tt, pos, np.asarray(model.peak_fwhm(gamma, eta))
-                         + (0.0 if boxes is None else np.asarray(boxes[0])))
+    pos, *widths, _ = peaks[0]
+    fwhm = np.asarray(model.peak_fwhm(*widths))
+    boxes = model.box_widths(values, peaks) if getattr(model, "box", False) else None
+    if boxes is not None:
+        fwhm = fwhm + np.asarray(boxes[0])
+    return measured_mask(model.grid, pos, fwhm)
 
 
 def count_unique_reflections(model: "CompiledModel",

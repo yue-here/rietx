@@ -17,6 +17,7 @@ A change is announced in the release notes.
 
 `fourier_maps` reads the answer of the last fit a `Refinement` ran.
 That fit must be a Rietveld fit, because the observed magnitudes are the data partitioned by the structural model.
+The pattern can be a 2θ scan or one time-of-flight bank.
 
 <!-- api-doc: no-exec — it needs a converged Rietveld fit of a pattern on disk -->
 ```python
@@ -42,7 +43,6 @@ It refuses, before computing anything:
 
 - a `Refinement` that has not been fitted (`RuntimeError`), or any other object, such as the result `fit` returned or a `JointRefinement` (`TypeError`);
 - a model in Le Bail or Pawley mode, which has no structural partition (`ValueError`);
-- a time-of-flight bank, whose counts are not yet shared out among the reflections (`NotImplementedError`);
 - in a Rietveld fit, a phase whose intensities are not computed from its atoms: a Pawley phase, or one with extracted intensities held (`ValueError`);
 - a fit with several phases and no `phase` (`ValueError`, listing the phases), rather than mapping the first;
 - a `phase` out of range (`IndexError`), or one that is not an integer (`TypeError`);

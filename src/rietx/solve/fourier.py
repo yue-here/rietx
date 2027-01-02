@@ -67,7 +67,6 @@ from ..crystallography.lattice import cell_volume, d_spacings, direct_metric_ten
 from ..crystallography.structure_factor import structure_factors_ab
 from ..crystallography.symmetry import expand_positions, reflection_orbits, resolve_group
 from ..optimize.statistics import primary_line_measured
-from ..schemas.pattern import is_tof_model
 
 if TYPE_CHECKING:
     from ..model.forward import CompiledModel
@@ -296,10 +295,6 @@ def fourier_maps_from_model(model: CompiledModel, values: dict[str, float],
         raise ValueError(
             "a Fourier map needs the structural model's partition of the data; "
             f"this model's mode is {model.mode!r}, which carries no phases")
-    if is_tof_model(model):
-        raise NotImplementedError(
-            "a Fourier map of a time-of-flight bank is not built: its counts are "
-            "not yet shared out among the reflections (yue-here/rietx issue #193)")
     phase = _phase_index(phase, len(model.phases), structure)
     cp = model.phases[phase]
     if cp.mode != "rietveld" or cp.f2_table is not None:

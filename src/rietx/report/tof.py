@@ -47,7 +47,8 @@ def _tof_absorption_diagnostics(model) -> list[Diagnostic]:
     it at the long one, and only two numbers can say so.
     """
     span = getattr(model, "mu_r_range", None)
-    if span is None:
+    # a Pawley intensity takes the absorption up: the model applies none
+    if span is None or getattr(model, "pawley", None) is not None:
         return []
     lo, hi = span
     where = ["instrument.geometry.capillary_radius_mm"]
