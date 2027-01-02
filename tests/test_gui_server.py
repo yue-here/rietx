@@ -1915,7 +1915,7 @@ def test_a_new_project_says_which_image_it_took_for_a_restraint_saved_as_a_numbe
         "instrument": {"preset": "bragg_brentano", "radiation": "CuKa"}})
     assert status == 200, answer
     (said,) = answer["warnings"]
-    assert "'2_645' or '3_645'. It was read as '3_645'" in said
+    assert "symmetry_j '2_645' " in said and " or '3_645' " in said and ", read as '3_645'" in said
     assert session.project.refinement.structure.phases[0].restraints[0].symmetry_j == "3_645"
 
 

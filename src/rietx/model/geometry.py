@@ -195,16 +195,19 @@ _XYZ = ("x", "y", "z")
 # ----------------------------------------------------------------------
 # neighbour generation
 # ----------------------------------------------------------------------
-def _shell(g: np.ndarray, cutoff: float) -> np.ndarray:
+def _shell(g: np.ndarray, cutoff: float, room: int | None = None) -> np.ndarray:
     """Integer lattice shifts covering ``cutoff`` around a centred image.
 
     The perpendicular spacing of the (100) planes is 1/√(G\\*₁₁), so a cutoff
     of ``c`` reaches ``ceil(c·√(G*₁₁))`` cells along **a**, and likewise for
     **b** and **c**; the extra cell absorbs the ≤ ½-cell offset left by
-    centring each image on the reference atom.
+    centring each image on the reference atom.  With ``room``, more shifts
+    than that raise ``ValueError`` before any is listed.
     """
     gstar = np.linalg.inv(g)
     reach = [int(math.ceil(cutoff * math.sqrt(gstar[k, k]))) + 1 for k in range(3)]
+    if room is not None and math.prod(2 * r + 1 for r in reach) > room:
+        raise ValueError(f"a cutoff of {cutoff:.3g} Å reaches more than {room} cells")
     grids = np.meshgrid(*[np.arange(-r, r + 1) for r in reach], indexing="ij")
     return np.stack([grid.ravel() for grid in grids], axis=1).astype(np.float64)
 

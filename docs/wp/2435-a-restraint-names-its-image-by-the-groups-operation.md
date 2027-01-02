@@ -144,6 +144,23 @@ documents opens on its old contact or is named.
     `lor_strain.vary=False`. Followed in a step of its own, that would fix S too. `None` passes the same check.
   - *The way back.* Taking the block off returns `lor_strain` as it was left, and the checker picked that.
 
+- **2027-01-02** — the warning of a structure saved alone gives, per restraint, what it measures with each copy it could mean, and its
+  target where it has one (Yue, on PR #2748). The values are shown and nothing is chosen by them: on step n0002 the angle's 90° target is
+  nearer the copy it was not written for. 288 named restraints open in 0.06 s on a Mac.
+- **2027-01-02** — three follow-ups from Yue's review of PR #2748 (1 to 3 in the list of 2026-12-31), merged with PR #2761.
+  - *A saved fit that already held the wrong contact* opened with no note. `HISTORY_OTHER_IMAGE_RESTRAINED` now names each such
+    restraint while its atoms stand where that fit put them, with both codes, the value at each and the step to fit again from. Which list
+    a fit counted is that release's rule (`stored_images.settle`). For 1.11 to 1.14 it matters whether two stages were one call: a
+    `refit_key` note ends a call, a stage inside a plan records the plan's own 1e-6 `ftol` or its movement slack, and the closing stage has
+    its name (1.11 and 1.12 recorded the closing window tolerance on every `run_stage`, so that alone tells nothing). Where none is there it says
+    "may have". A call stopped part way and run again reads as one call, with no note. A restraint taken out or changed since is
+    named too, and a later fit of the cell alone does not end the note, since the atoms stand where the wrong contact pulled them. At a
+    merge each coordinate is followed to the parent it came from. On
+    1.14.0's own history a fit from the step named meets the restraint (Rwp 0.0009), and one from the saved coordinates stops at 0.467.
+  - *The GUI* answered a limit set beside a named row with a list of validation errors. It gives the note's sentence.
+  - *A shift of -5* has the code digit 0. It was read and never written; now it is both (-5 to 4).
+  - *Left:* `replay` leaves a named row out with no message.
+
 - **2026-12-31** — closed. PR #2748 (Mike's, merged as `a391a40a74`) made a restraint name its symmetry copy by the CIF code. PR #2761 adds
   the two answers Yue gave today. A displacement a person fixed stays fixed when it turns from Biso into a tensor or back, where the plan used to refine
   the tensor. A structure file saved without its history opens where a restraint's copy is in doubt, and says which copy it took.

@@ -25,6 +25,7 @@ import os
 import re
 import warnings
 from collections.abc import Mapping, Sequence
+from types import SimpleNamespace
 from typing import Annotated, Any, ClassVar, Literal
 
 from pydantic import (
@@ -3592,25 +3593,31 @@ class Phase(_InheritsDeclaredDefaults):
         if renames:
             out._labels_from_indices = tuple(renames)
         if images:
-            from ..crystallography.stored_images import on_codes
+            from ..crystallography.stored_images import on_codes, open_line
 
             if stored:
                 out._images_from_numbers = images
-            chosen: list[str] = []
+            chosen = {}
             for k, row in images.items():
-                r, said = on_codes(out, k, row, stored=stored)
-                out.restraints[k] = r
-                if said:
-                    chosen.append(f"restraint {k} ({_RESTRAINT_KIND[type(r).__name__]} on "
-                                  f"{', '.join(label for _, label in restraint_atoms(r))}), "
-                                  f"{'. And '.join(said)}")
+                out.restraints[k], left = on_codes(out, k, row, stored=stored)
+                if left:
+                    chosen[k] = left
             if not stored:
                 out._check_restraint_atoms()
             if chosen:
+                from ..crystallography.structure_factor import phase_orbit_split
+
+                try:
+                    sites = SimpleNamespace(ops=phase_orbit_split(out))
+                except (ValueError, RuntimeError):  # a group that resolves to none
+                    sites = None
+                lines = "".join(f"\n- {open_line(out, k, left, sites)}"
+                                for k, left in chosen.items())
                 warnings.warn(
-                    f"phase {out.name!r}: {'. '.join(chosen)}. Check the distance or angle "
-                    "each restraint holds, set another symmetry code where a different image "
-                    "was meant, and save the structure again to keep the choice",
+                    f"phase {out.name!r}: the file does not say which symmetry copy of an "
+                    "atom each restraint below means, so each is read as shown. Check the values "
+                    "in each line, set another code where a different copy was meant, and save "
+                    f"the structure again to keep the choice.{lines}",
                     UserWarning, stacklevel=4)
         return out
 

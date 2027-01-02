@@ -454,6 +454,26 @@ def _stored_translation(op: int | None) -> list:
     return found
 
 
+def _stored_second_fit(last: str) -> list:
+    """The load of release 1.14.0's own log up to step ``last``: its fit
+    ``n0001`` landed an atom, and ``n0003`` counted the restraints' images afresh."""
+    import json
+
+    from rietx.history.tree import RefinementTree
+
+    fixture = (pathlib.Path(__file__).parent / "data" / "stored_1_14_0_restraint_images"
+               / "history.jsonl")
+    lines = [line for line in fixture.read_text(encoding="utf-8").splitlines()
+             if (record := json.loads(line))["record"] == "header"
+             or record["record"] == "node" and record["node"]["id"] <= last]
+    found: list = []
+    with tempfile.TemporaryDirectory() as tmp:
+        path = pathlib.Path(tmp) / "history.jsonl"
+        path.write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
+        RefinementTree.load(path, diagnostics=found)
+    return found
+
+
 def _shared_number(labels: tuple[str, ...]) -> list:
     """The load of a log whose step ``n0000`` stands on one line per label."""
     from rietx.history.tree import RefinementTree
@@ -3594,6 +3614,9 @@ SILENCE: dict[str, Pair] = {
     "HISTORY_RESTRAINT_IMAGE_UNSTATED": Pair(
         lambda: _stored_translation(None), lambda: _stored_translation(0),
         "tests/test_unique_labels.py"),
+    "HISTORY_OTHER_IMAGE_RESTRAINED": Pair(
+        lambda: _stored_second_fit("n0003"), lambda: _stored_second_fit("n0001"),
+        "tests/test_stored_restraint_images.py"),
     "NEUTRON_STRONG_ABSORBER": Pair(
         functools.partial(_strong_absorber, "Gd"),
         functools.partial(_strong_absorber, "Yb"), "tests/test_neutron_cw.py"),

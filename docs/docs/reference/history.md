@@ -636,6 +636,8 @@ A stored stage pattern that reached no atom by its place and would reach one by 
 Up to release 1.15 a restraint named its image by a number that counted the operations giving the atom its separate images, a list that is shorter on a special position.
 Each number is read onto the image's symmetry code, by the steps that hold it.
 [`HISTORY_RESTRAINT_IMAGE_UNSTATED`](diagnostics-history.md#history_restraint_image_unstated) names a restraint whose image the log does not settle: the number fits two images, or a translation has no operation, or is too long for a code.
+Where a saved fit counted the shorter list and so pulled another contact, the restraint is read back onto the contact it was written for and the coordinates stay as saved.
+[`HISTORY_OTHER_IMAGE_RESTRAINED`](diagnostics-history.md#history_other_image_restrained) names each such restraint while its atoms stand where that fit put them, with the value at both contacts and the step to fit again from.
 
 The third restores declared ranges.
 Each field holding a `Parameter` declares a range and a unit, and a `Parameter` you supply inherits the parts you left out ([Patterns and structures](data.md#parameter)).

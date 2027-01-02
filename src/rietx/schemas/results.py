@@ -1686,8 +1686,8 @@ class GeometryDistance(Base):
         measure the distance but not each parameter behind it.
     symmetry_1, symmetry_2
         Where each atom sits, as a CIF symmetry code such as ``2_655``. ``.`` is the
-        position in the structure. ``None`` where the atom is more than 4 cells
-        away, which the code cannot say.
+        position in the structure. ``None`` where the atom is more than 5 cells
+        down or 4 cells up an axis, which the code cannot say.
     bonded
         ``True`` where the distance is at most the sum of the two covalent radii
         plus ``GeometryTable.bond_slack``. Two metal atoms are never counted as
@@ -1761,8 +1761,8 @@ class GeometryTorsion(Base):
     ``_geom_torsion.angle`` states it: looking along B → C, the angle is
     positive when the bond B–A turns clockwise, by less than 180°, to eclipse
     C–D.  The range is (−180°, 180°], so an anti chain reads 180, never −180.
-    Each atom carries the CIF ``n_klm`` code of its image (``None`` past
-    ``rietx._symcode.SYMMETRY_CODE_MAX_SHIFT``), and indices into
+    Each atom carries the CIF ``n_klm`` code of its image (``None`` for a
+    shift no code holds, :mod:`rietx._symcode`), and indices into
     ``structure.phases[phase_index].atoms`` as :class:`GeometryDistance`
     does.
 

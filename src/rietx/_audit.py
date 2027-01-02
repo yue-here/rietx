@@ -2911,11 +2911,49 @@ ROWS: tuple[Row, ...] = (
                   "earlier step had beside it or off it, is read in its own list. An earlier step "
                   "is silent, or the note would stand at every opening after the restraint was "
                   "put right and the fit rerun. Dissenters: someone whose nearest image was the "
-                  "one meant, and someone who typed 0.3333 for 1/3 and never moved the atom, whose "
+                  "one meant; someone who typed 0.3333 for 1/3 and never moved the atom, whose "
                   "file reads as one a fit stopped beside the position, each at the cost of one "
-                  "check. A code "
+                  "check; and someone who only gave the restraint another target or distance "
+                  "limit after the landing, who knows the contact and must now set its code. A code "
                   "apart from HISTORY_ATOM_REFERENCES_KEPT, since that one's restraint never "
                   "fitted and this one's may have (generality.md, Attention is a cost, clause 2)")),
+    Row("HISTORY_OTHER_IMAGE_RESTRAINED", "code", tier=1, ambiguity=3,
+        response="warning",
+        responds=("do not quote a distance or angle of the named atoms from the saved "
+                  "coordinates; go back to the step the suggestion names and fit again from there, "
+                  "or set the other contact's code if that is the one wanted"),
+        scope=("all",),
+        evidence=("a statement about the file: names each restraint a saved fit counted at "
+                  "another image than the one its number was written for, where the head's cell "
+                  "or atoms of it were last moved by such a fit (stored_images.settle, "
+                  "history.tree._held_elsewhere), with both codes and the value at each. Which "
+                  "list a fit counted is that release's own rule: afresh at each stage before "
+                  "1.11, once a call from 1.11 (WP-2052), kept between calls while the site "
+                  "stands from 1.15 (WP-2418). Checked against release 1.14.0's own report of "
+                  "its fits (tests/data/stored_1_14_0_restraint_images); that log holds "
+                  "single-stage calls, so the other releases' rules, and two stages in one "
+                  "call, rest on their source and on that log edited by hand. In releases 1.11 to "
+                  "1.14 two stages on end were two calls where the first carries the refit_key "
+                  "note, and one where it records the plan's own 1e-6 ftol or movement slack, "
+                  "or the second is the plan's closing stage by name; where the file has none "
+                  "of these, as under a plan given its own intermediate_ftol, the message says "
+                  "'may have'. A call stopped part way and run again reads as one and is not "
+                  "named, and so does a stage run alone at exactly 1e-6. A step that moved "
+                  "neither the cell nor an atom of the restraint, or used no restraint (an "
+                  "edit, a structure-free fit, a weight of zero), is passed over, and a fit "
+                  "that moved the cell alone leaves the atoms in question. A restraint a later "
+                  "step took out or changed is named while its atoms stand, and at a merge each "
+                  "number is followed to the parent it came from. Not said where the atoms stand "
+                  "again where they stood before those fits, or where both images pull alike to "
+                  "1e-5 (one place, a plane read from its other side, or a distance limit met "
+                  "at both where the last such fit ended and not pulling where the first "
+                  "began). The coordinates are left as saved and no contact is picked, since "
+                  "which one was wanted is outside the pattern. Dissenter: someone who wanted "
+                  "the contact that fit restrained, or whose data place the atoms whatever the "
+                  "restraint does, at the cost of one check. A code apart from "
+                  "HISTORY_RESTRAINT_IMAGE_UNSTATED, since there the image is unknown and a fit "
+                  "is refused, and here it is known, a fit runs, and the coordinates are what "
+                  "is in doubt (generality.md, Attention is a cost, clause 2)")),
     Row("HISTORY_CELL_TIE_CORRECTED", "code", tier=1, ambiguity=1,
         response="info",
         responds="nothing to do: every fit of the stored model built the entry this way",
@@ -11215,8 +11253,16 @@ ROWS: tuple[Row, ...] = (
                   "SHELXL's CONN keeps the nearest 12 by default, and CrysFML sizes its lists "
                   "from the search radius and stops where one overflows (WP-2428)")),
     Row("rietx._symcode.SYMMETRY_CODE_MAX_SHIFT", "constant", tier=1, value=4,
-        evidence="format: CIF symmetry code digit = shift + 5, so -4..+4 (docstring); past it "
+        evidence="format: CIF symmetry code digit = shift + 5, one digit an axis, so -5..+4 "
+                 "(cif_core, _geom_bond.site_symmetry_2); past it "
                  "a restraint's builder raises, and a stored restraint is named"),
+    Row("rietx._symcode.SYMMETRY_CODE_MIN_SHIFT", "constant", tier=1, value=-5,
+        evidence="format: the digit 0 of the same code, as SYMMETRY_CODE_MAX_SHIFT is its 9"),
+    Row("rietx.crystallography.stored_images._PLAN_FTOL", "constant", tier=1, value=1e-06,
+        evidence=("what a file holds, not a threshold: releases 1.11 to 1.14 stored their plans' "
+                  "intermediate_ftol, 1e-6, on each declared stage but the last, unless the stage "
+                  "set its own. Matched exactly, as "
+                  "evidence that the next stage belonged to the same call")),
     Row("rietx.model.geometry.VARIANCE_CANCELLATION_FLOOR", "constant", tier=1, value=1e-12,
         evidence=("numerical floor: about 4.5e3 x fp64 eps, five orders below the smallest powder "
                   "esd (docstring); stops 90.00000000000(43)")),
@@ -17783,6 +17829,14 @@ ROWS: tuple[Row, ...] = (
         evidence=("arithmetic: names what the wrong image may have moved, the one edit that "
                   "states every image, and for a two-atom restraint the geometry() call that "
                   "measures each code its number could mean; picks none")),
+    Row("HISTORY_OTHER_IMAGE_RESTRAINED.suggestion", "suggestion", tier=1, ambiguity=1,
+        value=1,
+        evidence=("arithmetic: the step named is the parent of the first fit in a row that held "
+                  "the restraint at the other image, so its coordinates were not pulled there. On "
+                  "1.14.0's own history a fit from that step meets the restraint, and one from the "
+                  "saved coordinates stops in another minimum (tests/"
+                  "test_stored_restraint_images.py). It names the edit for the other contact too, "
+                  "where the restraint is still there, and picks neither")),
     Row("HISTORY_CLASHING_STEP_SKIPPED.suggestion", "suggestion", tier=1, ambiguity=1,
         value=1,
         evidence=("arithmetic: names the kept lines, and a copy of the file without them "

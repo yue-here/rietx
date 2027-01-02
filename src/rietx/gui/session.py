@@ -9001,11 +9001,13 @@ def _limit_and_restraint_edit(refinement, limits: dict, restraints: dict,
                 raise GuiError(f"{path}: {exc}", where=[path]) from None
         touched["structure"] = True
     try:
-        new_structure = (Structure.model_validate(structure)
+        # as an edit's candidate, so a restraint a stored history holds with no
+        # single code is refused by ``Refinement.edit``, which names it
+        if restraints:
+            for phase, rows in zip(structure["phases"], kept, strict=True):
+                phase["restraints"] = [r.model_dump() for r in rows]
+        new_structure = (Structure.model_validate(structure, context=EDIT_CANDIDATE)
                          if touched["structure"] else None)
-        if restraints and new_structure is not None:
-            for phase, rows in zip(new_structure.phases, kept, strict=True):
-                phase.restraints = rows
         new_instrument = (Instrument.model_validate(instrument)
                           if touched["instrument"] else None)
     except ValueError as exc:
