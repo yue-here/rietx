@@ -416,3 +416,43 @@ def test_the_screen_declines_to_name_a_cause_it_cannot_separate():
     assert ReflectionPairScreen.model_validate(old).n_clustered_by_template == {}
     assert screen.pairs.z >= PAIR_MIN_Z
     assert screen.max_collinearity > 0.9
+
+
+@pytest.mark.parametrize("shift, agreeing", [(0.05, 1), (0.15, 0)])
+def test_a_template_too_few_pairs_agree_on_has_no_standard_error(shift, agreeing):
+    """One pair has no scatter and pairs give no R², so both are ``None``: a 0
+    read as an exact amplitude and as a template that accounts for nothing."""
+    from rietx.indexing.quality import screen_shift_from_pairs
+    from rietx.schemas.indexing import ShiftScreen
+
+    a, lam = 5.6402, 1.5406
+    q = np.unique([(h * h + k * k + ll * ll) / a**2
+                   for h in range(5) for k in range(5) for ll in range(5)
+                   if (h, k, ll) != (0, 0, 0) and (h + k) % 2 == 0
+                   and (k + ll) % 2 == 0 and (h + ll) % 2 == 0])
+    s = lam * np.sqrt(q) / 2.0
+    tt = 2.0 * np.degrees(np.arcsin(s[s < 0.8]))
+    tt = tt + shift * shift_template("cos_theta", tt)
+
+    screen = screen_shift_from_pairs(tt, 0.004, seed=1)
+    assert screen.source == "reflection_pairs"
+    assert screen.pairs.n_clustered_by_template["sin_2theta"] == agreeing
+    fits = {t.name: t for t in screen.templates}
+    assert fits["sin_2theta"].stderr is None
+    assert fits["constant"].stderr > 0.0 and fits["cos_theta"].stderr > 0.0
+    assert [t.r2 for t in screen.templates] == [None] * 3
+
+    # it round-trips, and a record that stored the zeros still opens
+    dumped = screen.model_dump(mode="json")
+    assert ShiftScreen.model_validate(dumped).model_dump(mode="json") == dumped
+    for t in dumped["templates"]:
+        t["r2"], t["stderr"] = 0.0, t["stderr"] or 0.0
+    assert ShiftScreen.model_validate(dumped).templates[0].r2 == 0.0
+
+
+def test_a_list_with_no_shift_at_all_has_no_r2():
+    from rietx.indexing.quality import fit_shift_model
+
+    screen = fit_shift_model(np.array([20.0, 40.0, 60.0, 80.0]), np.zeros(4))
+    assert [(t.coefficient, t.stderr, t.r2) for t in screen.templates] == [
+        (0.0, 0.0, None)] * 3

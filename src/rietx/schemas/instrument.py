@@ -2758,6 +2758,10 @@ BRAGG_BRENTANO_RADIUS_MM = 217.5
 #: diffracted-beam monochromator clips it (Hölzer et al. 1997, Phys. Rev. A 56,
 #: 4554); ``lab_bragg_brentano`` refines it and ``mccusker_default`` holds it.
 KA2_RATIO = 0.5
+#: :meth:`Instrument.constant_wavelength_neutron`'s starting peak width, degrees
+#: FWHM: its docstring has the measurement.  A plan that holds the instrument's
+#: widths (``sample_refine``) keeps it, and then it is a wrong width, not a start.
+NEUTRON_FWHM_DEG = 0.5
 
 
 #: d(002) of pyrolytic graphite, Å: the usual crystal after the specimen.
@@ -2967,7 +2971,7 @@ class Instrument(_InheritsDeclaredDefaults):
             goniometer_radius_mm: float | None = None,
             capillary_radius_mm: float | None = None,
             mu_r: float | None = None,
-            fwhm_deg: float | None = None,
+            fwhm_deg: float = NEUTRON_FWHM_DEG,
             harmonics: list[int] | bool = False) -> "Instrument":
         """Constant-wavelength neutron powder diffractometer.
 
@@ -2976,15 +2980,25 @@ class Instrument(_InheritsDeclaredDefaults):
         circle — so the cylindrical absorption correction and the eq (4)
         capillary offsets apply unchanged.
 
-        ``fwhm_deg`` seeds ``w`` alone, at the observed peak width squared,
-        which matters more here than on a lab X-ray: a neutron instrument's
-        lines are typically 0.2-0.5° where the ``ProfileTCHZ`` default is a
-        *synchrotron* line of ~0.03°, and the frozen per-stage evaluation
-        windows are sized from the seed.  Left ``None``, the default stands and
-        a 0.3° line will not be found.
+        ``fwhm_deg`` is the peak width the fit starts from: pass the width you
+        observe.  It seeds ``w`` alone, at its square.  The start matters more
+        here than on an X-ray pattern, because a reactor instrument's lines are
+        0.1-0.5° wide at their narrowest where the ``ProfileTCHZ`` default is a
+        *synchrotron* line of ~0.03°, and each stage's frozen evaluation
+        windows are sized from it.
+
+        Left out, it is 0.5°.  That start lost none of 384 fits over 24
+        measured patterns of seven compounds, whose narrowest lines are
+        0.2-1.0° wide, where ~0.03° lost 94, 0.3° lost 17 and 2° lost 14
+        (2027-01-01).  On calculated patterns of five compounds with a
+        high-resolution instrument's width curve, 0.10° at its narrowest, all
+        144 fits from 0.5° ended where a start on the true curve did.  A plan
+        that holds the instrument's widths, such as ``sample_refine``, keeps
+        0.5° as the instrument's width, so give it a calibrated profile.
+        ``None`` is refused.
 
         The seeded profile is a flat Gaussian of ``fwhm_deg`` at every angle,
-        with ``x`` left at its negligible default: the width you observed is
+        with ``x`` left at its negligible default: the width you pass is
         the width you get.
 
         The profile is built by :meth:`ProfileTCHZ.coarse`, in the box every
@@ -3018,6 +3032,10 @@ class Instrument(_InheritsDeclaredDefaults):
                 "and that depends on its crystal: name them, e.g. harmonics=[2] for "
                 "Cu(311) or pyrolytic graphite, harmonics=[3] for Si(111) or Ge(311), "
                 "whose second order is extinct")
+        if fwhm_deg is None:
+            raise ValueError(
+                "fwhm_deg=None states no width to start the peaks at: pass the width "
+                f"you observe, in degrees, or leave fwhm_deg out to start at {NEUTRON_FWHM_DEG:g}")
         orders = [] if harmonics is False else list(harmonics)
         inst = cls(source=NeutronSource(
                        wavelength=wavelength,
@@ -3027,21 +3045,20 @@ class Instrument(_InheritsDeclaredDefaults):
                                      capillary_radius_mm=capillary_radius_mm,
                                      mu_r=mu_r),
                    profile=ProfileTCHZ.coarse())
-        if fwhm_deg is not None:
-            # Seed the Gaussian constant term alone, at the *full* observed
-            # width: with U = V = 0 the Caglioti law gives Gamma_G = sqrt(W),
-            # so W = fwhm^2 reproduces `fwhm_deg` exactly and at every angle
-            # (issue #124).  `x` is deliberately left at its default.  It is
-            # the Lorentzian Scherrer term, Gamma_L = X/cos(theta), so seeding
-            # it from an observed width both double-counts the width and makes
-            # the seed climb with angle -- 3.93x the stated FWHM at 150 deg,
-            # over exactly the high-angle peaks a CW neutron cell refinement
-            # leans on hardest.  A real CW resolution function is narrowest
-            # near the focusing angle and widens either side (Caglioti,
-            # Paoletti & Ricci 1958), so a monotonically climbing seed is not
-            # a coarse version of that curve; a flat one is the honest
-            # zeroth-order stand-in, and U/V/X/Y refine away from it.
-            inst.profile.w.value = fwhm_deg ** 2
+        # Seed the Gaussian constant term alone, at the *full* observed
+        # width: with U = V = 0 the Caglioti law gives Gamma_G = sqrt(W),
+        # so W = fwhm^2 reproduces `fwhm_deg` exactly and at every angle
+        # (issue #124).  `x` is deliberately left at its default.  It is
+        # the Lorentzian Scherrer term, Gamma_L = X/cos(theta), so seeding
+        # it from an observed width both double-counts the width and makes
+        # the seed climb with angle -- 3.93x the stated FWHM at 150 deg,
+        # over exactly the high-angle peaks a CW neutron cell refinement
+        # leans on hardest.  A real CW resolution function is narrowest
+        # near the focusing angle and widens either side (Caglioti,
+        # Paoletti & Ricci 1958), so a monotonically climbing seed is not
+        # a coarse version of that curve; a flat one is the honest
+        # zeroth-order stand-in, and U/V/X/Y refine away from it.
+        inst.profile.w.value = fwhm_deg ** 2
         return inst
 
     @classmethod
