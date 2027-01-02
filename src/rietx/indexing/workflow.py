@@ -30,19 +30,19 @@ rather than one field being quietly downgraded.
 **The plan's detector for (3) was measured wrong, and the replacement is
 measured.**  WP-1024's plan named Layer 0's strong-negative-residual
 count (``unmatched_calc`` in the fit report until WP-2004) as ``predicted_but_absent``.  It cannot serve,
-and the reason is structural rather than a threshold: Le Bail extraction sets each
-reflection's intensity from ``max(y_obs − y_bkg, 0)``, so a reflection predicted
+and the reason is structural rather than a threshold: Le Bail extraction takes each
+reflection's intensity from the counts under its profile, so a reflection predicted
 where there is nothing is assigned ~nothing and produces **no negative residual
 to detect**.  A Pawley intensity at such a position refines to the same nothing
 (0-2 counts against 50-743 for real lines under magnetite's primitive rival,
-WP-2011).  What the detector then finds is 5σ noise excursions that happen to
-sit near a tick.  Measured on a synthetic LaB₆ pattern (Poisson noise, 15-145° 2θ
-at 0.02°, the protocol ``tests/test_indexing_consensus.py`` pins),
-that count fired on **19 of the certified cell's own 28 reflections** and
-on 84 of a doubled cell's 153 — 68 % against 55 %, no more often on the wrong
-cell, so it does not separate them at all.  :func:`absent_reflections` asks the question directly instead — is there net
+WP-2011).  Measured on a synthetic LaB₆ pattern (Poisson noise, 15-145° 2θ
+at 0.02°, the protocol ``tests/test_indexing_consensus.py`` pins), that count
+finds **none of the certified cell's 28 reflections and 1 of a doubled cell's
+151**, so it does not separate them.  (It fired on 19 of 28 and 84 of 153 while
+the extraction dropped the counts below the background, #1552.)
+:func:`absent_reflections` asks the question directly instead — is there net
 intensity above the *fitted* background at this position? — and separates them
-cleanly: 0 of 28 against 117 of 153.  Since C3 (#941) a candidate with a peak
+cleanly: 0 of 28 against 123 of 153.  Since C3 (#941) a candidate with a peak
 list is counted by the line screen instead (``indexing/screen.py``), and this
 detector serves only a call without one.
 
@@ -65,7 +65,7 @@ column four, where 23 observed peaks have no calculated reflection.  The a·√5
 cell misses the truth's lines whose index sum times five is not a sum of three
 squares, (111) among them, which is where its 4 unmatched peaks and its Rwp come
 from.  Under the Le Bail validation this table read 0.379 for the doubled cell,
-a gap the stalled fit made rather than the lattice (WP-2011).
+a gap the extraction of that day made rather than the lattice (WP-2011, #1552).
 
 The fit's Rwp is the figure the literature names; it is **not** a member of the
 ranking panel.  The panel ranks every candidate and this costs a refinement, so
@@ -282,14 +282,13 @@ def absent_reflections(two_theta: np.ndarray, y_obs: np.ndarray,
     same fact is the test's limit — a badly-fitted background makes the count
     unreliable, which is why the module docstring reads the count beside Rwp
     rather than alone.  **Measured how bad that gets** (WP-1043, magnetite's P
-    rival): the count's inputs are the *candidate's own fit's* to buy, and a
-    wrong candidate needing intensity under 163 predicted reflections bought it
-    by driving the co-refined background **negative** (mean −5.8 counts —
-    nothing floors it at the physical zero), at which point net cleared 3σ at
-    99.6 % of channels and zero of 163 read absent; with the correct candidate's
-    background under the same positions, 8-14 absences return.  The acceptance
-    row regenerates that pathology, and the repair direction — inputs the
-    candidate cannot buy — is recorded there, with an Rwp ratio ruled out.
+    rival): the count's inputs are the *candidate's own fit's*, and a background
+    a few counts under the data reads as intensity at every position.  Of the
+    rival's 163 reflections 3 read absent here, under Pawley and Le Bail alike,
+    where the line screen, whose inputs the candidate cannot change, finds 54 of
+    92 lines absent.  The acceptance row regenerates both counts.  (WP-1043 read
+    0 of 163 on a Le Bail background of mean −5.8 counts.  Most of that depth was
+    the extraction dropping the counts below the background, #1552.)
     """
     pos = np.asarray(positions, dtype=np.float64)
     bad, ratio = absent_mask(two_theta, y_obs, y_background, sigma, pos, fwhm,
@@ -653,13 +652,17 @@ def validate_by_pawley(candidate: CellCandidate, data: PatternData,
     (WP-2011).  Both leave one free intensity per reflection.  Le Bail
     re-extracts them only between least-squares runs, so a single pass refines
     the widths against intensities partitioned at the starting profile.  On the
-    true cells of nine real patterns that pass left ``w`` on its floor for
-    corundum and zircon, and 21 and 44 observed peaks unmatched.  Pawley refines
-    the intensities in the same solve, hits no floor, and leaves 12 and 11.  On a
-    wrong cell the Le Bail background sinks to buy intensity back: −7 counts
-    under magnetite's primitive rival, and 19 against a true 29.7 under LaB6's
-    a·√5 cell.  Pawley's stays within 2 counts of the truth.  Five or ten Le Bail
-    passes did not close the gap and cost more than one Pawley fit.  Pawley's
+    true cells of nine real patterns (re-measured 2027-01-01, after #1552) one pass
+    leaves ``w`` on its floor for corundum, zircon, fluorapatite and magnetite,
+    and 28 and 40 observed peaks unmatched on the first two.  Pawley refines
+    the intensities in the same solve, hits no floor, and leaves 19 and 11.  The
+    default's up to ten passes come within 0.003 of Pawley's Rwp on seven of the
+    nine, and stay above it on corundum (0.184 against 0.154) and fluorapatite
+    (0.098 against 0.085).  They cost more than one Pawley fit (WP-2011).  A wrong
+    cell's Le Bail background sinks far less than WP-2011 read, since most of that
+    was the extraction dropping the counts below the background: under LaB6's
+    a·√5 cell it is 28.5 counts, as Pawley's is, where it was 19, and under
+    magnetite's primitive rival 7.8 against Pawley's 13.1, where it was −7.  Pawley's
     cost is its :class:`~rietx.model.forward.PawleyBlock`: about equal below
     ~450 reflections, several times more on 11-BM NAC's 837
     (:data:`~rietx.indexing.engines.MEASURED_VALIDATION_SECONDS`).
@@ -669,8 +672,8 @@ def validate_by_pawley(candidate: CellCandidate, data: PatternData,
     converged decomposition of a supercell or a decentred cell has a free
     intensity at every position the parent has, so it fits at least as well:
     magnetite's primitive rival reads 0.174 against the true F cell's 0.180.
-    Le Bail's stalled pass read 0.65 against 0.21, a gap the old acceptance rows
-    pinned and that was an artefact of the stall.  The line screen's counts and
+    Le Bail read 0.65 against 0.21, a gap the old acceptance rows pinned and that
+    the extraction made: since #1552 it reads 0.186 against 0.182.  The line screen's counts and
     the supercell check separate such cells; ``rwp`` separates a wrong *metric*.
     (A still older revision argued Le Bail was the *constrained* fit and therefore
     the discriminating one; WP-1043 carries that retraction.)
@@ -678,16 +681,17 @@ def validate_by_pawley(candidate: CellCandidate, data: PatternData,
     Single-phase by construction, since a candidate is one lattice.
 
     A fit that *raises* comes back as ``status="failed"`` with an infinite Rwp
-    rather than as an exception: a candidate the physics refuses is evidence
-    about the candidate, and the gate reads it as such (the ``validation_failed``
-    caveat), where a traceback would abandon every other candidate with it.
+    rather than as an exception, since a traceback would abandon every other
+    candidate with it.  Nothing was measured, so the gate caps the candidate
+    under ``validation_raised`` and does not refute it; a fit that ran and
+    diverged is ``validation_failed``, which refutes.
 
-    **Except a cancellation, which is evidence about nothing** (WP-1037).
+    **Except a cancellation, which is not a fault of the fit** (WP-1037).
     ``cancel`` may be the caller's token or ``index_pattern``'s whole-run
     :class:`~rietx.indexing.engines.Deadline`; either way the fit it stops is
     a fit that *ran out of time*, and letting ``RefinementCancelled`` fall into
-    the generic handler would hand the gate a ``validation_failed`` — a
-    **refuting** caveat — for a cell the run merely could not afford to check.
+    the generic handler would report an error for a cell the run merely could
+    not afford to check.
     So it re-raises, the caller stops the loop, and the candidate keeps
     ``pawley = None``, which reads as ``not_validated`` (capping): the honest
     state, and the same one an unreached candidate was always in.
@@ -763,9 +767,10 @@ def validate_by_pawley(candidate: CellCandidate, data: PatternData,
                          f"{symbol} raised {type(exc).__name__}: "
                          f"{str(exc).rstrip('.')}."),
                 where=[f"cell {candidate.cell}"],
-                suggestion=("Check the instrument first, since a mis-declared "
-                            "profile or a wavelength on an absorption edge "
-                            "fails every candidate alike."))] + sizing_notes)
+                suggestion=("Read the error first. If every candidate fails "
+                            "alike, check what the fits share: the "
+                            "pattern, two_theta_limits and the "
+                            "instrument."))] + sizing_notes)
         return (failed, None) if with_result else failed
 
     rows = [r for r in ref.reflection_table() if r.line == 0]
@@ -912,7 +917,7 @@ def _restrict_to_supported(spec, quality):
 def _stream_system_snapshot(progress, system: str, units: dict, names,
                             peaks, spec, quality, top: int,
                             screen=None) -> None:
-    """Grade what every completed system holds so far, and stream it (WP-1042).
+    """Rank what every completed system holds so far, and stream it (WP-1042).
 
     Runs as its **own ladder unit** (``consensus:<system>``, ``add``-ed like the
     probe and validation units, on the existing kinds — no
@@ -922,14 +927,13 @@ def _stream_system_snapshot(progress, system: str, units: dict, names,
     What it emits is the cumulative ranked list over every system completed so
     far, each candidate in the WP-1043 evidence shape
     (:func:`~rietx.schemas.indexing.candidate_evidence` — shared, never
-    forked), graded by the same gate as the final answer with two questions
+    forked) **with its caveats and without its grade**.  Two questions are
     deliberately still open: nothing is validated yet and no ambiguity has
     been enumerated (``consensus(..., ambiguity=False)`` — the enumeration is
-    the measured long pole, 45 s of a 105 s corundum run).  An unvalidated
-    candidate reads as ``not_validated``, a capping caveat; an unenumerated
-    one as ``geometric_ambiguity``, a refuting one, so every streamed grade
-    is ``low``.  It can only *rise* when the full consensus and validation
-    run — never fall.  Raw candidates from units of a
+    the measured long pole, 45 s of a 105 s corundum run).  Both cap
+    (``not_validated``, ``ambiguity_unchecked``), so a grade written now could
+    fall when they are answered, and the row carries no ``confidence`` key
+    until then.  Raw candidates from units of a
     system still in progress are different: they have been through no
     consensus at all, and ride the search units' ``provisional`` field with no
     confidence at all (``engines.provisional_payload``).
@@ -955,7 +959,8 @@ def _stream_system_snapshot(progress, system: str, units: dict, names,
     progress.end(label, system=system, consensus=True,
                  n_candidates=len(outcome.candidates),
                  best_m20=round(max(m20), 2) if m20 else None,
-                 candidates=[candidate_evidence(i, c).model_dump(mode="json")
+                 candidates=[candidate_evidence(i, c).model_dump(
+                                 mode="json", exclude={"confidence"})
                              for i, c in enumerate(outcome.candidates)])
 
 
@@ -1369,8 +1374,9 @@ def index_pattern(peaks: PeakList | None = None, *,
             if stream is not None \
                     and not (search_cancel is not None and bool(search_cancel)):
                 # a *completed* system has been through consensus and streams
-                # graded (WP-1042); a system the token interrupted has not,
-                # and its candidates stay provisional in the log
+                # ranked, with caveats (WP-1042); a system the token
+                # interrupted has not, and its candidates stay provisional in
+                # the log
                 _stream_system_snapshot(progress, system, units, names, peaks,
                                         spec, quality, top, screen=screen)
         return [merge_engine_units(units[name]) for name in names
@@ -1521,8 +1527,8 @@ def index_pattern(peaks: PeakList | None = None, *,
         outcome.diagnostics.append(prior_used_diagnostic(
             prior_reports, jumped, outcome.candidates))
     checked = checked_indices(outcome.candidates, outcome.engines_run, top=top)
-    validated = False
-    if validate and data is not None and instrument is not None:
+    validating = validate and data is not None and instrument is not None
+    if validating:
         progress.add(len(checked))
         # sizing reads the data, which every candidate shares, so the order
         # scan runs once per call (WP-2113), its notes go on the run rather
@@ -1574,12 +1580,17 @@ def index_pattern(peaks: PeakList | None = None, *,
         # a note about the fitted background needs a fit to be about
         if any(outcome.candidates[i].pawley is not None for i in checked):
             outcome.diagnostics.extend(sizing_notes)
-        validated = True
+    # a fit that raised measured nothing, so a run whose every fit raised was
+    # not validated
+    fitted = [outcome.candidates[i].pawley.status for i in checked
+              if outcome.candidates[i].pawley is not None]
+    validated = validating and not (
+        fitted and all(status == "failed" for status in fitted))
 
     # the deferred ambiguity pass, on whatever clock validation left — read
     # between candidates and between one candidate's derivative cells (#895),
     # so a fired token leaves the question unasked rather than half-answered
-    # (the gate then writes ``geometric_ambiguity``, a refuting caveat)
+    # (the gate then writes ``ambiguity_unchecked``, a capping caveat)
     from .consensus import absence_excess, enumerate_ambiguity
 
     absence_excess(outcome.candidates)
@@ -1605,7 +1616,8 @@ def index_pattern(peaks: PeakList | None = None, *,
                                  if s not in outcome.systems_searched],
             candidates_not_validated=sum(
                 1 for i in checked if outcome.candidates[i].pawley is None)
-            if validated else 0,
+            if validating else 0,
+            candidates_ambiguity_cut=len(outcome.ambiguity_cut),
             unit_share=unit_share, n_engines=len(names)))
 
     # the gate's ``checked`` is what the enumeration actually covered, not what

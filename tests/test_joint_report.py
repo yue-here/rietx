@@ -22,6 +22,7 @@ from rietx.optimize.cancel import CancelToken, RefinementCancelled
 from rietx.optimize.statistics import MAX_SHIFT_CONVERGED
 from rietx.params.multi import SharingMap
 from rietx.schemas.common import Diagnostic
+from rietx.schemas.plan import PREDICTED_CHI2_REDUCTION_TOL
 from rietx.strategy.staged import RefinementPlan
 from tests.test_multi_histogram import (
     _broadened,
@@ -81,8 +82,10 @@ def test_a_joint_fit_measures_how_far_it_was_still_moving(two_patterns, solver):
         assert last.shift_over_esd is not None
         assert (last.shift_over_esd < last.shift_over_esd_tol) == (
             last.termination == "shift_over_esd")
+        assert 0.0 <= last.predicted_chi2_reduction <= PREDICTED_CHI2_REDUCTION_TOL
     else:
         assert all(s.shift_over_esd is None for s in done.stages)
+        assert all(s.predicted_chi2_reduction is None for s in done.stages)
     _plot(done, f"joint_report_shift_{solver}")
 
     # whole-fit: the per-pattern statistics have no writer for it, and the
@@ -1530,7 +1533,7 @@ def test_the_reader_list_holds_every_function_annotated_for_a_result():
     from rietx.viz import html, plots
 
     #: the first counts every pattern's rows; the other two write the joint
-    #: solve's own matrix, which spans the patterns and which each view carries whole
+    #: solve's own matrix, which spans the patterns; each view carries its own block of it
     joint_too = {"diagnostics_summary", "correlation_table_csv",
                  "write_correlation_table"}
     found = set()

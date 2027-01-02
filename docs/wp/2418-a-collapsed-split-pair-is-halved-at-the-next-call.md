@@ -1,6 +1,6 @@
 # WP-2418 — a collapsed split pair is halved again at the next call
 
-Milestone: unscheduled · Status: 🔄 2026-12-28 — every call after a fit keeps its site counts, and a rigid body keeps its pose and freedoms; a magnetic moment that lands on a special position still loses its fit
+Milestone: unscheduled · Status: 🔄 2026-12-30 — every call after a fit and every file it writes keeps its site counts, and a rigid body keeps its pose and freedoms; a magnetic moment that lands on a special position still loses its fit
 Track: What fires, and what stays silent
 Depends on: —
 Priority: P3 2026-12-28 — what is left needs a magnetic atom that a fit lands on a symmetry element, or a full-occupancy body that a fit carries onto its own image
@@ -77,6 +77,11 @@ the end of every call. The split-site test reads the fit's own split
       Returning the result has to say that the overlap is counted twice. That is a new finding, so it needs a ruling
       first.
 
+- [x] The refinement CIF and the GUI's exports to other programs keep the fitted content of such a site (#2716,
+      2026-12-30, `crystallography/one_atom.py`), and an atom renamed in place keeps its count (#2723).
+- [x] A step is read right after atoms or phases were added, removed, reordered or restated in `ref.structure`
+      (2026-12-30, `refine._sites_before`).
+
 ## Acceptance
 
 A second `run_stage` with nothing freed after a collapse returns the same Rwp.
@@ -86,6 +91,101 @@ A second `run_stage` with nothing freed after a collapse returns the same Rwp.
 - WP-2052, WP-2053, issues #1088 and #2607.
 
 ## Handover log
+
+### 2026-12-30 (second) — a step is read by its atoms and not by their places
+
+Ghostshift runner, branch `wp2418-atom-reorder`, on top of `issue2716-landed-atom`. It mends the fault the entry below
+left.
+
+An atom or a phase added, removed or reordered in `ref.structure` between two fits no longer spoils the history. The
+next fit was right. Its replay was not, and neither was a fit after a return to it. Nothing was said.
+
+*What it takes.* A half-occupied atom that a fit left on a special position, and then a list changed in the structure
+itself. One appended atom is enough. The manual says that such a change goes into the next fit and that no step
+records it (reference/figures.md), so a script or an agent can do this. The GUI and `Project` make every change through
+`Refinement.edit`, and `edit` was right but for one case: a rename in the same edit as another change to the list.
+A history
+read back from its file is wrong and mended in the same way.
+
+*Measured* (Windows, `[dev]`, Python 3.12, the toy of this WP, noise-free). Each row is an Rwp, and the fit's own is
+7e-10 in the first four rows and 0.0009 in the last two. The columns before are the tree of the entry below, but for
+the rigid body's row, which is `main`.
+
+| changed between two fits | replay before | return and refit before | both now |
+|---|---|---|---|
+| atoms reversed, one added or one removed, in place | 0.24 | 0.18 | the fit's |
+| two phases exchanged in place | 0.23 | 0.17 | the fit's |
+| a phase added in place | 0.24 | 0.18, and `report()` raised | the fit's |
+| O1 renamed and the atoms reversed, in one `edit` | 0.24 | 0.18 | the fit's |
+| a landed rigid body, a phase removed in place | raised | raised | the fit's |
+| O1 set on the mirror at occupancy 1 in place, then one stage | 0.67 | 0.22 | the fit's |
+
+The last row changes no list. The step before had O1 off the mirror, so the replay counted a whole atom twice.
+`report()` raised with a phase removed too.
+
+*The cause.* `_fitted_sites` walks back from a step to the one its fit began from, and looked at the same place in each
+list. A step now finds its atoms in the one before (`_sites_before`): the identical site first, then the label, then the
+last one left of its species. `_labelled_as` is gone, since that covers a rename too. Where no earlier step's count
+gives back the recorded Rwp, the count of the coordinates themselves is tried before the site is called unsure. That
+costs one more evaluation in the replay of such a step, 80 ms for 71.
+
+*Stored by an atom's place, checked*: ties, holds, refine settings, free paths, esds and stored values are under
+the label, so they follow it. Restraints and rigid bodies name labels. A phase is still a number. A tie on a phase that
+moved in place stays on the number, and PR #2685 refuses that. It is not touched here.
+
+*Settled by Claude* (Rule 5 *Convention*: a live call already gives a count to the atom that stands at the site):
+
+- **The match is made when the step is read.** Nothing new is stored, warned of or refused. The alternative is a history
+  step for a change made in place, which would record what is still lost: the values a fit began from. Nobody has asked
+  for it.
+
+*Not done.* A history opened with no pattern cannot check an Rwp, so an atom set on its position in place is still
+counted as the step before has it.
+
+*Gates*: the 15 files on site counts, landed bodies, history and replay gave 411 passed and 1 skipped, slow rows
+included. The nine new tests fail on the source of `78674736f1`. Ruff, the lint modules and the document checks are clean
+(322 passed). The fast suite runs on GitHub, and the PR says how it ended.
+
+### 2026-12-30 — the files keep the fitted content, and a rename keeps the count
+
+Ghostshift runner, branch `issue2716-landed-atom`. The issues are #2716, #2723 and #2724, all from Mike's sweep.
+
+A refinement CIF now holds the composition the fit had where a split atom ended on its special position. Before, the
+file of a LaMnO₃ fit said La₂Mn₂O₅. The GUI's exports to TOPAS, FullProf, GSAS-II and GSAS lost the same atoms and
+now keep them. An atom renamed in `ref.structure` between two fits keeps its count. In a series, a limit that a fit
+ended past follows a phase that the `prepare` hook moves.
+
+*Measured* on each issue's own reproducer (Windows, `[dev]`, Python 3.12):
+
+| case | before | now |
+|---|---|---|
+| CIF formula, Z, density (g cm⁻³) | La₂Mn₂O₅, 2, 6.352 | LaMnO₃, 4, 6.569 |
+| CIF read back, scale refitted: Rwp (the fit's is 0.0009) | 0.242 | 0.0009 |
+| refit after an in-place rename: Rwp | 0.238 | 0.0006 |
+| replay of that refit: Rwp | 0.241 | 0.0006 |
+| patterns of four past the limit that say so, a phase inserted first | 1 of 2 | 2 of 2 |
+
+*Settled by Claude* (blind check 2026-12-30, an agent given the evidence and no pick):
+
+- **The CIF states one atom on the position** at the occupancy that keeps the content, under Rule 5 *Convention*
+  (`_not_held` already states a substitution in the special details). Mike proposed this form. The alternative was
+  8 positions with a negative disorder group, which powder programs count from the coordinates and so halve.
+- **An occupancy above 1 is written, with a sentence.** Mike proposed a refusal. A pair truly at 1/2 refines to 0.5003
+  as often as to 0.4997, so a refusal would lose the whole file of about half of the good fits. The writer already
+  writes a refined 1.2. The alternative is the refusal.
+- **A tensor the position forbids is written as its average** over the site group, with both tensors named, as a
+  restated site already gets it (2026-12-26). Mike proposed a refusal here too.
+- **A coordinate the position fixes has no su**, where the file said `0.250(51)`. A distance or an angle to the site has
+  none either, since its fitted su holds that coordinate's. The alternative is to compute the su again without that
+  coordinate, which needs the covariance at the writer.
+- **`Structure.to_cif` and the other python writers still count from the coordinates.** They take a structure, which
+  holds no count, and a new `Refinement` reads the same structure the same way. `SITE_MULTIPLICITY_KEPT` says so. The
+  alternative is a mark on the atom that only writers read.
+- **A count goes to the atom that stands at the site**, whatever its name. The alternative is to refuse the next fit, as
+  a tie to an atom renamed in place is refused. That refusal is for a statement that would be lost, and nothing is here.
+
+*Not done, found on the way*: atoms put in another order in `ref.structure` between two fits. The next fit is right. Its
+replay, and a fit after a return to it, pair the atoms by place: Rwp 0.54 and 0.40 on the toy. The same on `main`.
 
 ### 2026-12-28 — a rigid body keeps its fit
 

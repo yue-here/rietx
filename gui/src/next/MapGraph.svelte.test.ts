@@ -33,6 +33,7 @@ vi.mock("./rxplot.mjs", async (original) => ({
   unpack: () => payload,
 }));
 
+import { GUARD } from "../test-guard";
 import SeriesMap from "./SeriesMap.svelte";
 
 let app: ReturnType<typeof mount> | null = null;
@@ -44,7 +45,7 @@ const button = (name: string) => [...document.querySelectorAll("button")]
 
 async function settle(ready: () => boolean) {
   await vi.waitFor(() => { flushSync(); if (!ready()) throw new Error("not yet"); },
-                   { timeout: 15000, interval: 20 });
+                   GUARD);
   await tick();
   flushSync();
 }

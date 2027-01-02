@@ -209,3 +209,159 @@ def test_a_full_list_fits_the_file_menu(browser, served):
         page.get_by_role("menuitem", name="Clear the list").click()
     assert session.recent() == []
     page.close()
+
+
+@pytest.fixture(scope="module")
+def two_fits(tmp_path_factory):
+    """``fit.rex``, whose head is a run, and ``edited.rex``, whose head is an edit
+    made after one."""
+    from tests.test_project import _write_xye
+    from tests.test_refine_synthetic import synthesize
+
+    root = tmp_path_factory.mktemp("opened")
+    data = _write_xye(root / "synth.xye", synthesize())
+    paths = {}
+    for name in ("fit", "edited"):
+        project = _project(root / f"{name}.rex", data)
+        project.fit(plan="mccusker_default")
+        paths[name] = project.path
+    ref = project.refinement
+    ref.set_values({"phases.0.cell.a": ref.structure.phases[0].cell.a.value * 1.002})
+    return paths
+
+
+@pytest.fixture
+def last_two(tmp_path, two_fits):
+    """A window on the start screen with both projects on its recent list."""
+    session = GuiSession(state_dir=tmp_path / "state")
+    for path in (two_fits["edited"], two_fits["fit"]):
+        session.project_open({"path": str(path)})
+    session.project_close()
+    httpd = _start(session)
+    yield httpd.link, session
+    session.close()
+    httpd.shutdown()
+    httpd.server_close()
+
+
+def _title_is(page, words: str) -> None:
+    page.wait_for_function(
+        "w => document.querySelector('.pattern .gtitle')?.textContent.replace(/\\s+/g, ' ').trim()"
+        ".startsWith(w)", arg=words, timeout=15_000)
+
+
+def test_a_project_opens_on_its_last_fit(browser, last_two, two_fits):
+    """From the start screen, across a close and from Open recent (WP-2437): the
+    curve, the difference and the Rwp, and the same picture each time."""
+    from tests.test_gui_inventory_browser import CHANGED_PIXELS, _changed, _frames, _picture
+
+    url, session = last_two
+    page = _page(browser, url, SIZES[1])
+
+    def picture() -> bytes:
+        page.mouse.move(5, 5)
+        page.wait_for_timeout(300)
+        _frames(page)
+        return _picture(page, ".pattern .host")
+
+    _recent(page).filter(has_text="fit").first.get_by_role("button").first.click()
+    page.locator("section.graphs").wait_for()
+    rwp = session.project.history[session.project.refinement._head_id].metrics.statistics.rwp
+    _title_is(page, f"Last fit Rwp {100 * rwp:.2f} %")
+    assert "Recomputing" not in page.locator("footer.statusbar .run").inner_text()
+    first = picture()
+
+    # the Report is the fit's, one click away
+    page.locator("footer.statusbar .findings").click()
+    page.get_by_text(f"{100 * rwp:.3f} %").first.wait_for()
+    page.locator("footer.statusbar .findings").click()
+
+    page.locator("header .fm-name").click()
+    page.get_by_role("menuitem", name="Open recent").click()
+    page.get_by_role("menuitem", name="edited").click()
+    _title_is(page, "Current values")
+    assert _changed(first, picture()) > CHANGED_PIXELS
+
+    page.locator("header .fm-name").click()
+    page.get_by_role("menuitem", name="Close project").click()
+    _recent(page).filter(has_text="fit").first.get_by_role("button").first.click()
+    _title_is(page, f"Last fit Rwp {100 * rwp:.2f} %")
+    assert _changed(first, picture()) <= CHANGED_PIXELS
+    page.reload()
+    _title_is(page, f"Last fit Rwp {100 * rwp:.2f} %")
+    assert _changed(first, picture()) <= CHANGED_PIXELS
+    assert page.errors == []
+    page.close()
+
+
+@pytest.fixture
+def go_on(monkeypatch):
+    """Every curve waits for this event, and a project opens without its own."""
+    import threading
+
+    import rietx as rx
+
+    drawn, event = rx.Refinement._drawn_answer, threading.Event()
+
+    def slow(self, data, **how):
+        assert event.wait(60)
+        return drawn(self, data, **how)
+
+    monkeypatch.setattr(rx.Refinement, "_drawn_answer", slow)
+    monkeypatch.setattr("rietx.gui.session.OPEN_WAIT", 0.05)
+    yield event
+    event.set()
+
+
+def test_a_slow_curve_follows_with_the_status_bar_saying_so(browser, last_two, go_on):
+    """Past the wait the project opens on its data and can be worked in."""
+    page = _page(browser, last_two[0], SIZES[1])
+    try:
+        _recent(page).filter(has_text="fit").first.get_by_role("button").first.click()
+        status = page.locator("footer.statusbar .run")
+        page.wait_for_function(
+            "document.querySelector('footer.statusbar .run').textContent === 'Recomputing the curve'")
+        page.locator("section.model").get_by_role("tab", name="Plan").click()
+        assert "Last fit" not in page.locator(".pattern .gtitle").inner_text()
+    finally:
+        go_on.set()
+    _title_is(page, "Last fit Rwp")
+    assert "Recomputing" not in status.inner_text()
+    assert page.errors == []
+    page.close()
+
+
+def test_a_box_ticked_before_the_slow_curve_keeps_it(browser, last_two, two_fits, tmp_path,
+                                                     monkeypatch, request):
+    """The tick makes a step of its own, and the curve and its esds still come."""
+    import shutil
+
+    url, session = last_two
+    own = shutil.copytree(two_fits["fit"], tmp_path / "ticked.rex",
+                          ignore=shutil.ignore_patterns("writer*"))
+    session.project_open({"path": str(own)})
+    session.project_close()
+    go_on = request.getfixturevalue("go_on")
+    page = _page(browser, url, SIZES[1])
+    try:
+        _recent(page).filter(has_text="ticked").first.get_by_role("button").first.click()
+        page.wait_for_function(
+            "document.querySelector('footer.statusbar .run').textContent === 'Recomputing the curve'")
+        opened = session.project.refinement._head_id
+        # a size width: this plan's fit left it alone
+        box = page.locator('.row[data-row="phases.0.gauss_size"] input[type=checkbox]')
+        box.scroll_into_view_if_needed()
+        box.click()
+        with page.expect_response("**/api/params"):
+            page.get_by_role("button", name="Apply", exact=True).click()
+        page.wait_for_timeout(300)
+        assert session.project.refinement._head_id != opened
+    finally:
+        go_on.set()
+    _title_is(page, "Last fit Rwp")
+    # the value reads "4.1569(2)" once its esd is there
+    page.wait_for_function(
+        r"""() => /\(\d+\)/.test(document.querySelector('.row[data-row="phases.0.cell.a"]').textContent)""",
+        timeout=15_000)
+    assert page.errors == []
+    page.close()

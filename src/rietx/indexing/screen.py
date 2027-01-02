@@ -8,8 +8,8 @@ coincidence; the lines I add over a smaller cell are seen — were, until C3,
 asked of the candidate's own Le Bail fit (``predicted_but_absent``) or in the
 search window (``predicted_seen_fraction``, ``supercell_chance``).  Both inputs
 are the candidate's to buy.  Measured (issue #916, WP-1043): a wrong primitive
-description of magnetite needing intensity under 163 reflections drove its
-co-refined background negative and read **zero** absent; a search window of
+description of magnetite predicting 163 reflections read **zero** absent on its
+own fit, and reads 3 since #1552, where this screen finds 54; a search window of
 ±0.15° on a pattern whose FWHM is 0.023° let a resolved orthorhombic split and
 a trigonal description of the cubic truth read *supported* against chance.
 

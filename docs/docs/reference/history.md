@@ -52,7 +52,7 @@ A `RefinementTree` passed to the constructor takes new nodes on top of its head,
 | `HistoryNode.label` | `str` | a short name from `Refinement.edit`, `Refinement.merge` or `RefinementTree.annotate` |
 | `HistoryNode.created_utc` | `str` | when it was committed, as `2026-10-19T23:58:38Z` |
 | `HistoryNode.scores` | `dict[str, float]` | numbers attached to the node afterwards |
-| `HistoryNode.notes` | `dict[str, str]` | strings attached to the node afterwards |
+| `HistoryNode.notes` | `dict[str, str]` | strings attached to the node, by rietx when it commits one or by you afterwards |
 | `HistoryNode.schema_version` | `str` or `None` | the data-contract version of the release that committed it; `None` on a node written before the field |
 
 `HistoryNode.parent` returns the first parent, or `None` at the root.
@@ -91,7 +91,7 @@ The other fields of `NodeAction` are the arguments of the operation, and the kin
 |---|---|---|---|
 | `NodeAction.name` | `str` | `stage`, `edit_model`, `merge` | the stage's name; the edit's label, or `model edited`; the merge's label, or `merge n0005 (prefer theirs)` |
 | `NodeAction.turn_on` | `list[str]` | `stage`, `set_vary` | the globs the stage freed; the paths `set_vary` freed |
-| `NodeAction.turn_off` | `list[str]` | `set_vary` | the paths `set_vary` fixed |
+| `NodeAction.turn_off` | `list[str]` | `stage`, `set_vary` | the globs the stage fixed; the paths `set_vary` fixed |
 | `NodeAction.unset` | `list[str]` | `set_vary` | the paths `set_vary(paths, None)` returned to the plan |
 | `NodeAction.values` | `dict[str, float]` | `set_value` | the values `set_values` was called with |
 | `NodeAction.ties` | `dict[str, TieSpec]` | `set_tie` | the ties declared, by dependent path |
@@ -134,6 +134,7 @@ A stage node also records the two plan settings its stage ran under, so a cherry
 | `NodeAction.correlation_guard` | `0.98` | the \|ρ\| above which the stage reported two parameters as correlated |
 | `NodeAction.window_area_tol` | `None` | the fraction of each peak's area the stage's windows dropped; a plan's closing stage records `closing_window_tol`, a stage run by hand the fraction it ran at, and `None` a declared stage's 2 % |
 | `NodeAction.shift_over_esd_tol` | `None` | the shift test the stage stopped on, as a fraction of each esd; `None` means it stopped on its `ftol` alone ([Stage tolerances](stopping.md#the-shift-test)) |
+| `NodeAction.predicted_chi2_reduction_tol` | `None` | the predicted fall in χ², as a fraction of χ², that kept that test from stopping the stage; `None` beside a `shift_over_esd_tol` means the shift test alone, and otherwise that no test ran |
 
 A node written before 1.10 has neither field and reads as the defaults, which are what it ran at unless its plan set them.
 `api_call()` adds either setting to the stage's line only where it differs from the default.
@@ -154,7 +155,7 @@ import rietx as rx
 action = rx.NodeAction(kind="stage", name="cell",
                        turn_on=["phases.*.cell.*"], max_iter=200,
                        lebail_cycles=25000, lebail_tol=1e-7,
-                       shift_over_esd_tol=0.1)
+                       shift_over_esd_tol=0.1, predicted_chi2_reduction_tol=0.01)
 assert action.api_call() == (
     "ref.run_stage(data, rx.Stage('cell', ['phases.*.cell.*'], max_iter=200))")
 ```
@@ -163,6 +164,7 @@ A node that records no window fraction is a declared stage, which dropped 2 %
 of each peak. `run_stage` defaults to the same 2 %, so the line names no window.
 A closing stage's line names its fraction, `window_area_tol=0.001` for the opt-in value.
 A node written before 1.13 records no shift test, so its line names `shift_over_esd_tol=None`: it stopped on 1e-9 alone, and `run_stage`'s default is the 0.1 test.
+A node written before 1.16 that did run the shift test ran it alone, so its line names `predicted_chi2_reduction_tol=None`.
 
 The line is computed from the fields, so it cannot disagree with them.
 A stage's line always carries `max_iter`.
@@ -458,8 +460,12 @@ It merges parameter values one dot-path at a time against the two nodes' common 
 The model's composition comes whole from the preferred side: which phases exist, which background, the free set and the mode.
 The merge node records both parents and has no metrics.
 `Refinement.merge` raises `RuntimeError` when this refinement has committed nothing, and `ValueError` when the two nodes share no ancestor or `prefer` is neither word.
+It also raises `ValueError` where the merged model is one no fit could start from, such as a cubic phase given the other side's `b`.
+Nothing has moved then and no node is added, and the message names both nodes and the two ways on.
 
 Only values merge, so a merge across a model edit can drop a phase without raising.
+Where the other side changed or added a value that the preferred side has no parameter for, a `UserWarning` names its path, and a whole phase as `phases.1.* ('Si')`.
+It also names a path whose merged value is lost because the preferred side ties that parameter: the tie sets the value at the next call.
 In the walkthrough the CaF₂ impurity arrives in a model edit, and merging the Pawley node into the last one with `prefer="theirs"` returns a one-phase model.
 Read `Refinement.structure` back after any merge that crosses a model edit.
 
@@ -621,12 +627,15 @@ Release 1.2 renamed the instrument field `background_peaks` to `extra_components
 A stage glob under the old name would otherwise load cleanly and free nothing.
 The rename raises no diagnostic.
 
-The second reads an atom's name.
+The second reads an atom's name, and the symmetry image in a restraint.
 Up to release 1.14 a parameter's name held the atom's place in the list, `phases.0.atoms.3.biso`, and it now holds the atom's label, `phases.0.atoms.O4.biso`.
 Each node's fixed rows, ties and restraints are read against that node's own atoms, and each step's globs against the atoms of the node it started from.
 The log keeps what it held, and every value and fit is unchanged.
 A stored name that numbers an atom past the end of the list is kept, and [`HISTORY_ATOM_REFERENCES_KEPT`](diagnostics-history.md#history_atom_references_kept) names it.
 A stored stage pattern that reached no atom by its place and would reach one by its label (`O*` for the atom) is left out, and the same diagnostic names it.
+Up to release 1.15 a restraint named its image by a number that counted the operations giving the atom its separate images, a list that is shorter on a special position.
+Each number is read onto the image's symmetry code, by the steps that hold it.
+[`HISTORY_RESTRAINT_IMAGE_UNSTATED`](diagnostics-history.md#history_restraint_image_unstated) names a restraint whose image the log does not settle: the number fits two images, or a translation has no operation, or is too long for a code.
 
 The third restores declared ranges.
 Each field holding a `Parameter` declares a range and a unit, and a `Parameter` you supply inherits the parts you left out ([Patterns and structures](data.md#parameter)).

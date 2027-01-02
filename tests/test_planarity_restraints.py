@@ -129,11 +129,10 @@ def test_the_eigenvector_derivative_matches_a_central_difference():
 
 def test_the_derivative_holds_through_a_symmetry_image():
     """A ring across an inversion centre: three atoms and their −x images
-    (op 1 of P-1), so each atom enters two rows through R = −I."""
+    (operation 2 of P-1), so each atom enters two rows through R = −I."""
     xyz = [(0.62, 0.45, 0.52), (0.58, 0.60, 0.47), (0.44, 0.63, 0.53)]
     restraint = PlanarityRestraint(atoms=["C0", "C1", "C2", "C0", "C1", "C2"], sigma=0.02,
-                                   op_indices=[0, 0, 0, 1, 1, 1],
-                                   translations=[(0, 0, 0)] * 3 + [(1, 1, 1)] * 3)
+                                   symmetries=["1_555"] * 3 + ["2_666"] * 3)
     phase = _phase(xyz, restraint, sg="P-1", vary=True,
                    cell=_cell(7.1, 8.3, 9.2, 81.0, 97.0, 104.0, vary=True))
     model, table = _compiled(phase)
@@ -166,7 +165,7 @@ def test_three_atoms_and_a_short_image_list_are_refused():
     with pytest.raises(ValueError):
         PlanarityRestraint(atoms=["C0", "C1", "C2"], sigma=0.01)
     with pytest.raises(ValueError, match="one per atom"):
-        PlanarityRestraint(atoms=["C0", "C1", "C2", "C3"], sigma=0.01, op_indices=[0, 0])
+        PlanarityRestraint(atoms=["C0", "C1", "C2", "C3"], sigma=0.01, symmetries=[".", "."])
 
 
 # ---------------------------------------------------------- the positive arm
@@ -406,9 +405,9 @@ def test_a_symmetry_copy_of_a_listed_contact_is_not_named():
 
 
 def test_restraint_rows_survive_a_json_round_trip():
-    r = PlanarityRestraint(atoms=["C0", "C1", "C2", "C0"], sigma=0.01, op_indices=[None, 0, 0, 1],
-                           translations=[(0, 0, 0)] * 3 + [(1, 0, 0)])
-    ph = _phase([(0.1, 0.2, 0.3)] * 3, r)
+    r = PlanarityRestraint(atoms=["C0", "C1", "C2", "C0"], sigma=0.01,
+                           symmetries=[None, ".", "1_555", "2_655"])
+    ph = _phase([(0.1, 0.2, 0.3)] * 3, r, sg="P-1")
     assert Phase.model_validate_json(ph.model_dump_json()).restraints[0] == r
 
 
@@ -524,13 +523,14 @@ def test_planarity_labels_are_checked_like_bond_labels():
                    PlanarityRestraint(atoms=["C0", "C1", "C2", bad], sigma=0.01))
 
 
-def test_a_translation_with_no_operation_is_refused_rather_than_ignored():
-    with pytest.raises(ValueError, match="no op_index"):
+def test_a_translation_is_refused_and_a_code_shifts_the_first_atom():
+    with pytest.raises(ValueError, match="translations no longer names an image"):
         PlanarityRestraint(atoms=["C0", "C1", "C2", "C3"], sigma=0.01,
                            translations=[(0, 0, 0), (1, 0, 0), (0, 0, 0), (0, 0, 0)])
-    # the first entry's translation is honoured, so it stays legal
-    PlanarityRestraint(atoms=["C0", "C1", "C2", "C3"], sigma=0.01,
-                       translations=[(1, 0, 0), (0, 0, 0), (0, 0, 0), (0, 0, 0)])
+    # the first entry was honoured without an operation, so its code is known
+    with pytest.raises(ValueError, match=r"symmetries=\['1_655', None, None, None\]"):
+        PlanarityRestraint(atoms=["C0", "C1", "C2", "C3"], sigma=0.01,
+                           translations=[(1, 0, 0), (0, 0, 0), (0, 0, 0), (0, 0, 0)])
 
 
 def test_a_normal_perpendicular_to_the_frozen_one_keeps_its_rows():

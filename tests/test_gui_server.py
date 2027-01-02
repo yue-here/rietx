@@ -20,8 +20,11 @@ from __future__ import annotations
 
 import json
 import re
+import shutil
 import threading
 import time
+import warnings
+from concurrent.futures import wait
 from http.client import HTTPConnection
 from pathlib import Path
 from types import SimpleNamespace
@@ -33,9 +36,10 @@ import pytest
 import rietx as rx
 from rietx.gui import ROUTES, UPLOAD_ROUTES, GuiSession, build_server
 from rietx.gui.imports import UPLOAD_DIR_PREFIX
-from rietx.gui.session import EXPORT_DEFAULTS, RESERVED_ROUTES, GuiError
+from rietx.gui.session import EXPORT_DEFAULTS, RESERVED_ROUTES, GuiError, _warned
 from rietx.history.events import read_events
 from rietx.schemas.plan import CLOSING_WINDOW_TOL
+from rietx.viz import theme
 from tests.test_project import _write_xye
 from tests.test_refine_synthetic import perturbed_models, synthesize
 
@@ -327,6 +331,61 @@ def test_app_settings_are_the_persons_and_outlive_the_project(app_settings, tmp_
 
     status, payload = client.post("/api/settings", {"theme": "dark"})
     assert status == 400 and payload["error"]["where"] == ["theme"]
+
+
+def _at_once(calls) -> None:
+    """Every call on its own thread, all let go together; the first failure is raised."""
+    gate = threading.Barrier(len(calls))
+    failed: list[BaseException] = []
+
+    def run(call):
+        gate.wait()
+        try:
+            call()
+        except BaseException as exc:  # noqa: BLE001 - reported on the test's thread
+            failed.append(exc)
+
+    threads = [threading.Thread(target=run, args=(call,)) for call in calls]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join(30)
+    if failed:
+        raise failed[0]
+
+
+def test_settings_changed_at_once_are_all_kept(app_settings, monkeypatch):
+    """WP-2378: each change reads the file, merges and writes it, so two that
+    overlapped kept only the later one. ``rietx watch``'s theme button writes the
+    same file, through ``theme.set_theme_choice``."""
+    session, client = app_settings
+    monkeypatch.setenv("RIETX_STATE_DIR", str(session.state_dir))
+    session.state_dir.mkdir()
+    (session.state_dir / "settings.json").write_text('{"other": 1}', encoding="utf-8")
+    for turn in range(5):
+        keys = {f"k{i}": turn for i in range(8)}
+        choice = "dark" if turn % 2 else "light"
+        _at_once([lambda k=k: client.post("/api/settings", {"ui": {k: turn}}) for k in keys]
+                 + [lambda: theme.set_theme_choice(choice)])
+        assert client.get("/api/settings")[1]["ui"] == {**keys, "theme": choice}
+    # what neither writer knows is kept, and no half-written file is left behind
+    stored = json.loads((session.state_dir / "settings.json").read_text(encoding="utf-8"))
+    assert stored["other"] == 1
+    assert not list(session.state_dir.glob("*.tmp"))
+
+
+def test_recent_rows_removed_at_once_all_go(app_settings, tmp_path):
+    """WP-2378: the recent list is changed the same way, so of two rows removed
+    together one came back."""
+    session, client = app_settings
+    session.state_dir.mkdir()
+    for turn in range(5):
+        rows = [{"path": str(tmp_path / f"{turn}-{i}.rex"), "opened_utc": "", "phases": []}
+                for i in range(8)]
+        (session.state_dir / "recent.json").write_text(json.dumps(rows), encoding="utf-8")
+        _at_once([lambda r=r: client.post("/api/recent/remove", {"path": r["path"]})
+                  for r in rows])
+        assert client.get("/api/recent")[1]["recent"] == []
 
 
 def test_app_settings_survive_an_unreadable_store(app_settings):
@@ -887,8 +946,9 @@ def test_a_file_this_build_cannot_honestly_read_is_refused_by_name(
     _, client = blank
     status, payload = client.upload("pattern", body, filename=name)
     assert status == 400, payload
-    assert expect in payload["error"]["message"]
+    # the page's sentence names the file, and Details keeps the reader's words
     assert name in payload["error"]["message"]
+    assert expect in payload["error"]["details"][0]["said"]
 
 
 def test_a_staged_pdcif_is_re_read_for_another_block_without_re_uploading(blank):
@@ -1253,12 +1313,14 @@ def test_a_file_that_does_not_parse_leaves_nothing_behind(blank, tmp_path):
     assert status == 400, payload
     assert payload["error"]["code"] == "UPLOAD_INVALID"
     # the parser's own complaint, with its line and column…
-    assert "expected block header" in payload["error"]["message"]
+    said = payload["error"]["details"][0]["said"]
+    assert "expected block header" in said
     # …and the staging path replaced by the name the client sent
-    assert "notes.cif" in payload["error"]["message"]
+    assert "notes.cif" in said
     # the real prefix, imported rather than spelled: a copy of it here would go
     # quiet — not red — the day the prefix changes (WP-1062)
-    assert f"/{UPLOAD_DIR_PREFIX}" not in payload["error"]["message"]
+    assert UPLOAD_DIR_PREFIX not in said
+    assert UPLOAD_DIR_PREFIX not in payload["error"]["message"]
 
     status, payload = client.upload("pattern", b"\x00\x01\x02\x03", filename="x.xye")
     assert status == 400 and payload["error"]["code"] == "UPLOAD_INVALID"
@@ -1302,14 +1364,16 @@ def test_the_upload_cap_is_the_byte_after_it_and_far_from_any_committed_file(bla
     status, payload = client.upload("pattern", b"1 2\n", declared=over,
                                     filename="huge.xy")
     assert status == 413 and payload["error"]["code"] == "UPLOAD_TOO_LARGE"
-    assert str(over) in payload["error"]["message"]
-    assert str(MAX_UPLOAD_BYTES) in payload["error"]["message"]
+    said = payload["error"]["details"][0]["said"]
+    assert str(over) in said and str(MAX_UPLOAD_BYTES) in said
+    # one byte over never reads as the limit itself
+    assert "is 65 MB. The window loads files up to 64 MB." in payload["error"]["message"]
 
     store = UploadStore()
     try:
         full = bytes(MAX_UPLOAD_BYTES)
         assert store.stage("pattern", "full.xy", full).size == MAX_UPLOAD_BYTES
-        with pytest.raises(UploadTooLarge, match=f"{over} bytes"):
+        with pytest.raises(UploadTooLarge, match="is 65 MB"):
             store.stage("pattern", "over.xy", full + b"0")
     finally:
         store.close()
@@ -1333,8 +1397,10 @@ def test_a_file_over_the_upload_cap_opens_by_the_way_its_refusal_names(
     _, client = blank
     status, payload = client.upload("pattern", source.read_bytes(),
                                     filename=source.name)
-    message = payload["error"]["message"]
-    assert status == 413 and "rietx.Project.create(" in message and "Open…" in message
+    assert status == 413
+    assert "Create the project in Python, then open it here." in payload["error"]["message"]
+    said = payload["error"]["details"][0]["said"]
+    assert "rietx.Project.create(" in said and "Open…" in said
 
     root = tmp_path / "big.rex"
     rx.Project.create(root, pattern=source,
@@ -1454,9 +1520,10 @@ def test_an_instrument_preset_supplies_the_wavelengths_it_is_not_given(blank):
         instrument_from_preset({"preset": "bragg_brentano", "radiation": "UnobtaniumKa"})
     with pytest.raises(ValueError, match="does not take"):
         instrument_from_preset({"preset": "debye_scherrer", "wavelength": 1.0,
-                                "radiation": "CuKa"})
-    with pytest.raises(ValueError, match="needs a wavelength"):
-        instrument_from_preset({"preset": "debye_scherrer"})
+                                "ka2_ratio": 0.5})
+    for both_or_neither in ({}, {"wavelength": 1.0, "radiation": "CuKa"}):
+        with pytest.raises(ValueError, match="takes one of wavelength= .* and radiation="):
+            instrument_from_preset({"preset": "debye_scherrer", **both_or_neither})
     with pytest.raises(ValueError, match="unknown instrument preset"):
         instrument_from_preset({"preset": "neutron_tof"})
 
@@ -1479,10 +1546,9 @@ def test_every_instrument_preset_argument_is_the_constructors_own():
     from rietx.gui.imports import INSTRUMENT_PRESETS
     from rietx.schemas.instrument import Instrument
 
-    # A capillary on a tube (WP-2358 R3) needs the form to ask for a wavelength
-    # or an anode, a layout the maintainer has not seen.  Until then the form
-    # builds the synchrotron half only.
-    not_offered = {"debye_scherrer": {"radiation", "ka2_ratio"}}
+    # The capillary form gained its radiation list and nothing else (the
+    # maintainer, 2026-12-28, WP-2369), so its doublet keeps the usual ratio.
+    not_offered = {"debye_scherrer": {"ka2_ratio"}}
     for name, declared in INSTRUMENT_PRESETS.items():
         signature = inspect.signature(getattr(Instrument, name))
         expected = tuple(p for p in signature.parameters if p != "cls")
@@ -1494,7 +1560,7 @@ def test_every_instrument_preset_argument_is_the_constructors_own():
                       indent=2) + "\n"
     if not fixture.is_file() or fixture.read_text(encoding="utf-8") != text:
         fixture.parent.mkdir(parents=True, exist_ok=True)
-        fixture.write_text(text, encoding="utf-8")
+        fixture.write_text(text, encoding="utf-8", newline="\n")
         raise AssertionError(
             f"{fixture.relative_to(Path(__file__).parent.parent)} was stale and "
             "has been regenerated; re-run `npm --prefix gui test` and commit it")
@@ -1774,6 +1840,293 @@ def test_the_aniso_toggle_seeds_and_unseeds_through_the_metric(blank, tmp_path,
     assert client.post("/api/structure/aniso", {"path": "phases.0"})[0] == 400
     assert client.post("/api/structure/aniso",
                        {"path": "phases.0.atoms.X9"})[0] == 404
+
+
+def test_the_aniso_toggle_replaces_a_ticked_biso_and_comes_back_unticked(
+        blank, tmp_path, pattern_file):
+    """On over a ticked Biso was refused in pydantic's words, since an atom refines one
+    or the other.  Off and on after a run that freed the tensor brought its rows back
+    ticked."""
+    session, client = blank
+    _open(session, tmp_path / "aniso.rex", pattern_file)
+    atom = "phases.0.atoms.La"
+    assert client.patch("/api/params", {"vary": {f"{atom}.biso": True}})[0] == 200
+
+    def rows():
+        return {r["path"].removeprefix(atom): r["vary"]
+                for r in client.get("/api/params")[1]["parameters"]
+                if r["path"].startswith((atom + ".biso", atom + ".adp"))}
+
+    def switch(on):
+        status, payload = client.post("/api/structure/aniso", {"path": atom, "on": on})
+        assert status == 200, payload
+
+    assert rows() == {".biso": True}
+    switch(True)
+    assert rows() == {".biso": False, ".adp.0": False}
+    client.post("/api/run", {"kind": "stage", "stage": {
+        "name": "u", "turn_on": [atom + ".adp.*"], "max_iter": 2}})
+    session._worker.join(60)
+    assert rows()[".adp.0"] is True
+    switch(False)
+    assert rows() == {".biso": False}
+    switch(True)
+    assert rows() == {".biso": False, ".adp.0": False}
+
+
+def test_the_aniso_toggle_keeps_a_fix_both_ways(blank, tmp_path, pattern_file):
+    """Yue's answer of 2026-12-31: a Biso a person fixed stays fixed as a tensor, and back."""
+    session, client = blank
+    _open(session, tmp_path / "aniso.rex", pattern_file)
+    atom = "phases.0.atoms.La"
+
+    def setting():
+        """The setting of the form the atom has now."""
+        la = session.project.refinement.structure.phases[0].atoms[0]
+        return la.biso.vary if la.aniso is None else la.aniso.u11.vary
+
+    def hold(row, on):
+        assert client.patch("/api/params", {"hold": {f"{atom}.{row}": on}})[0] == 200
+
+    def switch(on):
+        assert client.post("/api/structure/aniso", {"path": atom, "on": on})[0] == 200
+
+    hold("biso", True)
+    switch(True)
+    assert setting() is False
+    switch(False)
+    assert setting() is False
+    hold("biso", False)
+    switch(True)
+    assert setting() is None
+    hold("adp.0", True)                          # fixed after the switch
+    switch(False)
+    assert setting() is False
+
+
+def test_a_new_project_says_which_image_it_took_for_a_restraint_saved_as_a_number(blank, tmp_path, pattern_file):
+    """The project's history holds the code chosen, so this answer is the only place that says it was a choice."""
+    from tests.test_stored_restraint_images import _old_document
+
+    session, client = blank
+    status, answer = client.post("/api/project/new", {
+        "path": str(tmp_path / "old.rex"), "pattern": str(pattern_file),
+        "structure": {"phases": [_old_document(3.7e-5, 1, (1, -1, 0))]},
+        "instrument": {"preset": "bragg_brentano", "radiation": "CuKa"}})
+    assert status == 200, answer
+    (said,) = answer["warnings"]
+    assert "'2_645' or '3_645'. It was read as '3_645'" in said
+    assert session.project.refinement.structure.phases[0].restraints[0].symmetry_j == "3_645"
+
+
+FEATURES = [("stephens_strain", {}, "microstrain", ".microstrain."),
+            ("march_dollase", {"axis": [0, 0, 1]}, "preferred_orientation",
+             ".preferred_orientation.r"),
+            ("spherical_harmonics_texture", {"order": 4}, "texture", ".texture."),
+            ("primary_extinction", {}, "extinction", ".extinction")]
+
+
+def _feature(client, feature, **body):
+    return client.post("/api/structure/feature", {"phase": 0, "feature": feature, **body})
+
+
+@pytest.mark.parametrize("feature,ask,field,rows", FEATURES)
+def test_a_phase_feature_goes_on_and_off_in_one_step_each(blank, tmp_path, pattern_file,
+                                                          feature, ask, field, rows):
+    """Adding one is one edit, its rows arrive unticked, and a reopened project has it."""
+    session, client = blank
+    _open(session, tmp_path / "feature.rex", pattern_file)
+
+    def table():
+        return {r["path"]: r for r in client.get("/api/params")[1]["parameters"]}
+
+    def phase():
+        return client.get("/api/structure")[1]["structure"]["phases"][0]
+
+    before, n = phase(), len(session.project.history)
+    assert not any(rows in path for path in table())
+    status, payload = _feature(client, feature, **ask)
+    assert status == 200, payload
+    assert payload["changed"] and payload["warnings"] == []
+    assert payload["features"][0][feature] == {"on": True, "reason": None}
+    assert len(session.project.history) == n + 1
+    assert session.project.history[payload["node_id"]].action.kind == "edit_model"
+    new = [r for path, r in table().items() if rows in path]
+    assert new and not any(r["vary"] for r in new)
+    # a second click the same way records nothing
+    assert _feature(client, feature, **ask)[1]["changed"] is False
+
+    # saved and reopened, the block is as it was
+    held = phase()[field]
+    client.post("/api/project/save")
+    path = str(session.project.path)
+    assert client.post("/api/project/close")[0] == 200
+    assert client.post("/api/project/open", {"path": path})[0] == 200
+    assert phase()[field] == held
+
+    # one checkout undoes it, and so does taking it off
+    client.post("/api/history/checkout", {"node_id": session.project.history.order[n - 1]})
+    assert phase() == before
+    assert _feature(client, feature, **ask)[0] == 200
+    n = len(session.project.history)
+    payload = _feature(client, feature, on=False)[1]
+    assert payload["changed"] and len(session.project.history) == n + 1
+    assert phase() == before and not any(rows in path for path in table())
+    assert _feature(client, feature, on=False)[1]["changed"] is False
+
+
+def test_the_strain_starts_from_the_isotropic_width_it_replaces(blank, tmp_path,
+                                                                 pattern_file):
+    """The seed draws the width the phase had, or 1000 ppm where it had none."""
+    from rietx.crystallography.lattice import d_spacings
+    from rietx.crystallography.stephens import monomial_matrix, strain_width_deg
+    from rietx.schemas.structure import StephensStrain
+
+    session, client = blank
+    ref = _open(session, tmp_path / "seed.rex", pattern_file).refinement
+    hkl = np.array([[1, 0, 0], [1, 1, 0], [2, 1, 1], [3, 1, 0]])
+
+    def width():
+        phase = ref.structure.phases[0]
+        d = d_spacings(hkl, *phase.cell.lengths_angles())
+        return strain_width_deg(monomial_matrix(hkl), np.array(phase.microstrain.values()), d)
+
+    ref.set_values({"phases.0.lor_strain": 0.0})
+    assert _feature(client, "stephens_strain")[0] == 200
+    phase = ref.structure.phases[0]
+    assert phase.microstrain.values() == StephensStrain.isotropic(1000.0, phase.cell).values()
+    assert _feature(client, "stephens_strain", on=False)[0] == 200
+
+    # ticked, as a person leaves it: the block replaces the row, so its tick goes
+    ref.set_values({"phases.0.lor_strain": 0.05})
+    ref.set_vary("phases.0.lor_strain", True)
+    status, payload = _feature(client, "stephens_strain")
+    assert status == 200, payload
+    assert width() == pytest.approx(np.full(4, 0.05))
+    assert "StephensStrain.isotropic(" in payload["api_call"]
+    row = {r["path"]: r for r in client.get("/api/params")[1]["parameters"]}[
+        "phases.0.lor_strain"]
+    assert row["locked"] and not row["vary"]
+    _feature(client, "stephens_strain", on=False)
+    assert ref.structure.phases[0].lor_strain.value == 0.05
+
+
+def test_a_phase_holds_one_kind_of_preferred_orientation(blank, tmp_path, pattern_file):
+    session, client = blank
+    ref = _open(session, tmp_path / "kinds.rex", pattern_file).refinement
+    _feature(client, "march_dollase", axis=[0, 0, 1])
+    n = len(session.project.history)
+    now = _feature(client, "spherical_harmonics_texture", order=6)[1]["features"][0]
+    assert now["spherical_harmonics_texture"]["on"] and not now["march_dollase"]["on"]
+    assert ref.structure.phases[0].texture.order == 6
+    now = _feature(client, "march_dollase", axis=[1, 1, 0])[1]["features"][0]
+    assert now["march_dollase"]["on"] and not now["spherical_harmonics_texture"]["on"]
+    assert len(session.project.history) == n + 2
+    assert ref.structure.phases[0].preferred_orientation.axis == (1, 1, 0)
+
+
+@pytest.mark.parametrize("body,status,where,says", [
+    ({"feature": "march_dollase"}, 400, "axis", "three whole numbers"),
+    ({"feature": "march_dollase", "axis": [0, 0, 1.5]}, 400, "axis", "three whole numbers"),
+    ({"feature": "march_dollase", "axis": [0, 0, 0]}, 400, "axis", "no direction"),
+    ({"feature": "spherical_harmonics_texture"}, 400, "order", "even whole number"),
+    ({"feature": "spherical_harmonics_texture", "order": 3}, 400, "order", "even"),
+    # the library's refusal, made when the table is built: a cubic class at order 2
+    ({"feature": "spherical_harmonics_texture", "order": 2}, 400, None, "allows no term"),
+    ({"feature": "roughness"}, 400, "feature", "expected one of"),
+    ({"feature": "primary_extinction", "phase": 4}, 404, "phase", "there is no phase 4"),
+])
+def test_a_feature_the_library_refuses_leaves_the_project_alone(
+        blank, tmp_path, pattern_file, body, status, where, says):
+    session, client = blank
+    ref = _open(session, tmp_path / "no.rex", pattern_file).refinement
+    ref._free_paths = ["phases.0.scale", "phases.0.texture.c4_0"]
+    n, was = len(session.project.history), ref.structure
+    got, payload = client.post("/api/structure/feature", {"phase": 0, **body})
+    assert got == status and says in payload["error"]["message"], payload
+    assert where is None or payload["error"]["where"] == [where]
+    assert len(session.project.history) == n and ref.structure == was
+    assert ref._free_paths == ["phases.0.scale", "phases.0.texture.c4_0"]
+
+
+@pytest.mark.parametrize("way", ["pawley", "lebail"])
+def test_a_phase_with_no_calculated_intensity_takes_only_the_strain(
+        blank, tmp_path, pattern_file, way):
+    """A width refines there, and an intensity correction has nothing to act on."""
+    session, client = blank
+    _open(session, tmp_path / "way.rex", pattern_file)
+    if way == "pawley":
+        client.post("/api/structure/method", {"phase": 0, "method": "pawley"})
+    else:
+        client.post("/api/project", {"mode": "lebail"})
+    said = client.get("/api/structure")[1]["features"][0]
+    assert said["stephens_strain"]["reason"] is None
+    for feature, ask, _, _ in FEATURES[1:]:
+        assert ("Pawley" if way == "pawley" else "Le Bail") in said[feature]["reason"]
+        status, payload = _feature(client, feature, **ask)
+        assert status == 409 and payload["error"]["message"] == said[feature]["reason"]
+    assert _feature(client, "stephens_strain")[0] == 200
+
+
+def test_the_feature_reasons_for_a_cell_alone_and_a_neutron_bank():
+    from rietx.gui import phase_features as pf
+    from rietx.schemas.structure import lebail_scaffold
+
+    bare = lebail_scaffold("P m -3 m", (4.0, 4.0, 4.0, 90.0, 90.0, 90.0)).phases[0]
+    assert pf.unavailable(bare, "pawley", "stephens_strain", flight_time=False) is None
+    assert "no atoms" in pf.unavailable(bare, "pawley", "primary_extinction",
+                                        flight_time=False)
+    for feature in pf.FIELDS:
+        said = pf.unavailable(bare.model_copy(update={"atoms": []}), "rietveld", feature,
+                              flight_time=True)
+        assert (said is None) == (feature == "primary_extinction")
+    assert "extracted" in pf.unavailable(
+        bare.model_copy(update={"intensities": "extracted"}), "extracted",
+        "primary_extinction", flight_time=False)
+
+
+def test_the_phase_features_are_the_packages_own():
+    """Each name is one ``rietx.features`` has, and each field one of ``Phase``'s."""
+    from rietx.features import FEATURES as NAMED
+    from rietx.gui import phase_features as pf
+    from rietx.schemas.structure import Phase
+
+    assert set(pf.FIELDS) <= set(NAMED) and set(pf.TITLES) == set(pf.FIELDS)
+    assert set(pf.FIELDS.values()) <= set(Phase.model_fields)
+
+
+def test_what_named_a_removed_feature_goes_with_it_and_is_said(blank, tmp_path,
+                                                                pattern_file):
+    """A tie and a restraint on it are dropped by name, and its tick does not come back."""
+    from rietx.schemas.structure import LinearRestraint, ValueRestraint
+
+    session, client = blank
+    ref = _open(session, tmp_path / "named.rex", pattern_file).refinement
+    _feature(client, "primary_extinction")
+    _feature(client, "march_dollase", axis=[0, 0, 1])
+    model = ref.structure.model_copy(deep=True)
+    model.phases[0].restraints = [
+        ValueRestraint(path="phases.0.extinction", target=0.1, sigma=0.1),
+        ValueRestraint(path="phases.0.lor_size", target=0.1, sigma=0.1)]
+    model.restraints = [LinearRestraint(
+        terms=[("phases.0.extinction", 1.0), ("phases.0.scale", -1.0)], sigma=0.1)]
+    ref.edit(structure=model)
+    payload = _feature(client, "primary_extinction", on=False)[1]
+    assert any("restraint" in w and "phases.0.extinction" in w for w in payload["warnings"])
+    assert [r.path for r in ref.structure.phases[0].restraints] == ["phases.0.lor_size"]
+    assert ref.structure.restraints == []
+
+    ref.tie("phases.0.lor_size", "phases.0.preferred_orientation.r")
+    payload = _feature(client, "march_dollase", on=False)[1]
+    assert any("phases.0.lor_size" in w for w in payload["warnings"]) and not ref._ties
+
+    # a fit that had refined it leaves its path in the free set
+    _feature(client, "primary_extinction")
+    ref._free_paths = ["phases.0.scale", "phases.0.extinction"]
+    _feature(client, "primary_extinction", on=False)
+    _feature(client, "primary_extinction")
+    rows = {r["path"]: r for r in client.get("/api/params")[1]["parameters"]}
+    assert rows["phases.0.scale"]["vary"] and not rows["phases.0.extinction"]["vary"]
 
 
 # ----------------------------------------------------------------------
@@ -3965,6 +4318,7 @@ def test_report_and_history_read_the_fitted_session(fitted):
     assert got.header["node"] == payload["head"]
     np.testing.assert_array_equal(got.arrays["two_theta"], res.two_theta)
     np.testing.assert_allclose(got.arrays["y_calc"], res.y_calc, rtol=1e-6)
+    np.testing.assert_allclose(got.arrays["y_background"], res.y_background, rtol=1e-6)
     np.testing.assert_allclose(
         got.arrays["delta"],
         (np.asarray(res.y_obs) - got.arrays["y_calc"]) / res.sig(), rtol=1e-6)
@@ -4452,6 +4806,8 @@ def test_mutating_verbs_refuse_while_a_run_is_in_flight(blocked):
             # the body complaint, or the user debugs the wrong thing
             ("PATCH", "/api/structure", {"structure": {"phases": []}}),
             ("POST", "/api/structure/method", {}),
+            ("POST", "/api/structure/feature", {}),
+            ("POST", "/api/instrument/feature", {}),
             ("POST", "/api/export/cif", {}),
             ("GET", "/api/report", None),
             # …and the state refusal outranks "there is no result to apply to",
@@ -4684,6 +5040,332 @@ def test_a_move_does_not_wait_for_the_esds_of_the_step_before(fitted, monkeypatc
         monkeypatch.undo()
     assert now.node_id == there and ref.result_ is now
     client.post("/api/history/checkout", {"node_id": stood})
+
+
+@pytest.fixture(scope="module")
+def closed_project(tmp_path_factory, pattern_file):
+    """A fitted project on disk, with what its window sent just before it closed,
+    and beside it a copy whose head is an edit made after that fit (WP-2437)."""
+    home = tmp_path_factory.mktemp("gui-closed")
+    session = GuiSession(state_dir=home / "state")
+    project = _open(session, home / "fit.rex", pattern_file)
+    httpd = _start(session)
+    client = Client(httpd.server_address[1], httpd.key.value)
+    try:
+        assert client.post("/api/run", {"kind": "fit"})[0] == 200
+        assert _wait_idle(client)["run"]["status"] == "converged"
+        seen = (client.get("/api/result")[1]["result"], _packed(client, "/api/result/curves"))
+        edited = shutil.copytree(project.path, home / "edited.rex",
+                                 ignore=shutil.ignore_patterns("writer*"))
+    finally:
+        session.close()
+        httpd.shutdown()
+        httpd.server_close()
+    p = rx.Project.open(edited)
+    p.refinement.set_values({"phases.0.cell.a": p.refinement.structure.phases[0].cell.a.value + 0.002})
+    return project.path, edited, *seen
+
+
+def _on_disk(root: Path) -> dict[str, bytes]:
+    return {name: (root / name).read_bytes() for name in ("project.json", "history.jsonl")}
+
+
+@pytest.mark.parametrize("way", ["open", "named", "last"])
+def test_a_project_opens_on_its_last_fit(closed_project, state_dir, tmp_path, way):
+    """From the page, from ``rietx gui PROJECT`` and from a launch that returns to
+    the last project: the curve and the Rwp it closed with, and nothing written."""
+    root, _, result, curves = closed_project
+    before = _on_disk(root)
+    state = tmp_path / "state"
+    if way == "last":
+        first = GuiSession(state_dir=state)
+        first.project_open({"path": str(root)})
+        first.close()
+    session = GuiSession(rx.Project.open(root) if way == "named" else None, state_dir=state)
+    try:
+        if way == "open":
+            assert session.project_open({"path": str(root)})["drawing"] is False
+        elif way == "last":
+            assert session.reopen_last() == str(root)
+        again = session.result()["result"]
+        assert again["fitted"] is True and again["unwritable"] == {}
+        assert again["node_id"] == session.project.refinement._head_id
+        assert again["statistics"]["rwp"] == result["statistics"]["rwp"]
+        assert again["esds_due"] is True        # found when something states one (WP-1990)
+        drawn = session.result_curves()
+        assert set(drawn.arrays) == set(curves.arrays)
+        for name, sent in curves.arrays.items():
+            np.testing.assert_array_equal(np.asarray(drawn.arrays[name]), sent, err_msg=name)
+        assert _on_disk(root) == before
+    finally:
+        session.close()
+
+
+def test_a_project_left_at_an_edit_opens_there(closed_project, blank):
+    """The page calls such a curve ``Current values``, and no file states its esds."""
+    _, root, _, _ = closed_project
+    session, client = blank
+    before = _on_disk(root)
+    assert client.post("/api/project/open", {"path": str(root)})[0] == 200
+    result = client.get("/api/result")[1]["result"]
+    assert result["fitted"] is False
+    assert set(result["unwritable"]) == {"cif", "html", "qpa", "result_json"}
+    status, refused = client.post("/api/export/cif", {})
+    assert (status, refused["error"]["code"]) == (409, "NO_RESULT")
+    assert np.isfinite(_packed(client, "/api/result/curves").arrays["y_calc"]).any()
+    assert _on_disk(root) == before
+
+
+@pytest.mark.parametrize("why", ["no phases", "never fitted", "no model", "a defect"])
+def test_a_project_with_no_curve_to_draw_opens_on_its_data(
+        closed_project, blank, tmp_path, pattern_file, monkeypatch, why):
+    session, client = blank
+    root = closed_project[0]
+    if why == "no phases":
+        root = _project(tmp_path / "bare.rex", pattern_file, structure=None).path
+    elif why == "never fitted":
+        root = _project(tmp_path / "new.rex", pattern_file).path
+    else:
+        def broken(self, data, **how):
+            raise ValueError("no model") if why == "no model" else ZeroDivisionError("a defect")
+
+        monkeypatch.setattr(rx.Refinement, "_drawn_answer", broken)
+    status, doc = client.post("/api/project/open", {"path": str(root)})
+    assert status == 200 and doc["drawing"] is False
+    status, refused = client.get("/api/result")
+    assert (status, refused["error"]["code"]) == (409, "NO_RESULT")
+    # a defect of ours is said, since running a fit is no way out of one
+    assert ("ZeroDivisionError: a defect" in refused["error"]["message"]) is (why == "a defect")
+    arrays = _packed(client, "/api/result/curves").arrays
+    assert len(arrays["y_obs"]) and "y_calc" not in arrays
+
+
+@pytest.fixture
+def slow_draw(monkeypatch):
+    """Every curve waits for ``go_on``: ``(begun, go_on)``."""
+    drawn, begun, go_on = rx.Refinement._drawn_answer, threading.Event(), threading.Event()
+
+    def slow(self, data, **how):
+        begun.set()
+        assert go_on.wait(30)
+        return drawn(self, data, **how)
+
+    monkeypatch.setattr(rx.Refinement, "_drawn_answer", slow)
+    yield begun, go_on
+    go_on.set()
+
+
+def test_no_frame_names_an_opened_project_before_its_curve(closed_project, blank, slow_draw):
+    session, client = blank
+    begun, go_on = slow_draw
+    opened = threading.Thread(target=client.post, args=(
+        "/api/project/open", {"path": str(closed_project[0])}))
+    opened.start()
+    try:
+        assert begun.wait(30)
+        threading.Timer(0.2, go_on.set).start()
+        assert session.run_state()["project"] == str(closed_project[0])
+        assert session.project.refinement.result_ is not None
+    finally:
+        go_on.set()
+        opened.join()
+
+
+def test_a_slow_curve_follows_the_project_it_belongs_to(closed_project, blank, slow_draw,
+                                                        monkeypatch):
+    """Past ``OPEN_WAIT`` the project opens and is usable, and the request for its
+    result is answered when the curve is there."""
+    monkeypatch.setattr("rietx.gui.session.OPEN_WAIT", 0.05)
+    root, _, result, _ = closed_project
+    session, client = blank
+    status, doc = client.post("/api/project/open", {"path": str(root)})
+    assert status == 200 and doc["drawing"] is True
+    assert client.get("/api/params")[0] == 200
+    answers = []
+    asked = threading.Thread(target=lambda: answers.append(client.get("/api/result")))
+    asked.start()
+    asked.join(0.3)
+    assert asked.is_alive()
+    slow_draw[1].set()
+    asked.join(30)
+    [(status, got)] = answers
+    assert status == 200
+    assert got["result"]["statistics"]["rwp"] == result["statistics"]["rwp"]
+    assert client.get("/api/project")[1]["drawing"] is False
+
+
+def test_a_curve_that_ends_during_an_edit_loses_no_warning(closed_project, blank, slow_draw,
+                                                           monkeypatch):
+    """The two blocks used to restore each other's filters: the Console lost the edit's
+    sentence, and python ignored every later warning of the process (WP-2378)."""
+    monkeypatch.setattr("rietx.gui.session.OPEN_WAIT", 0.05)
+    session, client = blank
+    before = warnings.filters[:]
+    assert client.post("/api/project/open", {"path": str(closed_project[0])})[1]["drawing"] is True
+    drawing = session._drawing
+
+    def edit():  # begun while the curve is computed, and still going when it is done
+        slow_draw[1].set()
+        wait([drawing], 30)
+        warnings.warn("the glob matched no parameter", UserWarning, stacklevel=1)
+
+    assert _warned(edit)[1] == ["the glob matched no parameter"]
+    drawing.exception(timeout=30)
+    assert warnings.filters == before
+
+
+@pytest.mark.parametrize("since", ["an edit", "another project", "a run"])
+def test_a_slow_curve_is_dropped_once_the_window_moved_on(
+        closed_project, blank, slow_draw, tmp_path, pattern_file, monkeypatch, since):
+    monkeypatch.setattr("rietx.gui.session.OPEN_WAIT", 0.05)
+    session, client = blank
+    root = tmp_path / "own.rex"
+    shutil.copytree(closed_project[0], root, ignore=shutil.ignore_patterns("writer*"))
+    assert client.post("/api/project/open", {"path": str(root)})[1]["drawing"] is True
+    drawing = session._drawing
+    if since == "an edit":
+        assert client.patch("/api/params", {"values": {"instrument.zero_shift": 0.01}})[0] == 200
+    elif since == "another project":
+        other = _project(tmp_path / "other.rex", pattern_file).path
+        assert client.post("/api/project/open", {"path": str(other)})[1]["drawing"] is False
+    else:
+        assert client.post("/api/run", {"kind": "stage", "stage": {
+            "name": "scale", "turn_on": ["phases.*.scale"], "max_iter": 5}})[0] == 200
+    head = None if since == "a run" else session.project.refinement._head_id
+    slow_draw[1].set()
+    drawing.exception(timeout=30)
+    if since == "a run":
+        assert _wait_idle(client)["run"]["status"] is not None
+        ran = client.get("/api/result")[1]["result"]
+        assert ran["node_id"] == session.project.refinement._head_id
+        assert session.project.refinement._answer.get("from_node") is not True
+        return
+    assert client.get("/api/result")[0] == 409
+    assert session.project.refinement._head_id == head
+    assert session.project.refinement.result_ is None
+
+
+@pytest.mark.parametrize("stood", ["at a fit", "at an edit"])
+def test_a_box_ticked_meanwhile_keeps_the_slow_curve(closed_project, blank, slow_draw, tmp_path,
+                                                     monkeypatch, stood):
+    """A tick moves the head and no value, so the curve is still this model's, as
+    it is where the box is ticked beside a curve on hand."""
+    monkeypatch.setattr("rietx.gui.session.OPEN_WAIT", 0.05)
+    session, client = blank
+    root = tmp_path / "own.rex"
+    shutil.copytree(closed_project[0], root, ignore=shutil.ignore_patterns("writer*"))
+    if stood == "at an edit":
+        rx.Project.open(root).refinement.set_values({"instrument.zero_shift": 0.01})
+    assert client.post("/api/project/open", {"path": str(root)})[1]["drawing"] is True
+    drawing, opened = session._drawing, session.project.refinement._head_id
+    answers = []
+    for arm, on in (("vary", True), ("vary", False), ("hold", True)):
+        assert client.patch("/api/params", {arm: {"instrument.zero_shift": on}})[0] == 200
+        asked = threading.Thread(target=lambda: answers.append(client.get("/api/result")))
+        asked.start()
+        asked.join(0.3)
+        assert asked.is_alive()
+        assert "being computed" in session._why_no_answer()
+    head = session.project.refinement._head_id
+    assert head != opened
+    slow_draw[1].set()
+    drawing.exception(timeout=30)
+    status, got = client.get("/api/result")
+    assert (status, got["result"]["node_id"]) == (200, head)
+    assert got["result"].get("fitted", True) is (stood == "at a fit")
+    # what the window would have drawn at this step had it opened there
+    late = session.project.refinement
+    curve, late_free = late.result_.y_calc, late._answer["free_paths"]
+    late._recompute_answer(session.project.data, covariance=False)
+    assert np.array_equal(late.result_.y_calc, curve)
+    assert late._answer["free_paths"] == late_free
+    asked.join(10)
+    assert [a[0] for a in answers] == [200, 200, 200]
+
+
+@pytest.mark.parametrize("since", ["an edit", "a move", "another project"])
+def test_no_request_waits_for_a_curve_the_window_left(
+        closed_project, blank, slow_draw, tmp_path, pattern_file, monkeypatch, since):
+    """The curve is still held here, so an answer means that nothing waited."""
+    monkeypatch.setattr("rietx.gui.session.OPEN_WAIT", 0.05)
+    session, client = blank
+    root = tmp_path / "own.rex"
+    shutil.copytree(closed_project[0], root, ignore=shutil.ignore_patterns("writer*"))
+    assert client.post("/api/project/open", {"path": str(root)})[1]["drawing"] is True
+    answers = []
+    asked = threading.Thread(target=lambda: answers.append(client.get("/api/result")))
+    asked.start()
+    asked.join(0.3)
+    assert asked.is_alive()
+    if since == "an edit":
+        assert client.patch("/api/params", {"values": {"instrument.zero_shift": 0.01}})[0] == 200
+    elif since == "a move":
+        ref = session.project.refinement
+        monkeypatch.setattr(ref, "_recompute_answer", lambda *a, **k: None)
+        parent = session.project.history[ref._head_id].parent
+        assert client.post("/api/history/checkout", {"node_id": parent})[0] == 200
+    else:
+        other = _project(tmp_path / "other.rex", pattern_file).path
+        assert client.post("/api/project/open", {"path": str(other)})[0] == 200
+    asked.join(10)
+    assert not asked.is_alive() and not slow_draw[1].is_set()
+    assert answers[0][0] == 409
+
+
+def test_a_run_that_fits_nothing_leaves_the_slow_curve(closed_project, blank, slow_draw,
+                                                       monkeypatch):
+    """An indexing or a series run gives the project no answer of its own."""
+    monkeypatch.setattr("rietx.gui.session.OPEN_WAIT", 0.05)
+    session, client = blank
+    assert client.post("/api/project/open", {"path": str(closed_project[0])})[1]["drawing"]
+    drawing = session._drawing
+    with session._cond:
+        session._state = "running"
+        session._run = {**session._run, "kind": "index"}
+    slow_draw[1].set()
+    drawing.exception(timeout=30)
+    session._await_drawing()
+    with session._cond:
+        session._state = "idle"
+    assert client.get("/api/result")[0] == 200
+
+
+def test_an_edit_typed_as_text_outlives_the_slow_curve(closed_project, blank, slow_draw,
+                                                       monkeypatch):
+    """The text states the esds, which come with the curve and move no step."""
+    monkeypatch.setattr("rietx.gui.session.OPEN_WAIT", 0.05)
+    _, client = blank
+    assert client.post("/api/project/open", {"path": str(closed_project[0])})[1]["drawing"]
+    answers = []
+    asked = threading.Thread(target=lambda: answers.append(client.get("/api/textdoc")[1]))
+    asked.start()
+    asked.join(0.3)
+    slow_draw[1].set()
+    asked.join(30)
+    assert client.get("/api/result")[0] == 200
+    [read] = answers
+    status, said = client.put("/api/textdoc", {
+        "text": read["text"], "base_revision": read["revision"], "validate_only": True})
+    assert (status, said["would_change"]) == (200, False)
+
+
+def test_a_curve_that_cannot_be_taken_lets_its_request_go(closed_project, blank, slow_draw,
+                                                          monkeypatch):
+    def broken(self, drawn):
+        raise ZeroDivisionError("a defect")
+
+    monkeypatch.setattr("rietx.gui.session.OPEN_WAIT", 0.05)
+    monkeypatch.setattr(rx.Refinement, "_take_answer", broken)
+    _, client = blank
+    assert client.post("/api/project/open", {"path": str(closed_project[0])})[1]["drawing"]
+    answers = []
+    asked = threading.Thread(target=lambda: answers.append(client.get("/api/result")))
+    asked.start()
+    asked.join(0.3)
+    slow_draw[1].set()
+    asked.join(10)
+    assert answers and answers[0][0] == 409
+    assert "ZeroDivisionError: a defect" in answers[0][1]["error"]["message"]
 
 
 def test_the_run_record_sees_a_moved_atom_and_a_refined_intensity(
@@ -4983,7 +5665,7 @@ def test_a_first_fit_seeds_the_series_from_its_result(blank, tmp_path,
     assert client.get("/api/series/result")[1]["first_fit"] is True
     runner = session._series_run["runner"]
     assert (runner.structure.phases[0].cell.a.value
-            == session._series_first["structure"].phases[0].cell.a.value
+            == session._series_first["refinement"].structure.phases[0].cell.a.value
             != project.refinement.structure.phases[0].cell.a.value)
 
     # the walk now starts at the last pattern: the fit is of another one
@@ -5076,8 +5758,10 @@ def test_every_route_that_edits_the_model_answers_with_what_it_warned(
         ("PUT", "/api/textdoc", {"text": typed}),
         ("PATCH", "/api/structure", {"structure": model}),
         ("POST", "/api/structure/aniso", {"path": atom, "on": True}),
+        ("POST", "/api/structure/feature", {"phase": 0, "feature": "primary_extinction"}),
         ("PATCH", "/api/instrument",
          {"instrument": client.get("/api/instrument")[1]["instrument"]}),
+        ("POST", "/api/instrument/feature", {"feature": "peak", "two_theta": 9.0}),
         ("POST", "/api/structure/method", {"phase": 0, "method": "pawley"}),
         ("POST", "/api/structure/symmetry", {"phase": 0, "space_group": "P 1"}),
         ("POST", "/api/structure/position",
@@ -5175,7 +5859,8 @@ def test_a_run_whose_curve_cannot_be_drawn_still_ends(blank, tmp_path, pattern_f
     assert _wait_idle(client, timeout=20)["run"]["status"] == "failed"
 
 
-def test_an_edit_after_a_fit_says_the_fit_is_behind_it(blank, tmp_path, pattern_file):
+def test_an_edit_after_a_fit_says_the_fit_is_behind_it(blank, tmp_path, pattern_file,
+                                                        monkeypatch):
     """It said that no fit had been run in this session, right after one."""
     session, client = blank
     project = _open(session, tmp_path / "edited.rex", pattern_file)
@@ -5194,8 +5879,13 @@ def test_an_edit_after_a_fit_says_the_fit_is_behind_it(blank, tmp_path, pattern_
         assert refused["error"]["message"] == (
             f"the model was edited after the last fit, step {fit}. Run a fit, "
             f"or go back to step {fit} in the history")
-    # opened again at the fit's own step, whose curve nothing keeps
+    # opened again at the fit's own step, whose curve cannot be drawn again
     assert client.post("/api/history/checkout", {"node_id": fit})[0] == 200
+
+    def broken(self, data, **how):
+        raise ValueError("no model")
+
+    monkeypatch.setattr(rx.Refinement, "_drawn_answer", broken)
     assert client.post("/api/project/open", {"path": str(project.path)})[0] == 200
     said = client.get("/api/result")[1]["error"]["message"]
     assert said.startswith(f"the curve of step {fit}'s fit is not on hand")
@@ -5286,7 +5976,8 @@ def test_the_series_refuses_a_setting_the_chain_would(blank, tmp_path,
     # …and an upload token that was never staged is the store's own refusal
     status, payload = client.put("/api/series", {"patterns": [{"upload": "nope"}]})
     assert status == 404, payload
-    assert "no staged upload" in payload["error"]["message"]
+    assert payload["error"]["message"] == "This file is no longer loaded. Choose it again."
+    assert "no staged upload" in payload["error"]["details"][0]["said"]
 
 
 def test_a_staged_series_is_described_by_reading_it(blank, tmp_path,
@@ -5862,7 +6553,7 @@ def test_a_series_refused_for_a_tick_offers_only_what_a_series_has(series):
         status, reply = client.post("/api/run", {"kind": kind})
         assert status == 400 and reply["error"]["code"] == "PLAN_LEAVES_TICKED", reply
         said = reply["error"]["message"]
-        assert "Add it to a stage, or untick it." in said and "Together" not in said
+        assert "Add it to a stage, or untick it: phases.0.atoms.La.occ." in said and "Together" not in said
 
 
 def test_a_series_run_holds_the_same_409_as_every_other(series, monkeypatch):

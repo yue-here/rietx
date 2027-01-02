@@ -133,7 +133,7 @@ from typing import Callable
 import numpy as np
 from scipy import sparse
 from scipy.linalg import LinAlgError, cho_factor
-from scipy.optimize import lsq_linear, nnls
+from scipy.optimize import nnls
 
 from ..backend.linalg64 import require_fp64, to_host_fp64
 from . import bccg, interior, lapack, statistics
@@ -232,7 +232,11 @@ _ON_FACE = 1e-9
 #: ``|T|·|θ| + |c|``.  A crossing that small is the rounding of the row's
 #: evaluation, as when a row coincides with a box face the step lands on
 #: (W's floor and the Γ_G² row at U = V = 0).  Anything larger takes the exact
-#: constrained step.  Seven decades under the guards' own tolerance
+#: constrained step.  A step onto a limit far smaller than where it starts
+#: rounds in the start's digits, not the limit's, so it can read as larger:
+#: the constrained solve then repeats the box's step and the count goes up by
+#: one, which says nothing of the answer (:attr:`LMOutcome.blocks_on_face`).
+#: Seven decades under the guards' own tolerance
 #: (``strategy.staged.STEPHENS_CONE_TOL``, ``RESOLUTION_CONE_TOL``, 1e-9).
 #: ``params.vector.landed`` reads it too: a tied value a solve leaves this
 #: little past its bound is stored on the bound.
@@ -537,13 +541,22 @@ class LMOutcome:
     n_bound_hits: int = 0
     #: trial steps a linear-inequality row shaped: the box-only step crossed a
     #: row, and the constrained step replaced it (WP-1938 D8).  The name is
-    #: from before D8, when such a step was truncated instead.
+    #: from before D8, when such a step was truncated instead.  A rejected
+    #: trial counts too, so this is the search's record and never the
+    #: answer's: :attr:`blocks_on_face` says where the answer sits.
     n_truncated: int = 0
     #: ``n_truncated`` by the :attr:`LinearInequality.label` of each block the
     #: box-only step crossed, so a step crossing two blocks counts once in each
     #: (WP-1938 D7: the Stephens cone and the Γ_G² floor, and a diagnostic
     #: names which pressed)
     truncated_by: dict[str, int] = field(default_factory=dict)
+    #: the labels of the blocks with a row the returned point sits on the face
+    #: of (:func:`_rows_on_face`), whether or not a step crossed it.  A block
+    #: in :attr:`truncated_by` and not here pressed on the way and let go
+    #: (WP-2018).  Weaker than :attr:`active_rows`, which asks for a positive
+    #: multiplier: two rows that coincide share one load, and either can be
+    #: given all of it.
+    blocks_on_face: frozenset[str] = frozenset()
     #: inner iterations burned on a point where the linearised model promised
     #: descent the true objective did not deliver (a corner, not a minimum)
     n_stalled: int = 0
@@ -556,7 +569,8 @@ class LMOutcome:
     #: inner loop found nothing downhill even at large λ), ``slow_descent``
     #: (the rest of the budget would buy less than :data:`SLOW_DESCENT_ESD`
     #: esd of travel, WP-1334), ``shift_over_esd`` (every shift of the
-    #: undamped step under ``shift_tol`` of its esd, WP-2317), ``chi2_fall``
+    #: undamped step under ``shift_tol`` of its esd, and the fall the step
+    #: predicts within ``fall_tol``, WP-2317), ``chi2_fall``
     #: and ``chi2_out_of_reach`` (:class:`ProfileStop`'s two), ``max_nfev``
     #: (the evaluation budget, TRF's token for the same stop).
     termination: str = "max_nfev"
@@ -565,6 +579,10 @@ class LMOutcome:
     #: sparse), which is the returned point when the test ended the run.
     #: Written only under ``shift_tol``; ``None`` where the test was not run.
     gauss_newton_shift: float | None = None
+    #: how far that same step is predicted to lower S, as a fraction of S
+    #: (:func:`_predicted_fall`), the number ``fall_tol`` is compared with.
+    #: Written wherever :attr:`gauss_newton_shift` is.
+    gauss_newton_fall: float | None = None
     #: the undamped step the test read at the returned point, landed on the
     #: box, where the test ended the run; ``None`` otherwise.  It is the step
     #: the convergence claim rests on, so a solve that stopped before
@@ -642,6 +660,7 @@ def minimize(residual: Callable[[np.ndarray], np.ndarray],
                                         tuple] | None = None,
              check: Callable[[], None] | None = None,
              shift_tol: float | None = None,
+             fall_tol: float | None = None,
              profile_stop: ProfileStop | None = None,
              ) -> LMOutcome:
     """Minimise ``S(θ) = r(θ)ᵀr(θ)`` subject to ``lo ≤ θ ≤ hi`` (and ``T·θ+c ≥ 0``).
@@ -674,6 +693,11 @@ def minimize(residual: Callable[[np.ndarray], np.ndarray],
     The point is not moved by the step it tested, so the answer lies within
     ``shift_tol`` esd of the model's minimum along every parameter, and the
     Jacobian already formed there is the one returned.
+
+    ``fall_tol`` holds that stop back (#2721): the test does not end the run
+    while the same step is predicted to lower S by more than ``fall_tol`` of
+    it (:func:`_predicted_fall`).  It can only delay the stop, never cause
+    one.  ``None`` is the shift test alone.
 
     ``profile_stop`` is a profile refit's stop on χ² (:class:`ProfileStop`),
     read off the same undamped step.
@@ -776,6 +800,7 @@ def minimize(residual: Callable[[np.ndarray], np.ndarray],
     n_outer = 0
     termination = "max_nfev"
     gauss_newton_shift = None
+    gauss_newton_fall = None
     gauss_newton_step = None
     # the bounds the last undamped solve ended on, the next one's start
     undamped_side = None
@@ -818,13 +843,19 @@ def minimize(residual: Callable[[np.ndarray], np.ndarray],
             undamped_side = undamped[1]
             tested = _landed(undamped[0], undamped[1], x, lo, hi) - x
             stop = None
+            fall = _predicted_fall(A, b, tested)
             if shift_tol is not None:
                 gauss_newton_shift = _max_shift_over_esd(A, tested, s,
                                                          n_dof=len(r) - len(x))
-                if gauss_newton_shift < shift_tol:
+                # standing still is in the box and keeps the rows, so the
+                # model's minimum is never above S but by rounding
+                gauss_newton_fall = max(fall, 0.0) / s if s > 0.0 else 0.0
+                # correlated columns each have a wide esd, so a step S feels
+                # can pass on every shift at once (#2721)
+                if gauss_newton_shift < shift_tol and (
+                        fall_tol is None or gauss_newton_fall <= fall_tol):
                     stop = "shift_over_esd"
-            if (stop is None and profile_stop is not None
-                    and _predicted_fall(A, b, tested) < profile_stop.tol):
+            if stop is None and profile_stop is not None and fall < profile_stop.tol:
                 stop = "chi2_fall"
             if stop is not None:
                 # a would-be stop, so a held curvature is read again first,
@@ -1002,8 +1033,10 @@ def minimize(residual: Callable[[np.ndarray], np.ndarray],
                      n_outer=n_outer, status=status, lambda_final=lam,
                      n_bound_hits=n_bound_hits, n_truncated=n_truncated,
                      truncated_by=truncated_by,
+                     blocks_on_face=frozenset(_rows_on_face(ineqs, x)[0]),
                      n_stalled=n_stalled, termination=termination,
                      active_mask=active, gauss_newton_shift=gauss_newton_shift,
+                     gauss_newton_fall=gauss_newton_fall,
                      gauss_newton_step=gauss_newton_step,
                      active_rows=rows_holding,
                      active_undetermined=undetermined,
@@ -1091,7 +1124,7 @@ def _limits_holding(ineqs: list[LinearInequality], x: np.ndarray,
     n_rows = len(G)
     holds = z[n_rows:] > 0.0
     top = float(np.max(z, initial=0.0))
-    if top > 0.0 and np.linalg.matrix_rank(N) < N.shape[1]:
+    if top > 0.0 and lapack.matrix_rank(N) < N.shape[1]:
         for j in range(len(touched)):
             c = np.zeros(N.shape[1])
             c[n_rows + j] = 1.0
@@ -1225,7 +1258,12 @@ def _descent_too_slow(accepted_at: list[int], accepted_s: list[float],
 
 def _predicted_fall(A, b: np.ndarray, step: np.ndarray) -> float:
     """How far the linear model says S falls along ``step``: 2Δᵀb − ΔᵀAΔ, S
-    being rᵀr (:class:`ProfileStop`)."""
+    being rᵀr (:class:`ProfileStop`).
+
+    The last stage reads it too, as a fraction of S
+    (``schemas.plan.PREDICTED_CHI2_REDUCTION_TOL``, #2721).  A test on single
+    shifts is blind to a step along a combination of correlated columns,
+    which S feels while each column's own esd is wide."""
     return float(2.0 * (step @ b) - step @ (A @ step))
 
 
@@ -1610,10 +1648,10 @@ def _solve_step(A: np.ndarray, b: np.ndarray, lam: float, x: np.ndarray,
     R = root[:, None] * Vk.T
     c = (Vk.T @ b_s) / root
     lb, ub = (lo - x) * d, (hi - x) * d
-    out = lsq_linear(R, c, bounds=(lb, ub), method="bvls")
-    side[out.active_mask < 0] = -1
-    side[out.active_mask > 0] = 1
-    return out.x * inv_d, side
+    y, held = lapack.lsq_linear(R, c, lb, ub)
+    side[held < 0] = -1
+    side[held > 0] = 1
+    return y * inv_d, side
 
 
 class _NoConstrainedStep(RuntimeError):

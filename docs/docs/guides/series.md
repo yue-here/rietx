@@ -33,7 +33,20 @@ The standard was made with a zero shift of 0.008° and W of 0.00025 deg².
 [How to calibrate an instrument on a standard](calibrate.md) covers the calibration and how to save it for later sessions.
 With no standard, calibrate on the pattern of the series with the sharpest peaks, and hold what it gives.
 A pattern whose peaks the specimen has broadened gives an instrument wider than the real one, and the sharper patterns then cannot be fitted.
-Refining that one pattern with `plan="mccusker_default"` is enough, because no certified cell is there to hold.
+Refine that one pattern with `plan="mccusker_default"`, because no certified cell is there to hold.
+That plan leaves the axial-divergence ratios S/L and H/L at the values you set, 0 by default.
+If the low-angle peaks lean to low angle, refine the ratios with the widths in one more stage before you hold them:
+
+<!-- api-doc: no-exec — it needs a pattern of your own series -->
+```python
+calibration.fit(sharpest, plan="mccusker_default")
+calibration.run_stage(sharpest, rx.Stage(
+    "axial", ["instrument.geometry.axial_sl", "instrument.profile.*"],
+    tie_axial_ratios="auto"))
+calibrated = calibration.instrument
+```
+
+On a published laboratory series of Sc₂(WO₄)₃ (COD 4001182 to 4001205), the lattice parameters at 550 K were 220 to 260 ppm short of the published ones without that stage, and 40 ppm long with it.
 
 ## Fit the series
 
@@ -188,10 +201,23 @@ For any other format, read the temperatures from your own log.
 
 ## When the instrument cannot be held
 
-Pass `plan="mccusker_default"` when the setup may have changed during the series, or when no calibration exists.
+Pass `plan="mccusker_default"` when the setup may have changed during the series, or when you have neither a standard nor a pattern sharp enough to calibrate on.
 It refines the profile terms on every pattern, beside the scale, background and cell.
 It also refines one peak-position correction, the specimen displacement on a flat plate in reflection and the zero shift otherwise.
 It assumes nothing about the experiment, and its widths mix the instrument with the specimen.
+
+An instrument read from a file or from a saved profile has its zero shift and profile terms [fixed](../reference/instrument-files.md), and no plan refines them until you give them back to it.
+Left fixed under `mccusker_default`, they hold every peak width for the whole series, because that plan refines no specimen broadening.
+[`HOLD_BLOCKED_PLAN`](../reference/diagnostics-stages.md#hold_blocked_plan) names them on each pattern.
+A change in peak width then moves the lattice parameters.
+Give the terms back, and start the series from that `Refinement`:
+
+<!-- api-doc: no-exec — it needs an instrument file and a series of your own -->
+```python
+ref = rx.Refinement(structure, instrument)
+ref.set_vary(["instrument.zero_shift", "instrument.profile.*"], None)
+series = rx.refine_sequential(patterns, ref, plan="mccusker_default")
+```
 
 ## Say which patterns a phase exists in
 
@@ -217,6 +243,9 @@ Trajectory: qpa.CeO2, 4 point(s)
 `in_air` is the same ramp with CeO₂ forming at 600 K, and `oxide()` returns the CeO₂ structure.
 The three patterns below 600 K have no CeO₂ in their model, so its trajectory starts at 600 K.
 The first pattern that has the phase starts it from your structure, and each later one from its neighbour's answer.
+A fitted value goes to the next pattern with its own atom and phase, also where `prepare` renamed them.
+An atom or phase that `prepare` replaces by a new one under a new name starts from the values you gave.
+The same holds for a background point and an extra component.
 
 Without the function every pattern keeps both phases.
 Where the data show no CeO₂, its cell and widths are held, the fraction reads near zero, and `PHASE_UNCONSTRAINED` says so on each of those patterns.
@@ -225,8 +254,18 @@ Leave the phase in when you do not know where it starts.
 ## Keep a parameter fixed or tied on every pattern
 
 `declare=rx.Declaration(held=[...])` holds a parameter on every pattern at the value your models carry, whatever the plan frees.
-A tie or a named variable belongs to one pattern's refinement, so declare it in a `constrain=` function that the series calls before each fit.
-[How to keep a parameter fixed whatever the plan frees](hold.md) and [How to tie parameters together](tie.md) show the function.
+A tie or a named variable belongs to a `Refinement` and not to its structure or instrument.
+So fit one pattern with the ties set, then start the series from that `Refinement`:
+
+<!-- api-doc: no-exec — it refines the reader's own series of patterns -->
+```python
+ref = rx.Refinement(structure, instrument)
+ref.tie("phases.1.scale", "phases.0.scale", scale=0.1)
+ref.fit(patterns[0], plan="mccusker_default")
+result = rx.refine_sequential(patterns, ref, plan="mccusker_default")
+```
+
+[Constraints on every pattern](../reference/series.md#constraints-on-every-pattern) says what the series takes from it, and shows the `constrain=` function for a tie that some patterns need and others do not.
 
 ## Start a subgroup off its parent's cell
 

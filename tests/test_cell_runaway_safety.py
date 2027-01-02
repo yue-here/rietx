@@ -791,6 +791,11 @@ def test_fit_re_derives_theta_after_a_reset_with_no_solve_after_it(monkeypatch):
     row = result.parameter(late)
     assert row.vary is True and row.stderr is None
     assert row.value == pytest.approx(TRUE_A, rel=1e-14)
+    # no esd, so no ρ either (WP-1990): the solve's describes the escaped cell
+    c = result.identifiability.correlation
+    others = [p for p in c.paths if p != late]
+    assert late in c.paths and [c.rho(late, p) for p in others] == [None] * len(others)
+    assert not any(v is None for v in (c.rho(a, b) for a in others for b in others))
     assert captured, "the spy never ran -- fit() must call _build_result by name"
 
     for path, entry_value in captured["entry_values"].items():
@@ -1098,6 +1103,11 @@ def test_a_wrong_triclinic_le_bail_fit_raises_no_degenerate_cell_error(tmp_path,
     and raised ``DegenerateCellError`` out of ``fit`` from ``phase_support``;
     the reset that replaced the clamp puts the cell back at its stage start.
 
+    The start is that cell with ``b`` 2 % long.  From the cell itself the fit no longer
+    reaches the guard since the partition keeps the counts below the background (#1552,
+    2027-01-01).  From this one ``profile_only`` reaches it at five starts of five
+    nudged by up to 4e-13.
+
     ``slow`` since WP-2019: it was the fast tier's longest case, 217 s of two
     TRF plans.  Each part of its claim is asserted per push elsewhere: the
     reset of this very cell by
@@ -1127,6 +1137,7 @@ def test_a_wrong_triclinic_le_bail_fit_raises_no_degenerate_cell_error(tmp_path,
     ins = rx.Instrument.bragg_brentano(radiation="CuKa")
     ins.background = rx.background.auto_background(data).background
     cell = list(TRICLINIC)
+    cell[1] *= 1.02
     cell[0] *= 1 + nudge * 1e-14
     structure = lebail_scaffold("P 1", cell)
     findings = []

@@ -41,9 +41,9 @@ A formula sets a volume ceiling:
 <!-- output of examples/guides/indexing.py -->
 ```text
 volume ceiling 1153 Å³
-1. trigonal  a 9.375  c 6.890  V 524 Å³  Z 1.14  indexed 126/130  Pawley Rwp 0.183  low
-2. hexagonal a 9.375  c 6.890  V 524 Å³  Z 1.14  indexed 126/130  Pawley Rwp 0.183  low
-row 1 refuting caveats: fom_panel_disagrees
+1. trigonal  a 9.375  c 6.890  V 524 Å³  Z 1.14  indexed 126/130  Pawley Rwp 0.183  medium
+2. hexagonal a 9.375  c 6.890  V 524 Å³  Z 1.14  indexed 126/130  Pawley Rwp 0.183  medium
+row 1 refuting caveats: none
 best_or_none: None
 ```
 
@@ -66,7 +66,9 @@ The true cell holds two and reads 1.14.
 An ionic crystal packs tighter than the estimate, and a correct inorganic cell reads 0.4 to 0.9 of its true Z, so do not drop a cell because this number is not a whole one.
 
 `best_or_none()` returns a cell only when exactly one candidate reaches the `high` grade.
-Here every candidate grades `low`, so it returns `None`.
+Here no candidate does, so it returns `None`.
+`medium` means that nothing has been found against the cell so far.
+Several cells can be `medium`, and the true one may not be listed.
 That is the usual first answer on laboratory data.
 Never take `candidates[0]` because it is ranked first.
 Read the caveats instead.
@@ -78,14 +80,14 @@ A refuting caveat is evidence against the cell, or evidence that the data cannot
 A capping caveat holds the grade below `high` without speaking against the cell.
 Act on the refuting ones first.
 `IndexingResult.evidence()` labels each caveat with its kind.
-The script prints only the refuting ones.
+The script prints only the refuting ones, and the first row has none.
 
 `engines_disagree` caps.
 It says some search engine did not find this lattice.
 `CellCandidate.found_by` names the engines that did.
 Which engines find a cell can change between runs of the same script, with the machine's load and its linear-algebra library.
 
-`fom_panel_disagrees` refutes, and every candidate in the run carries it.
+`fom_panel_disagrees` caps too, and every candidate in the run carries it.
 It says the figures of merit, the numbers that score how well a cell matches the peak list, put different candidates first.
 For each member, print its value for the first row and whether any other candidate scores higher.
 Then print the candidates that lead two of the members:
@@ -106,9 +108,9 @@ predicted_seen_fraction     row 1   0.651  leads
 m_rev                       row 1   8.272  trails
 m_sym                       row 1  95.577  trails
 m20 leads with a cell of 1.0 times row 1's volume
-   refuting caveats: geometric_ambiguity, fom_panel_disagrees
+   refuting caveats: none
 indexed_fraction leads with a cell of 2.0 times row 1's volume
-   refuting caveats: geometric_ambiguity, fom_panel_disagrees, supercell_refuted
+   refuting caveats: supercell_refuted
 ```
 
 Two members prefer the first lattice.

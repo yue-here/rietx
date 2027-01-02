@@ -25,11 +25,17 @@ import pytest
 
 from rietx.examples import build_example
 from rietx.gui import GuiSession, background, build_server, preview
+from rietx.gui.server import ROUTES
 from rietx.gui.session import GuiError
 from rietx.optimize.background_band import background_esd
 from rietx.optimize.least_squares import _make_jacobian, _make_residual
 from rietx.optimize.statistics import berar_lelann_factor
-from rietx.schemas.instrument import BackgroundManual, BackgroundPSpline
+from rietx.schemas.instrument import (
+    BackgroundFixedPlusChebyshev,
+    BackgroundManual,
+    BackgroundPSpline,
+    HumpComponent,
+)
 from rietx.viz.packed import MEDIA_TYPE, unpack
 
 pytestmark = pytest.mark.xdist_group("gui-background")
@@ -992,7 +998,101 @@ def test_the_committed_p_spline_corpus_is_current():
     text = json.dumps(_background_corpus(), indent=1) + "\n"
     if not BACKGROUND_FIXTURE.is_file() or BACKGROUND_FIXTURE.read_text(encoding="utf-8") != text:
         BACKGROUND_FIXTURE.parent.mkdir(parents=True, exist_ok=True)
-        BACKGROUND_FIXTURE.write_text(text, encoding="utf-8")
+        BACKGROUND_FIXTURE.write_text(text, encoding="utf-8", newline="\n")
         raise AssertionError(
             f"{BACKGROUND_FIXTURE.relative_to(Path(__file__).parent.parent)} was stale and "
             "has been rewritten; commit it (the vitest replay reads the committed copy)")
+
+
+# ----------------------------------------------------------------------
+# the curve ahead of its band (WP-2431)
+# ----------------------------------------------------------------------
+
+CURVE = ("two_theta", "y_obs", "y_background")
+
+
+def _same_curve(project) -> background.Packed:
+    """The curve alone, equal bit for bit to the whole answer's."""
+    first, whole = background.curve_answer(project), background.answer(project)
+    assert set(first.arrays) == set(CURVE)
+    for name in CURVE:
+        assert np.array_equal(first.arrays[name], whole.arrays[name]), name
+    for key in ("head", "kind", "terms", "points", "curve", "manual_seed", "pending_holds"):
+        assert first.header.get(key) == whole.header.get(key), key
+    assert first.header["band_pending"] is True and "band_pending" not in whole.header
+    return first
+
+
+@pytest.mark.parametrize("kind", ["chebyshev", "pspline", "manual", "hump", "measured"])
+def test_the_curve_alone_is_the_whole_answers_curve(tmp_path_factory, tmp_path, kind):
+    """Each background kind, and a declared hump, on a pattern with a limited
+    range and an excluded region: the channels and the curve are the compiled
+    model's own."""
+    project = _unfitted(tmp_path_factory)
+    tt = project.data.tt()
+    lo, hi = float(tt[0]), float(tt[-1])
+    project.doc.two_theta_limits = (lo + 0.05 * (hi - lo), hi - 0.05 * (hi - lo))
+    project.set_excluded_regions([(lo + 0.4 * (hi - lo), lo + 0.45 * (hi - lo))])
+    ins = project.refinement.instrument.model_copy(deep=True)
+    if kind == "manual":
+        _manual(GuiSession(project, state_dir=tmp_path), project)
+    elif kind == "pspline":
+        ins.background = BackgroundPSpline.for_range(lo, hi)
+        for k, c in enumerate(ins.background.coefficients):
+            c.value = 40.0 + 3.0 * k
+        project.refinement.edit(instrument=ins)
+    elif kind == "measured":
+        ins.background = BackgroundFixedPlusChebyshev(
+            fixed_two_theta=tt.tolist(), fixed_intensity=(30.0 + 0.1 * tt).tolist(),
+            fixed_sigma=np.full(len(tt), 2.0).tolist(),
+            chebyshev={"coefficients": [{"value": 12.0}, {"value": -3.0}]})
+        project.refinement.edit(instrument=ins)
+    elif kind == "hump":
+        ins.extra_components = [HumpComponent(position={"value": lo + 0.3 * (hi - lo)},
+                                              height={"value": 50.0}, fwhm={"value": 6.0})]
+        project.refinement.edit(instrument=ins)
+    first = _same_curve(project)
+    assert len(first.arrays["two_theta"]) == int(project.fitted_mask().sum()) < len(tt)
+
+
+def test_the_curve_is_served_without_a_compile_or_a_band(tmp_path_factory, tmp_path, monkeypatch):
+    """What made a placed point slow: the compile and the band ran before the
+    curve was served. Neither is reached for the curve alone."""
+    project = _unfitted(tmp_path_factory)
+    session = GuiSession(project, state_dir=tmp_path)
+
+    def never(*_a, **_k):
+        raise AssertionError("the curve alone reached the compile or the band")
+
+    monkeypatch.setattr(background.preview, "_base", never)
+    monkeypatch.setattr(background, "band_esd", never)
+    packed = session.background(band=False)
+    assert set(packed.arrays) == set(CURVE)
+    with pytest.raises(AssertionError, match="reached the compile"):
+        session.background()
+
+
+def test_the_route_serves_the_curve_alone_on_request(tmp_path_factory, tmp_path):
+    project = _unfitted(tmp_path_factory)
+    session = GuiSession(project, state_dir=tmp_path)
+    route = next(fn for key, fn in ROUTES.items() if key == ("GET", "/api/background"))
+    assert "band_pending" in route(session, {"band": ["0"]}, {}).header
+    assert "band_pending" not in route(session, {}, {}).header
+
+
+def test_a_type_switch_with_unset_terms_frees_all_of_them_or_none(tmp_path_factory,
+                                                                  tmp_path):
+    """An edit frees a background that replaces a free one whole (WP-2439), and
+    this route fixes the terms its caller left unset.  It fixed the ones the
+    old background had a name for and left the rest free."""
+    project = _unfitted(tmp_path_factory)
+    session = GuiSession(project, state_dir=tmp_path)
+    # as a stage leaves it: free in the plan's set
+    project.refinement._free_paths = [f"instrument.background.c{k}" for k in range(6)]
+    ins = session.instrument()["instrument"]
+    spline = BackgroundPSpline.for_range(20.0, 120.0).model_dump(mode="json")
+    answer = session.instrument_patch({"instrument": {**ins, "background": spline}})
+    rows = _coefficients(project)
+    assert len(rows) == len(spline["coefficients"]) > 6
+    assert {vary for vary, _ in rows.values()} == {False}, rows
+    assert answer["fixed"] == sorted(rows)

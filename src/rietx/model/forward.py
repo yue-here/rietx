@@ -90,7 +90,12 @@ from ..crystallography.neutron import b_coh as neutron_b_coh
 from ..crystallography.neutron import (
     normalize_species as neutron_normalize_species,
 )
-from ..crystallography.satellites import merge_satellites, satellite_reflections
+from ..crystallography.satellites import (
+    merge_satellites,
+    parent_margin,
+    satellite_reflections,
+    satellite_rows,
+)
 from ..crystallography.scattering import normalize_species
 from ..crystallography.spherical_harmonics import (
     TextureBasis,
@@ -110,7 +115,9 @@ from ..crystallography.structure_factor import (
 from ..crystallography.symmetry import (
     D_RANGE_SLACK,
     ReflectionSet,
+    _laue_rotations,
     _refuse_large_range,
+    as_group,
     generate_reflections,
     lattice_coincidences,
     reflection_orbits,
@@ -182,6 +189,7 @@ from .preferred_orientation import (
     TEXTURE_SPHERE_SAMPLES,
     march_dollase_and_dr,
     march_dollase_factors,
+    march_flat_at_one,
     orbit_layout,
     refuse_unstated_texture,
     sphere_minimum,
@@ -325,6 +333,10 @@ def moving_position_families(moving_paths: set[str] | None, ip: int,
     this parameter move?" is ``moving_paths``).
     """
     if moving_paths is None:
+        return None
+    if any(p.startswith(f"phases.{ip}.modulation.") for p in moving_paths):
+        # a modulation's q moves each satellite by its own order and direction
+        # (WP-2420), a shape no family below has, so no claim is made
         return None
     out = []
     if "instrument.zero_shift" in moving_paths:
@@ -572,8 +584,8 @@ def axial_start_scale(model: CompiledModel, values: dict[str, float]) -> float:
     reflection weighted by what the data see of its response to a²: (z·g)²,
     with z its contribution ‖y/σ‖ (:meth:`CompiledModel.reflection_support`).
     A strong low-angle line then sets the start, and a line too weak to see
-    does not.  The two starts' sum is what is sized, so a tied pair, both at
-    the smaller, starts on 0.44 of that tail.  ``model`` is a compile of the pattern and ``values`` the state
+    does not.  The two starts' sum is what is sized, and a tied pair's sum is
+    the same.  ``model`` is a compile of the pattern and ``values`` the state
     the stage found.  Capped at 1, and 1 where nothing is seen.
     """
     weight = moment = 0.0
@@ -600,8 +612,10 @@ def axial_lift_start(path: str, table, scale: float = 1.0) -> float:
     value its partner ratio has when it is written (WP-1955).  ``table`` is the
     pattern's ``ParameterTable`` and ``path`` its own name there.
 
-    **A tied pair starts at the smaller number**, since the profile's reach
-    below 2θ goes as (S/L + H/L)² and one number is written to both (WP-2012).
+    **A tied pair starts at the mean of the two numbers, 0.015**, so its sum,
+    and the tail that goes as (S/L + H/L)², are those of an untied pair
+    (WP-2012).  From 0.0125 and below, two laboratory patterns end on or near 0,
+    where a second minimum or a flat stretch stands.  From 0.015 they end at 0.030 and 0.020.
 
     Equal values put the pair on the S/L = H/L line, where the two columns are
     identical and a step keeps them so, and a fit there can end ``converged``
@@ -621,7 +635,7 @@ def axial_lift_start(path: str, table, scale: float = 1.0) -> float:
     if partner is None:
         return own
     if partner.tie is not None and [src for src, _ in partner.tie.terms] == [path]:
-        return min(own, other)
+        return 0.5 * (own + other)
     return other if table.decode(table.x0())[partner.path] == own else own
 
 
@@ -1168,7 +1182,8 @@ LEBAIL_NEWTON_START_SHARE = 1e-3
 #: the minimiser it is the squared distance left in the intensities' esds, so
 #: 2e-9 is 4.5e-5 esd, under the arithmetic of a fit and far under its esds.
 #: *(Chosen: WP-2316, 2026-11-29 — the probe's value; bar 1 against a solve
-#: stopped on rounding alone is 1e-8 to 4e-6 σ on its six patterns.)*
+#: stopped on rounding alone is 1e-8 to 4e-6 σ on its six patterns, and 1e-9 to
+#: 6e-6 σ on the whole patterns' ratio, 2027-01-01.)*
 LEBAIL_NEWTON_DECREMENT = 2e-9
 #: how many Newton iterations running must predict that the misfit is within
 #: ``misfit_tol`` of its settled value before a partition stops there.  One is
@@ -1180,8 +1195,24 @@ LEBAIL_NEWTON_DECREMENT = 2e-9
 LEBAIL_MISFIT_STREAK = 3
 
 
-#: Grid points per dense block of :func:`_newton_partition`'s Hessian.
+#: Grid points at most in a dense block of :func:`_newton_partition`'s Hessian.
+#: A block multiplies every column that reaches it, so one longer than the peaks'
+#: windows multiplies zeros: a block is as long as the median window, between half
+#: of this and this.  *(Chosen: WP-1335, 2026-12-28 — of 128, 256 and 512, on eight
+#: matrices with median windows of 103 to 4 603 points.  Under 320 points and from
+#: 886 reflections up, a block of 256 takes 0.5 to 0.9 of the time of 512.  With 206
+#: reflections the two are within 0.2 ms a step.  On longer windows 256 costs
+#: as much or more, and 128 more again.)*
 _PARTITION_BLOCK = 512
+
+#: The share of its Hessian's rows that the band may reach before the Newton step
+#: takes the full factor.  *(Chosen: WP-1335, 2026-12-30 — of 0.05 to 0.75, on made
+#: matrices of 60 to 3 000 rows on 1, 4 and 24 BLAS threads.  Up to 0.2 the band is
+#: 3 to 40 times faster at 3 000 rows, and slower by 4 ms at most: at 700 rows on 24
+#: threads, and by hundredths of a millisecond at 150 and under.  Past it the threads
+#: decide: at 3 000 rows and 0.25 the band took 45 ms against 255 on one and 0.6 s
+#: against 0.3 on 24.)*
+_PARTITION_BAND = 0.2
 
 
 def _split_product(b: sp.csr_matrix) -> Callable[[np.ndarray], np.ndarray]:
@@ -1210,12 +1241,96 @@ def _split_product(b: sp.csr_matrix) -> Callable[[np.ndarray], np.ndarray]:
     return product
 
 
+def _partition_blocks(b: sp.csr_matrix) -> list[tuple[slice, np.ndarray, np.ndarray]]:
+    """``b`` a block of points at a time, dense over the columns whose windows reach
+    it: ``(points, columns, values)``.  A Lorentzian's window covers much of a
+    pattern, where a dense product costs a tenth of a sparse one (WP-2004).
+    ``b`` holds each entry once."""
+    points, n = b.shape
+    reached = np.bincount(b.indices, minlength=n)
+    window = int(np.median(reached[reached > 0])) if reached.any() else 0
+    length = min(max(window, _PARTITION_BLOCK // 2), _PARTITION_BLOCK)
+    blocks = []
+    place = np.empty(n, dtype=np.intp)      # a column's place among a block's own
+    for lo in range(0, points, length):
+        rows = b.indptr[lo:lo + length + 1]
+        entries = slice(rows[0], rows[-1])
+        reach = np.flatnonzero(np.bincount(b.indices[entries], minlength=n))
+        if not reach.size:
+            continue
+        place[reach] = np.arange(reach.size)
+        dense = np.zeros((rows.size - 1, reach.size))
+        dense[np.repeat(np.arange(rows.size - 1), np.diff(rows)),
+              place[b.indices[entries]]] = b.data[entries]
+        blocks.append((slice(lo, lo + rows.size - 1), reach, dense))
+    return blocks
+
+
+def _partition_hessian(blocks: list[tuple[slice, np.ndarray, np.ndarray]],
+                       weight: np.ndarray, free: np.ndarray) -> np.ndarray:
+    """bᵀ·diag(``weight``)·b over the columns ``free`` marks, from b's ``blocks``.
+
+    Each block is the product of √weight·b with itself, by :func:`~rietx.optimize.lapack.gram`,
+    whose blocks do not stall on many BLAS threads.  Every term is a product of
+    numbers ≥ 0, so an element is within (n + 4)·u of itself of the exact sum, for n
+    points and a unit roundoff u, whatever order the blocks add in (Higham 2002,
+    *Accuracy and Stability of Numerical Algorithms*, 2nd ed., SIAM, §3.1).
+    """
+    slot = np.cumsum(free) - 1
+    root = np.sqrt(weight)
+    out = np.zeros((int(free.sum()),) * 2)
+    for points, reach, dense in blocks:
+        in_play = free[reach]
+        part = dense if in_play.all() else dense[:, in_play]
+        at = slot[reach[in_play]]
+        if not at.size:
+            continue
+        # reflections in order of angle reach a block as one run, which adds in place
+        together = at[-1] - at[0] + 1 == at.size
+        here = (slice(at[0], at[-1] + 1),) * 2 if together else np.ix_(at, at)
+        out[here] += lapack.gram(part.T * root[points])
+    return out
+
+
+def _partition_reach(first: np.ndarray, last: np.ndarray) -> int:
+    """How far from its diagonal the Hessian of some columns can hold an entry.
+
+    ``first`` and ``last`` are the points each column's curve starts and ends on.
+    Two columns with no point in common have a zero between them, so column i
+    reaches no further than the last j whose curve starts by ``last[i]``.
+    """
+    # the first point that column j or any after it starts on
+    onward = np.minimum.accumulate(first[::-1])[::-1]
+    return int((np.searchsorted(onward, last, side="right") - 1 - np.arange(len(last))).max())
+
+
+def _partition_step(hessian: np.ndarray, grad: np.ndarray, reach: int) -> np.ndarray:
+    """−H⁻¹·``grad``, for a symmetric H with nothing further than ``reach`` from its diagonal.
+
+    A Cholesky factor fills nothing outside the band its matrix has, so it takes
+    about n·reach² operations in band storage and n³/3 in full (Golub & Van Loan
+    2013, *Matrix Computations*, 4th ed., §4.3).  Both are backward stable, so the
+    choice moves no answer beyond rounding.
+    """
+    n = len(grad)
+    if reach + 1 > _PARTITION_BAND * n:
+        factor = sla.cho_factor(hessian, lower=True, check_finite=False)
+        return -sla.cho_solve(factor, grad, check_finite=False)
+    # row j is the diagonal's jth entry and those below it, LAPACK's column j
+    band = np.zeros((n, reach + 1))
+    for j in range(n):
+        row = hessian[j, j:j + reach + 1]
+        band[j, :row.size] = row
+    return -sla.solveh_banded(band.T, grad, lower=True, overwrite_ab=True, check_finite=False)
+
+
 def _newton_partition(cycle: Callable[[np.ndarray], tuple[np.ndarray, float]],
                       x: np.ndarray, cap: int, tol: float, area: np.ndarray,
-                      a: sp.spmatrix, net: np.ndarray, groups: list[list[int]],
+                      a: sp.spmatrix, counts: np.ndarray, groups: list[list[int]],
                       check: Callable[[], None] | None,
                       variance: float = 1.0,
-                      near: Callable[[np.ndarray, float], bool] | None = None
+                      near: Callable[[np.ndarray, float], bool] | None = None,
+                      under: np.ndarray | float = 0.0,
                       ) -> tuple[np.ndarray, int, bool]:
     """Solve a Le Bail partition's fixed point, in at most ``cap`` cycles.
 
@@ -1225,15 +1340,16 @@ def _newton_partition(cycle: Callable[[np.ndarray], tuple[np.ndarray, float]],
     Vardi 1982, *IEEE Trans. Med. Imaging* 1, 113).  Its fixed point is the
     minimiser of
 
-        f(I) = Σ_k A_k·I_k − Σ_i net_i·log y_i,   y = A·I,   I ≥ floor,
+        f(I) = Σ_k A_k·I_k − Σ_i n_i·log y_i,   y = b + A·I,   I ≥ floor,
 
-    with ``area`` the A_k, a convex problem.  EM reaches it at a linear rate
+    with ``counts`` the n_i, ``under`` the b_i beneath the peaks and ``area`` the
+    A_k, a convex problem wherever no n_i is negative.  EM reaches it at a linear rate
     that slows towards 1 where reflections overlap: thousands of cycles on a
     dense pattern, and a stop on the step reads a crawl as convergence.  So
     plain cycles run only until one moves :data:`LEBAIL_NEWTON_START_SHARE`,
     and projected Newton (Bertsekas 1982, *SIAM J. Control Optim.* 20, 221)
-    takes it from there on the gradient Aᵀ(1 − net/y) and the Hessian
-    Aᵀ·diag(net/y²)·A.  A reflection is held on the floor for a step where its
+    takes it from there on the gradient Aᵀ(1 − n/y) and the Hessian
+    Aᵀ·diag(n/y²)·A.  A reflection is held on the floor for a step where its
     gradient points out and a diagonal step would cross the floor; it takes a
     diagonally scaled gradient step, the rest the reduced Newton step.  An
     Armijo search runs along the projection arc (Nocedal & Wright 2006, §3.1),
@@ -1251,7 +1367,7 @@ def _newton_partition(cycle: Callable[[np.ndarray], tuple[np.ndarray, float]],
     step moves ``tol`` the distance left is of order tol², where a plain cycle
     moving ``tol`` can leave reflections hundreds of counts short.  The Newton
     decrement gᵀH⁻¹g stops it too, at :data:`LEBAIL_NEWTON_DECREMENT`·``variance`` or rounding.  Where
-    y ≈ net, H is the Poisson Fisher information of the intensities in counts,
+    y ≈ n, H is the Poisson Fisher information of the intensities in counts,
     so near the minimiser the decrement is the squared distance to it measured
     in their esds, and 2e-9 is 4.5e-5 esd.  Data scaled by c from counts scale
     the decrement by c, so ``variance`` is the data's variance per unit of
@@ -1280,36 +1396,49 @@ def _newton_partition(cycle: Callable[[np.ndarray], tuple[np.ndarray, float]],
     for g in groups:
         lead[g] = g[0]
     firsts, col = np.unique(lead, return_inverse=True)
+    # the variables in order of their curves' centres, so that those sharing a
+    # point stand near each other whichever phase they belong to
+    centre = np.divide(a.T @ np.arange(a.shape[0], dtype=np.float64), area,
+                       out=np.zeros(n), where=area > 0.0)[firsts]
+    order = np.argsort(centre, kind="stable")
+    place = np.empty_like(order)
+    place[order] = np.arange(order.size)
+    firsts, col = firsts[order], place[col]
     s = np.bincount(col, weights=x, minlength=firsts.size)
     ratio = sp.csr_matrix((x / s[col], (np.arange(n), col)), shape=(n, firsts.size))
-    b = a.tocsr() if firsts.size == n else (a @ ratio).tocsr()
+    b = a.tocsr() if np.array_equal(firsts, np.arange(n)) else (a @ ratio).tocsr()
     bt = b.T        # the same arrays, read by column
     drawn = _split_product(b)
-    # b a block of points at a time, over the columns whose windows reach it:
-    # a Lorentzian's window covers much of a pattern, where a dense product
-    # costs a tenth of a sparse one (WP-2004)
-    blocks = []
-    for lo in range(0, b.shape[0], _PARTITION_BLOCK):
-        rows = b[lo:lo + _PARTITION_BLOCK]
-        reach = np.unique(rows.indices)
-        if reach.size:
-            blocks.append((slice(lo, lo + rows.shape[0]), reach,
-                           rows[:, reach].toarray()))
+    blocks = _partition_blocks(b)
     # b's squares, on b's own indices
     squares = sp.csr_matrix((b.data * b.data, b.indices, b.indptr), shape=b.shape,
                             copy=False).T
     area_b = ratio.T @ area
     dead = area_b <= 0.0
+    # the points each curve starts and ends on; an empty column is dead, and never read
+    by_column = b.tocsc()
+    by_column.sort_indices()
+    ends = by_column.indptr
+    first = by_column.indices[np.minimum(ends[:-1], b.nnz - 1)]
+    last = by_column.indices[ends[1:] - 1]
+
+    # log y is read against log n, a constant in I, so that f keeps the size of
+    # the Bragg counts and its rounding does not grow with the background
+    unit = np.where(counts > 0.0, counts, 1.0)
+
+    def curve(v: np.ndarray) -> np.ndarray:
+        y = drawn(v)
+        return y + (under if y.ndim == 1 or np.ndim(under) == 0 else under[:, None])
 
     def objective(v: np.ndarray, y: np.ndarray | None = None) -> float:
         # clamped where the cycle drops a point, so f has no step for a trial
         # that empties a point holding counts
-        y = drawn(v) if y is None else y
-        return float(area_b @ v) - float(net @ np.log(np.maximum(y, 1e-12)))
+        y = curve(v) if y is None else y
+        return float(area_b @ v) - float(counts @ np.log(np.maximum(y, 1e-12) / unit))
 
     def em(v: np.ndarray) -> np.ndarray:
-        y = drawn(v)
-        r = np.divide(net, y, out=np.zeros_like(y), where=y > 1e-12)
+        y = curve(v)
+        r = np.divide(counts, y, out=np.zeros_like(y), where=y > 1e-12)
         return np.maximum(np.divide(v * (bt @ r), area_b, out=v.copy(), where=~dead), floor)
 
     fs = objective(s)
@@ -1318,9 +1447,9 @@ def _newton_partition(cycle: Callable[[np.ndarray], tuple[np.ndarray, float]],
         if check is not None:
             check()
         run += 1
-        y = drawn(s)
+        y = curve(s)
         live = y > 1e-12
-        r = np.divide(net, y, out=np.zeros_like(y), where=live)
+        r = np.divide(counts, y, out=np.zeros_like(y), where=live)
         grad = area_b - bt @ r
         weight = np.divide(r, y, out=np.zeros_like(y), where=live)
         diag = squares @ weight
@@ -1332,13 +1461,7 @@ def _newton_partition(cycle: Callable[[np.ndarray], tuple[np.ndarray, float]],
         step = -grad / safe
         step[dead] = 0.0
         # the Hessian's free block alone: a held column needs only its diagonal
-        slot = np.cumsum(free) - 1
-        reduced = np.zeros((int(free.sum()),) * 2)
-        for points, reach, dense in blocks:
-            in_play = free[reach]
-            part = dense if in_play.all() else dense[:, in_play]
-            at = slot[reach[in_play]]
-            reduced[np.ix_(at, at)] += (part.T * weight[points]) @ part
+        reduced = _partition_hessian(blocks, weight, free)
         # a ridge for rounding in EM's own metric, A_k/I_k, which is at least
         # the diagonal and leaves equal columns at the ratio they arrived with;
         # and a column the data never reach
@@ -1346,8 +1469,8 @@ def _newton_partition(cycle: Callable[[np.ndarray], tuple[np.ndarray, float]],
             1e-10 * area_b[free] / s[free] + (diag[free] <= 1e-14 * scale) * 1e-8 * scale)
         if free.any():
             try:
-                factor = sla.cho_factor(reduced, lower=True, check_finite=False)
-                step[free] = -sla.cho_solve(factor, grad[free], check_finite=False)
+                step[free] = _partition_step(
+                    reduced, grad[free], _partition_reach(first[free], last[free]))
             except np.linalg.LinAlgError:
                 step[free] = -lapack.lstsq(reduced, grad[free], rcond=None)[0]
         # the Newton decrement squared, twice the fall the quadratic model predicts,
@@ -1372,8 +1495,8 @@ def _newton_partition(cycle: Callable[[np.ndarray], tuple[np.ndarray, float]],
                 trial = np.maximum(s + 0.5 ** halvings * step, floor)
                 trial[dead] = s[dead]
                 trials.append(trial)
-            curves = (drawn(trials[0])[:, None] if len(trials) == 1
-                      else drawn(np.stack(trials, axis=1)))
+            curves = (curve(trials[0])[:, None] if len(trials) == 1
+                      else curve(np.stack(trials, axis=1)))
             for halvings, trial in enumerate(trials, start=tried):
                 f_trial = objective(trial, curves[:, halvings - tried])
                 if f_trial <= fs and f_trial <= fs + 1e-4 * float(grad @ (trial - s)):
@@ -1582,6 +1705,49 @@ class RowBlock:
                         + (frozenset(int(f) for f in np.unique(w)),))
 
 
+@dataclass(frozen=True)
+class CompiledModulation:
+    """A modulated phase's q at a stage: the rows frozen, q free (WP-2420).
+
+    The rows (``hkl``, ``m``) are the merged reflection list's, frozen at
+    compile like every other row; what moves inside a least-squares run is
+    q, whose free and tied components are read from ``values`` at ``paths``.  So
+    a row's index H + m·q, and through it its d, follow q smoothly, while the set of
+    rows does not change (the frozen-per-stage invariant).  A main row has
+    m = 0 and its index is H exactly, whatever q is.  The satellite position
+    is de Wolff, P. M., Janssen, T. & Janner, A. (1981). *Acta Cryst.*
+    A**37**, 625.
+
+    Every reader of a row's d takes the index from
+    :meth:`CompiledModel._row_index`, never from the reflection list, whose own
+    is the one q had at the compile.  One reader keeps that one for the stage:
+    the monomials of a Stephens width, which are exact at the next compile.
+
+    ``paths`` names the components that move and ``axes`` their unit rows,
+    (len(paths), 3).  ``exact`` is (3,), the line's fraction where a component
+    is exact and zero where it moves: an exact one is read from the line and
+    never from ``values``.  ``hkl`` is (N, 3) float and ``m`` (N, 1) float.
+    """
+    paths: tuple[str, ...]
+    exact: np.ndarray
+    axes: np.ndarray
+    hkl: np.ndarray
+    m: np.ndarray
+
+    def key(self, values) -> tuple[float, ...]:
+        """The components that move, for a memo key."""
+        return tuple(float(values[p]) for p in self.paths)
+
+    def index(self, values):
+        """(N, 3): every row's index H + m·q at ``values``."""
+        xp = get_backend()
+        q = xp.asarray(self.exact, dtype=np.float64)
+        for path, axis in zip(self.paths, self.axes, strict=True):
+            q = q + values[path] * xp.asarray(axis, dtype=np.float64)
+        return (xp.asarray(self.hkl, dtype=np.float64)
+                + xp.asarray(self.m, dtype=np.float64) * q)
+
+
 @dataclass
 class CompiledPhase:
     reflections: ReflectionSet
@@ -1653,6 +1819,9 @@ class CompiledPhase:
     po_members: np.ndarray | None = None    # (M_total, 3) int
     po_seg: np.ndarray | None = None        # (M_total,) int → reflection index
     po_counts: np.ndarray | None = None     # (N,) int orbit sizes
+    # the pattern does not move with r to first order at r = 1
+    # (``preferred_orientation.march_flat_at_one``: a cubic orbit)
+    po_flat_at_one: bool = False
     # Spherical-harmonics texture (WP-1960): the basis to the declared order,
     # the coefficients' paths in its order, and each term's weight
     # (4π/(2l+1))·k_l(ψ) at this geometry's ψ.  None unless the phase carries
@@ -1810,6 +1979,10 @@ class CompiledPhase:
     # above keep their values for the readers outside the forward model:
     # ``nuclear_mask`` is the block's nuclear support, the same array.
     rows: RowBlock | None = None
+    # WP-2420.  A modulated phase's q, whose components move every satellite row's
+    # index during a run (:class:`CompiledModulation`); ``None`` on every
+    # other phase, whose positions read ``reflections.index`` as before.
+    modulation: CompiledModulation | None = None
 
 
 @dataclass
@@ -2344,9 +2517,10 @@ class CompiledModel:
         cp = self.phases[ip]
         cell = tuple(values[f"phases.{ip}.cell.{k}"]
                      for k in ("a", "b", "c", "alpha", "beta", "gamma"))
+        d = d_spacings(self._row_index(cp, values), *cell)
         out = []
         for lam in self.line_lambdas(values):
-            bragg = cp.reflections.two_theta(cell, lam)
+            bragg = two_theta_deg(d, lam)
             out.append((bragg, self.apparent_two_theta(bragg, values, phase=ip)))
         return out
 
@@ -2445,7 +2619,7 @@ class CompiledModel:
         eq = cp.peq.equations[target]
         cell = self._phase_cell(ip, values)
         if d is None:
-            d = d_spacings(cp.reflections.index, *cell)
+            d = d_spacings(self._row_index(cp, values), *cell)
         if drawn is None:
             drawn = self.apparent_two_theta(tt_bragg, values)
         xp = get_backend()
@@ -2576,7 +2750,8 @@ class CompiledModel:
             return None
         eq = peq.equations[target]
         cell = self._phase_cell(ip, values)
-        d, tt_lines = self._cell_block(cp, cell, self.line_lambdas(values))
+        d, tt_lines = self._cell_block(cp, cell, self.line_lambdas(values),
+                                       values=values)
         frame = peq.frame.at(cell)
         peaks = (self.phase_peaks(ip, values) if target == "intensity_factor"
                  else None)
@@ -2657,7 +2832,8 @@ class CompiledModel:
         lams = self.line_lambdas(values)
         out: dict[int, list[tuple]] = {}
         for ip, cp in enumerate(self.phases):
-            _d, tt_lines = self._cell_block(cp, self._phase_cell(ip, values), lams)
+            _d, tt_lines = self._cell_block(cp, self._phase_cell(ip, values), lams,
+                                            values=values)
             rows = []
             for tt in tt_lines:
                 theta = 0.5 * np.asarray(tt, dtype=np.float64)
@@ -2720,7 +2896,23 @@ class CompiledModel:
             out[il] = out[0] / order
         return out
 
-    def _cell_block(self, cp: "CompiledPhase", cell: tuple, lams: list):
+    def _row_index(self, cp: "CompiledPhase", values=None):
+        """Every row's reciprocal-space index at ``values``.
+
+        ``cp.reflections.index`` (the same object, so every unmodulated phase
+        reads exactly what it read before), or, on a modulated phase, H + m·q
+        at the q in ``values`` (:class:`CompiledModulation`, WP-2420).
+        """
+        if cp.modulation is None:
+            return cp.reflections.index
+        if values is None:
+            raise ValueError(
+                "a modulated phase's row index needs the values its q is read "
+                "from; pass values")
+        return cp.modulation.index(values)
+
+    def _cell_block(self, cp: "CompiledPhase", cell: tuple, lams: list,
+                    values=None):
         """(d, [2θ_Bragg per emission line]) — the cell and λ together.
 
         One block rather than two memo slots because they share their input and
@@ -2734,10 +2926,11 @@ class CompiledModel:
             # a batch of cell columns (WP-1945): each column's d is its own
             # call, so a degenerate cell raises as it would alone, and every
             # later block broadcasts the (K, n) result
-            d = np.stack([d_spacings(cp.reflections.index, *one)
+            index = self._row_index(cp, values)
+            d = np.stack([d_spacings(index, *one)
                           for one in _column_cells(cell)])
         else:
-            d = d_spacings(cp.reflections.index, *cell)
+            d = d_spacings(self._row_index(cp, values), *cell)
         return d, [two_theta_deg(d, lam) for lam in lams]
 
     def _memo(self, cp: "CompiledPhase", slot: str, key_fn, build):
@@ -3625,7 +3818,7 @@ class CompiledModel:
         cell = tuple(values[f"phases.{ip}.cell.{k}"]
                      for k in ("a", "b", "c", "alpha", "beta", "gamma"))
         lams = [float(v) for v in self.line_lambdas(values)]
-        _d, tt_lines = self._cell_block(cp, cell, lams)
+        _d, tt_lines = self._cell_block(cp, cell, lams, values=values)
         tt = np.asarray(tt_lines[0], dtype=np.float64)
         out = (np.asarray(cp.reflections.multiplicity, dtype=np.float64)
                * np.asarray(lorentz_polarization(
@@ -3733,11 +3926,15 @@ class CompiledModel:
                 # the cell was read before the key: a batched one says so
                 # here, as a varied read inside the key would (WP-1945)
                 raise _BatchedRead("cell")
-            return (tuple(float(c) for c in cell)
-                    + tuple(float(x) for x in lams))
+            key = (tuple(float(c) for c in cell)
+                   + tuple(float(x) for x in lams))
+            # WP-2420: a modulated phase's d also follow its q, so the key
+            # carries them; every other phase's key is unchanged
+            return key if cp.modulation is None else key + cp.modulation.key(values)
 
         d, tt_bragg_lines = self._memo(
-            cp, "cell", cell_key, lambda: self._cell_block(cp, cell, lams))
+            cp, "cell", cell_key,
+            lambda: self._cell_block(cp, cell, lams, values=values))
 
         if cp.mode in ("lebail", "pawley"):
             # extracted by partitioning (Le Bail) or refined as θ (Pawley) —
@@ -4524,7 +4721,7 @@ class CompiledModel:
         cp = self.phases[ip]
         cell = tuple(values[f"phases.{ip}.cell.{k}"]
                      for k in ("a", "b", "c", "alpha", "beta", "gamma"))
-        d = d_spacings(cp.reflections.index, *cell)
+        d = d_spacings(self._row_index(cp, values), *cell)
         xyz, occ, biso, uaniso, astar = self._site_values(ip, values, cell)
 
         def grads(sites):
@@ -4622,7 +4819,7 @@ class CompiledModel:
         cp = self.phases[ip]
         cell = tuple(values[f"phases.{ip}.cell.{k}"]
                      for k in ("a", "b", "c", "alpha", "beta", "gamma"))
-        d = d_spacings(cp.reflections.index, *cell)
+        d = d_spacings(self._row_index(cp, values), *cell)
         xyz, occ, biso, _u, _a = self._site_values(ip, values, cell)
         stol = 1.0 / (2.0 * np.asarray(d, dtype=np.float64))
         return d_magnetic_f2_d_dofs(cp.mag_members, cp.mag_seg, cp.mag_counts,
@@ -4656,7 +4853,7 @@ class CompiledModel:
         cp = self.phases[ip]
         cell = tuple(values[f"phases.{ip}.cell.{k}"]
                      for k in ("a", "b", "c", "alpha", "beta", "gamma"))
-        d = d_spacings(cp.reflections.index, *cell)
+        d = d_spacings(self._row_index(cp, values), *cell)
         xyz, occ, biso, _u, _a = self._site_values(ip, values, cell)
         stol = 1.0 / (2.0 * np.asarray(d, dtype=np.float64))
         return magnetic_f2_angle_block(cp.mag_members, cp.mag_seg, cp.mag_counts,
@@ -4681,7 +4878,7 @@ class CompiledModel:
         cp = self.phases[ip]
         cell = tuple(values[f"phases.{ip}.cell.{k}"]
                      for k in ("a", "b", "c", "alpha", "beta", "gamma"))
-        d = d_spacings(cp.reflections.index, *cell)
+        d = d_spacings(self._row_index(cp, values), *cell)
         moved = self._f2_derivative_chain(ip, values, cell, d, df2)
         if not self.mag_split(ip):
             return [moved]
@@ -4712,7 +4909,7 @@ class CompiledModel:
         cp = self.phases[ip]
         cell = tuple(values[f"phases.{ip}.cell.{k}"]
                      for k in ("a", "b", "c", "alpha", "beta", "gamma"))
-        d = d_spacings(cp.reflections.index, *cell)
+        d = d_spacings(self._row_index(cp, values), *cell)
         # a satellite or a parent-forbidden row has no nuclear structure
         # factor, so it has no derivative of one either — the same mask
         # ``_nuclear_f2`` applies to the forward model, applied here so the
@@ -4846,7 +5043,7 @@ class CompiledModel:
             return None
         cell = tuple(values[f"phases.{ip}.cell.{k}"]
                      for k in ("a", "b", "c", "alpha", "beta", "gamma"))
-        d = d_spacings(cp.reflections.index, *cell)
+        d = d_spacings(self._row_index(cp, values), *cell)
         gstar = reciprocal_metric_tensor(*cell)
         r = values[f"phases.{ip}.preferred_orientation.r"]
         _P, dP = march_dollase_and_dr(cp.po_members, cp.po_seg, cp.po_counts,
@@ -4871,7 +5068,7 @@ class CompiledModel:
         t = cp.tex_paths.index(path)
         cell = tuple(values[f"phases.{ip}.cell.{k}"]
                      for k in ("a", "b", "c", "alpha", "beta", "gamma"))
-        d = d_spacings(cp.reflections.index, *cell)
+        d = d_spacings(self._row_index(cp, values), *cell)
         # K and |F|² (``_multiplier_columns``) are common to every coefficient's
         # column, so a run of them builds each once
         harmonics = self._memo(cp, "tex_k", lambda: tuple(float(c) for c in cell),
@@ -5285,12 +5482,29 @@ class CompiledModel:
         Per-hkl intensities are shared across emission lines: reflection k
         contributes through every line l with profile mass w_l·Ω_lk, so
 
-            I_k ← Σ_l Σ_i [I_k·w_l·Ω_lk,i / y_bragg,i] · max(y_obs,i − y_bkg,i, 0)
+            I_k ← I_k · Σ_l Σ_i w_l·Ω_lk,i · y_obs,i / y_calc,i
                   / Σ_l w_l·Σ_i Ω_lk,i
 
         which is a fixed point when y_obs = y_calc (Le Bail et al., 1988).  This
         *is* the Le Bail step.  Pawley mode never runs it: its intensities start
         flat at compile and the least-squares run refines them (WP-2062).
+
+        **Both patterns are whole, the background in each** (issue #1552).  MAUD's
+        Le Bail does the same by default.  GSAS-II divides the net counts
+        instead and drops those below the background, and so did rietx
+        until 1.16.  That keeps the noise above the background and loses the
+        noise below it: on simulated LaB₆ peaks of 2 000 counts over 200 the
+        intensities read 86 % high at the median, and 2 % high this way.  Emission
+        tomography meets the same bias where it zeroes subtracted counts, and
+        keeps the background in the mean to avoid it (Ahn & Fessler 2004, *IEEE
+        Trans. Med. Imaging* 23, 591).
+
+        **A fixed count, ``tol=0``, divides the net counts**, max(y_obs − y_bkg, 0)
+        over y_bragg, the Bragg part of y_calc.  It repeats what a step stored
+        before 1.12 ran, and it nears an answer in a few cycles from
+        a flat start, where the whole pattern's step needs more as the background grows.
+        A step stored by 1.12 to 1.15 ran a stop on the net counts, which is gone,
+        so a replay draws the intensities it stores.
 
         **y_bragg spans every phase, and that is what makes the partition a
         partition** (WP-1028 §(g)).  The shares Σ_p Σ_k I_k·Ω_k / y_bragg sum to
@@ -5353,7 +5567,6 @@ class CompiledModel:
             raise RuntimeError("lebail_update on a Rietveld-mode model")
         if n_cycles < 1:
             return 0, None
-        xp = get_backend()
         # clause 3, and the one thing a peak-landing member costs that a
         # background-landing one does not: a hump is inside ``background``
         # and so is subtracted for free, a peak has to be subtracted here.
@@ -5363,16 +5576,16 @@ class CompiledModel:
         for ip, cp in enumerate(self.phases):
             if cp.mode == "rietveld":
                 rest = rest - self.phase_component(ip, values)
-        net = np.asarray(xp.maximum(rest, 0.0))
         intens = [np.asarray(self.phases[ip].hkl_intensity, dtype=np.float64)
                   for ip in owners]
         ends = np.cumsum([vec.size for vec in intens])[:-1]
         x = np.concatenate(intens)
         if tol > 0.0:
             x, run, settled = self._settle_partition(
-                values, owners, x, rest, net, n_cycles, tol, check, misfit_tol)
+                values, owners, x, rest, n_cycles, tol, check, misfit_tol)
         else:
             run, settled = n_cycles, None
+            net = np.asarray(get_backend().maximum(rest, 0.0))
             terms = self._partition_terms(values, owners)
             for _ in range(n_cycles):
                 if check is not None:
@@ -5424,11 +5637,26 @@ class CompiledModel:
         return new_vectors
 
     def _settle_partition(self, values: dict[str, float], owners: list[int],
-                          x: np.ndarray, rest: np.ndarray, net: np.ndarray,
-                          cap: int, tol: float, check: Callable[[], None] | None,
+                          x: np.ndarray, rest: np.ndarray, cap: int, tol: float, check: Callable[[], None] | None,
                           misfit_tol: float) -> tuple[np.ndarray, int, bool]:
-        """:meth:`lebail_update`'s partition with a stop, from the intensities ``x``."""
+        """:meth:`lebail_update`'s partition with a stop, from the intensities ``x``.
+
+        ``rest`` is the observed pattern less every curve beneath the peaks.
+        """
         a, area = self._partition_system(values, owners)
+        sigma = np.asarray(self.sigma, dtype=np.float64)
+        weighted = np.isfinite(sigma) & (sigma > 0.0)
+        counts = np.array(self.y_obs, dtype=np.float64)
+        under = counts - np.asarray(rest, dtype=np.float64)
+        # data with a background already taken out scatter below zero.  One
+        # constant under both leaves their difference and lifts every count to
+        # zero (the shifted Poisson model; Yavuz & Fessler 1998, Med. Image
+        # Anal. 2, 369, for the form; the size is the smallest that keeps the
+        # problem convex).  A channel with no weight does not set it
+        lift = -min(0.0, float(counts[weighted].min(initial=0.0)),
+                    float(under[weighted].min(initial=0.0)))
+        counts = np.maximum(counts + lift, 0.0)
+        under = np.maximum(under + lift, 0.0)
         at = a.T        # the same arrays, read by row
 
         def cycle(x: np.ndarray) -> tuple[np.ndarray, float]:
@@ -5436,10 +5664,9 @@ class CompiledModel:
             counts that moved."""
             if check is not None:
                 check()
-            # the total Bragg curve the reflections are shares of
-            y_bragg = a @ x
-            num = x * (at @ np.divide(net, y_bragg, out=np.zeros_like(y_bragg),
-                                      where=y_bragg > 1e-12))
+            # the whole calculated pattern, which the observed one is divided by
+            y = a @ x + under
+            num = x * (at @ np.divide(counts, y, out=np.zeros_like(y), where=y > 1e-12))
             # a window with no curve over the cut anywhere needs no case of its
             # own: its intensity is at the floor, or under it
             new = np.maximum(np.divide(num, area, out=x.copy(), where=area > 0.0),
@@ -5453,19 +5680,18 @@ class CompiledModel:
         groups = [[int(off) + k for k in g]
                   for off, ip in zip(offsets, owners, strict=True)
                   for g in self.phases[ip].lattice_groups]
-        # the data's variance per unit of intensity, 1 on counts
-        sigma = np.asarray(self.sigma, dtype=np.float64)
-        weighted = np.isfinite(sigma) & (sigma > 0.0)
-        total = float(np.abs(np.asarray(self.y_obs)[weighted]).sum())
+        # the data's variance per unit of intensity, 1 on counts.  Of the lifted
+        # ones, since the solve's curvature is theirs
+        total = float(counts[weighted].sum())
         variance = float((sigma[weighted] ** 2).sum()) / total if total > 0.0 else 1.0
-        aim = np.asarray(rest, dtype=np.float64)[weighted]
+        aim = counts[weighted]
 
         def near(y: np.ndarray, fall: float) -> bool:
             misfit = (aim - y[weighted]) / sigma[weighted]
             return fall <= 2.0 * misfit_tol * float(misfit @ misfit)
 
-        return _newton_partition(cycle, x, cap, tol, area, a, net, groups, check,
-                                 variance, near if misfit_tol > 0.0 else None)
+        return _newton_partition(cycle, x, cap, tol, area, a, counts, groups, check,
+                                 variance, near if misfit_tol > 0.0 else None, under)
 
     def _partition_system(self, values: dict[str, float], owners: list[int]
                           ) -> tuple[sp.csc_matrix, np.ndarray]:
@@ -5659,8 +5885,8 @@ class CompiledModel:
 
         The 'observed' integrated intensities of McCusker et al. (1999) §6 and
         §11: the net observed counts are handed to the reflections in
-        proportion to their *calculated* profile contributions, which is the
-        same partition :meth:`lebail_update` performs — with one difference
+        proportion to their *calculated* profile contributions, which is
+        one step of the partition :meth:`lebail_update` repeats, with one difference
         that is the whole point.  Le Bail's shares come from empirical per-hkl
         intensities that the partition itself then rewrites; these come from
         the **structural model** (S·m·|F|²·P·Lp·E·A·R), so the answer says how
@@ -5697,6 +5923,23 @@ class CompiledModel:
         weight — the ``RefinementResult.ticks`` lesson (all lines, never just
         the primary) one rank down.
 
+        **The net is signed, so a weak line's I_obs can be negative** (Rietveld
+        1969, *J. Appl. Cryst.* 2, 65; the FullProf manual's eq. 3.15).  At the
+        true model each ratio then averages 1.  Zeroing the counts below the
+        background, as rietx did until 1.16 and GSAS-II does, made R_Bragg
+        read 51 % at the true model of a simulated pattern with peaks of 2 000
+        counts over 200, and 14 % signed.
+
+        **This divides net counts where the settled Le Bail partition divides
+        whole patterns, and the two answer different questions.**  At a peak of
+        height p on a background b, where the data hold (1 + δ)p, the whole ratio is
+        1 + δ·p/(p + b) and the net one 1 + δ.  An iterated share only needs the
+        right fixed point, which both have at δ = 0, and the repeated cycles make up
+        what each one falls short by.  The whole ratio is the one whose fixed point the noise does not
+        bias.  A single step is read as it stands, so the whole ratio would report
+        δ·p/(p + b) as the misfit, and R_Bragg would fall towards 0 as the background
+        rises.
+
         A reflection with W_k = 0 — a dead position off the Ewald sphere, an
         empty frozen window, or an exactly absent |F|² — has no ratio, and is
         returned as NaN in *both* arrays rather than as a zero that would enter
@@ -5707,10 +5950,12 @@ class CompiledModel:
                 "structure_intensity_partition needs calculated structure "
                 f"factors; mode is {self.mode!r}")
         bkg = np.asarray(self.background(values), dtype=np.float64)
-        # clause 3 — see ``lebail_update``; the two nets must agree or Le Bail
-        # and Pawley partition the same pattern differently
+        # clause 3 — see ``lebail_update``.  The counts beneath the peaks are the
+        # same there and here; what each does with them differs (docstring)
         extra = np.asarray(self.extra_peak_curve(values), dtype=np.float64)
-        net = np.maximum(np.asarray(self.y_obs, dtype=np.float64) - bkg - extra, 0.0)
+        # signed (issue #1552): with the counts below the background dropped,
+        # I_obs reads high at the true model, and R_Bragg with it
+        net = np.asarray(self.y_obs, dtype=np.float64) - bkg - extra
 
         # pass 1 — every phase's profiles and the *total* Bragg curve they are
         # shares of.  Per-phase denominators would issue the same counts once
@@ -5761,7 +6006,7 @@ class CompiledModel:
             # from phase_peaks' product, which folds preferred orientation in.
             cell = tuple(values[f"phases.{ip}.cell.{key}"]
                          for key in ("a", "b", "c", "alpha", "beta", "gamma"))
-            d = d_spacings(cp.reflections.index, *cell)
+            d = d_spacings(self._row_index(cp, values), *cell)
             f2 = np.asarray(self._total_f2(ip, d, values, cell),
                             dtype=np.float64)
             i_calc = np.asarray(cp.reflections.multiplicity,
@@ -6566,6 +6811,13 @@ def _fill_rows(phase, group, refl, cell, lam_gen: float, hi_eff: float,
             phase.space_group, cell, lam_gen, hi_eff,
             phase.propagation_vector, two_theta_min=gen_min)
         refl = merge_satellites(refl, satellites)
+    if getattr(phase, "modulation", None) is not None:
+        # WP-2420: the satellites of the declared orders at a real q, the rows
+        # of ``satellite_rows``, merged exactly as WP-1326's are;
+        # ``CompiledModulation`` then lets their index follow q during the run
+        satellites = _modulation_satellites(phase, group, cell, lam_gen, hi_eff,
+                                            gen_min, refl)
+        refl = merge_satellites(refl, satellites)
     magnetic_mask = magnetic_group = None
     if magnetic_wanted(phase, source):
         magnetic_group = phase.magnetic_symmetry.group()
@@ -6574,6 +6826,55 @@ def _fill_rows(phase, group, refl, cell, lam_gen: float, hi_eff: float,
             magnetic_group=magnetic_group)
         refl, magnetic_mask = merge_magnetic(refl, extra)
     return refl, satellites, magnetic_mask, magnetic_group
+
+
+def _modulation_satellites(phase, group, cell, lam_gen: float, hi_eff: float,
+                           gen_min: float, refl) -> ReflectionSet:
+    """The satellites of a modulated phase as a ReflectionSet (WP-2420).
+
+    The rows are :func:`~rietx.crystallography.satellites.satellite_rows`'
+    at the stored q, for the declared ``satellite_orders``, under ``group``,
+    the phase's three-dimensional group: its Laue group's orbits, which take every arm of
+    q's star, so each row is one Pawley column whatever q becomes (a Laue
+    operation keeps d).  **No row is dropped for an absence**, as for
+    WP-1326's.  q is real by type, so a row that meets another only at a
+    rational value stays its own row, whatever value q has.
+    """
+    from ..schemas.modulation import refuse_lattice_vector
+
+    mod = phase.modulation
+    vec = mod.vector
+    refuse_lattice_vector(phase)
+    rows = satellite_rows(group, cell, lam_gen, (gen_min, hi_eff),
+                          q=vec.vector(), lambdas=vec.values(),
+                          harmonics=mod.satellite_orders)
+    return ReflectionSet(
+        hkl=rows.hklm[:, :3].astype(np.int64), multiplicity=rows.multiplicity,
+        d=rows.d, spacegroup=refl.spacegroup,
+        satellite_order=rows.hklm[:, 3].astype(np.int64),
+        propagation_vector=tuple(float(x) for x in vec.q()))
+
+
+def _compiled_modulation(phase, ip: int, refl) -> CompiledModulation | None:
+    """The phase's :class:`CompiledModulation` over the merged list, or
+    ``None`` where it declares no modulation (WP-2420)."""
+    from ..schemas.modulation import COMPONENTS, component_parameters
+
+    mod = getattr(phase, "modulation", None)
+    if mod is None:
+        return None
+    exact, paths, axes = np.zeros(3), [], []
+    rows = component_parameters(f"phases.{ip}", phase)
+    for c, (path, _p, rule) in enumerate(rows):
+        if rule is not None and not rule.terms:
+            exact[c] = float(rule.const)
+        else:
+            paths.append(path)
+            axes.append(np.eye(len(COMPONENTS))[c])
+    return CompiledModulation(
+        paths=tuple(paths), exact=exact, axes=np.array(axes, dtype=np.float64),
+        hkl=np.asarray(refl.hkl, dtype=np.float64),
+        m=np.asarray(refl.hklm[:, 3], dtype=np.float64).reshape(-1, 1))
 
 
 def _row_block(refl, nuclear_support: np.ndarray | None, *, magnetic: bool,
@@ -6767,6 +7068,16 @@ def compile_background(bkg, grid: np.ndarray, x_min: float, x_max: float,
     else:  # pragma: no cover - schema exhausts the union
         raise TypeError(f"unsupported background model {type(bkg).__name__}")
     return bkg_paths, design, fixed, penalty, sigma
+
+
+def background_component_paths(instrument: Instrument
+                               ) -> tuple[tuple[str, str, str], ...]:
+    """The paths of each declared component that joins the background, in order."""
+    return tuple(
+        tuple(f"instrument.extra_components.{i}.{name}"
+              for name in HUMP_FIELDS)
+        for i, comp in enumerate(instrument.extra_components)
+        if COMPONENT_AGGREGATE[comp.kind] == "background")
 
 
 def background_curve(grid: np.ndarray, bkg_paths: tuple[str, ...],
@@ -7374,9 +7685,15 @@ def compile_model(structure: Structure, instrument: Instrument, pattern: Pattern
                     f", or the range starts too high: at 2θ = {tt_min:g}°, where the "
                     f"pattern starts at {float(tt_all[0]):g}°.")))
 
-    # a satellite's parents run one index further (``satellites._parent_grid``)
-    grids = [(phase.cell.lengths_angles(), 1 if phase.propagation_vector is None else 2)
-             for phase in structure.phases]
+    # a satellite's parents run further (``satellites._parent_grid``): one index at a
+    # propagation vector, and as far as the highest order of a modulation reaches
+    def _margin(phase) -> int:
+        if phase.modulation is not None:
+            return parent_margin(phase.modulation.vector.q(),
+                                 phase.modulation.satellite_orders)
+        return 1 if phase.propagation_vector is None else 2
+
+    grids = [(phase.cell.lengths_angles(), _margin(phase)) for phase in structure.phases]
     _refuse_grid(grids)
 
     # Anomalous scattering: f′ + i·f″ per species, frozen for the stage.  The
@@ -7718,6 +8035,7 @@ def compile_model(structure: Structure, instrument: Instrument, pattern: Pattern
                              magnetic=magnetic_mask is not None,
                              mag_split=mag_split)
         cp.nuclear_mask = cp.rows.contributions[0].support
+        cp.modulation = _compiled_modulation(phase, ip, refl)
         if magnetic_mask is not None:
             cp.magnetic = compile_magnetic_sites(phase, sites.ops)
             if cp.magnetic is not None and len(refl.index):
@@ -7793,6 +8111,7 @@ def compile_model(structure: Structure, instrument: Instrument, pattern: Pattern
             orbits = reflection_orbits(group, refl.hkl)
             cp.po_axis = np.array(phase.preferred_orientation.axis, dtype=np.int64)
             cp.po_members, cp.po_seg, cp.po_counts = orbit_layout(orbits)
+            cp.po_flat_at_one = march_flat_at_one(_laue_rotations(as_group(group)))
         # Spherical-harmonics texture (WP-1960), Rietveld-only for the same
         # reason.  The basis and each term's weight at this geometry's ψ are
         # frozen here; K follows the cell at evaluation.
@@ -7829,11 +8148,7 @@ def compile_model(structure: Structure, instrument: Instrument, pattern: Pattern
     # (``model.components.COMPONENT_AGGREGATE``, the member contract's clause 2).
     # A hump joins the background block below; a peak is compiled into its own
     # frozen windows and evaluated outside ``background`` entirely.
-    component_paths = tuple(
-        tuple(f"instrument.extra_components.{i}.{name}"
-              for name in HUMP_FIELDS)
-        for i, comp in enumerate(instrument.extra_components)
-        if COMPONENT_AGGREGATE[comp.kind] == "background")
+    component_paths = background_component_paths(instrument)
     peak_components = _compile_extra_peaks(instrument, tt, lams, window_area_tol)
     if peak_components:
         # `RefinementResult.ticks` is keyed by name, so a phase actually called
@@ -8002,8 +8317,14 @@ def _tail_switch(inst_tail, shape: str, box_on: bool) -> None:
 
 def _refuse_extracted(phase, ip: int) -> None:
     """Refuse an hkl phase (``intensities="extracted"``) where its table
-    cannot stand in for |F|²: a moment or a propagation vector, whose
-    intensities the table holds no row for."""
+    cannot stand in for |F|²: a moment, a propagation vector or a modulation,
+    whose intensities the table holds no row for."""
+    if phase.modulation is not None:
+        raise ValueError(
+            f"phases.{ip} ({phase.name!r}) holds extracted intensities and declares a "
+            "modulation; a held |F|² table has no row for a satellite. Set the phase's "
+            "intensities='pawley' and extracted_intensities=None to fit the satellites, "
+            "or set its modulation to None to keep the table")
     if phase.magnetic_symmetry is not None or phase.propagation_vector is not None:
         raise ValueError(
             f"phases.{ip} ({phase.name!r}) holds extracted intensities and "
@@ -8075,11 +8396,12 @@ def _refuse_peak_equations(phase, ip: int, mode: str) -> None:
             f"phases.{ip} ({phase.name!r}): an intensity_factor peak equation "
             f"under {mode}, whose extracted intensities would absorb it. Drop "
             "the equation for this fit, or fit in Rietveld mode")
-    if phase.propagation_vector is not None:
+    if phase.propagation_vector is not None or phase.modulation is not None:
         raise ValueError(
             f"phases.{ip} ({phase.name!r}): peak equations on a phase with a "
-            "propagation vector. A satellite reflection carries no hkl of the "
-            "phase's lattice for the equation to read")
+            f"{'propagation vector' if phase.modulation is None else 'modulation'}. "
+            "A satellite reflection carries no hkl of the phase's lattice for "
+            "the equation to read")
 
 
 def window_sizing(model: CompiledModel, values: dict[str, float],

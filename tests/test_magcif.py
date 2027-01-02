@@ -2768,10 +2768,14 @@ def test_the_gui_import_refuses_with_the_file_route_and_reads_a_file_that_states
 
     store = UploadStore(tmp_path / "uploads")
     bare = store.stage("cif", "bare.mcif", _fixture(tmp_path, "Cr2WO6").read_bytes())
-    with pytest.raises(UploadRefused, match="_rietx_atom_site_moment` loop with"):
+    with pytest.raises(UploadRefused) as up:
         preview_cif(bare)
-    with pytest.raises(GuiError, match="_rietx_atom_site_moment` loop with"):
+    with pytest.raises(GuiError) as form:
         _structure_form({"upload": bare.token}, store)
+    # the page folds the reader's words under Details, and its sentence points there
+    for exc in (up, form):
+        assert "Details says what to correct" in str(exc.value)
+        assert "_rietx_atom_site_moment` loop with" in exc.value.details[0]["said"]
     # one fixture file per call (the helpers write the same name), so read each before building the next
     texts = {"charged.mcif": _charged_cr_fixture(tmp_path).read_bytes()}
     texts["loop.mcif"] = _with_loop(_fixture(tmp_path, "Cr2WO6"), "Cr1", "Cr3+").read_bytes()

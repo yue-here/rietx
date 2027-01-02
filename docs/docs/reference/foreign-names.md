@@ -45,7 +45,7 @@ GSAS-II's instrument names come from its `.instprm` file, which `rietx` reads an
 TOPAS's instrument and profile names, and FullProf's profile, zero and wavelength names, are written by rietx's exporters and not read back.
 A TOPAS file's size and strain macros and its 2θ corrections are reported when the file is read, and not carried.
 
-A March-Dollase preferred orientation written as its equation over `str_hkl_angle` in `scale_pks` is read into `Phase.preferred_orientation`, with its axis, r and refine flag.
+A March-Dollase preferred orientation written as its equation over `str_hkl_angle` in `scale_pks` is read into `Phase.preferred_orientation`, with its axis and r.
 The reader compares the equation with the March-Dollase one by value, so a different equation is reported and not read.
 The macros `PO(…)` and `Preferred_Orientation(…)` are reported and not read, because TOPAS's manual does not say whether their number is r or 1/r.
 Set `Phase.preferred_orientation` yourself after reading such a file.
@@ -86,4 +86,4 @@ Magnetic moment
 Phase scale
 : A GSAS-II or GSAS scale does not compare with rietx's, so rietx seeds its own on reading.
   TOPAS's `scale` is read as the file states it by default.
-  `to_structure(scale="rietx")` converts it with the file's `LP_Factor` or its neutron flag.
+  `to_structure(scale="rietx")` converts it with the file's `LP_Factor` or its neutron flag, and the `la` of its emission lines.

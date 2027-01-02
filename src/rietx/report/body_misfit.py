@@ -9,8 +9,8 @@ a body has no restraint rows, so no ``deviation_over_sigma`` speaks for it.
 **The check.**  Per body, two short refinements from the fitted state, each an
 internal trial (``telemetry=False``, no history):
 
-* the **body** arm: the body's own DOFs (origin, rotation, torsions) and the
-  caller's ``free`` globs;
+* the **body** arm: the body's own DOFs (origin, rotation, and the torsions and
+  Z-matrix internals the caller's fit refined) and the caller's ``free`` globs;
 * the **released** arm: the body removed and its heavy atoms' coordinates
   freed, held near the template by soft restraints on every template bond and
   bonded angle among them (observational restraints, Waser 1963, *Acta Cryst.*
@@ -34,10 +34,19 @@ backend, solver).  A tie, variable-bearing tie or hold on a path of the released
 body — or of a later body of its phase, whose index the removal shifts — cannot
 mean the same thing in the released arm and is dropped there; the row's
 ``dropped`` lists each.  The arm's own rider ties are declared after that
-drop, so it never reaches them.  The body arm's glob ``torsions.*.twist``
-frees the body's torsions (WP-1808, #823), and it frees a Z body's internals
-whose ``vary`` the model sets (WP-1814), with that body's torsions the model
-frees likewise.
+drop, so it never reaches them.  The body arm frees the body's origin and rotation, and
+only those of its torsions (WP-1808, #823) and Z internals (WP-1814) that a stage
+of the caller's fit freed, read off ``StageResult.freed`` and, after a
+``run_stage`` ladder, off the rows its last stage left free; the same rule for a
+plain and a Z body.  It does not read ``BodyTorsion.vary`` or an internal's
+``vary``: a fit does not write them back, so they do not say what was refined,
+and a torsion the caller fixed at a wrong value, freed here, could fit the data
+and give a false all-clear (R8, ruled by Yue 2026-12-15; after the 2026-12-05
+ruling that a parameter a person fixed is never freed later by the package).
+A torsion and a dihedral about one bond are never free together
+(``RIGID_BODY_TORSION_REACH``), so where different stages refined the two, the
+arm frees the one the fit freed last and holds the other at the fit's value
+(:func:`_held_about_a_bond`).
 
 **What riding by tie is.**  The tie is on the coordinate DOFs, which are
 displacements in fractional coordinates, so at a held cell the parent–H
@@ -258,7 +267,7 @@ def released_arm(structure: Structure, body: str, *, phase: int | None = None,
     ``phase`` names the phase when two phases carry a body of that name.
     """
     from ..crystallography.riding import riding_parents
-    from ..crystallography.structure_factor import compile_phase_sites
+    from ..model.restraints import _phase_symops
 
     ip, b = _body_at(structure, body, phase)
     ph = structure.phases[ip]
@@ -273,23 +282,19 @@ def released_arm(structure: Structure, body: str, *, phase: int | None = None,
     free_j = {index[lab] for lab in chosen}
     rider_j = {index[h] for h in riders}
     _, bonds, angles, places = _template_geometry(ph, rb)
-    sites = compile_phase_sites(ph)
-    image = {p: _image_op(sites, p[0], np.array([ph.atoms[p[0]].x.value,
-                                                ph.atoms[p[0]].y.value,
-                                                ph.atoms[p[0]].z.value]), y)
-             for p, y in places.items()}
+    symops = _phase_symops(ph)
+    image = {p: _image_code(symops, ph.atoms[p[0]], y, rb.name) for p, y in places.items()}
 
     def kept(*js):
         return not rider_j & set(js) and bool(free_j & set(js))
     lab = [a.label for a in ph.atoms]
     restraints: list[BondRestraint | AngleRestraint] = [
         BondRestraint(atom_i=lab[i], atom_j=lab[q[0]], target=d, sigma=bond_sigma,
-                      op_index=image[q][0], translation=image[q][1])
+                      symmetry_j=image[q])
         for i, q, d in bonds if kept(i, q[0])]
     restraints += [AngleRestraint(atom_i=lab[p[0]], atom_j=lab[k], atom_k=lab[q[0]],
-                                  target_deg=a, sigma=angle_sigma, op_index_i=image[p][0],
-                                  translation_i=image[p][1], op_index_k=image[q][0],
-                                  translation_k=image[q][1])
+                                  target_deg=a, sigma=angle_sigma,
+                                  symmetry_i=image[p], symmetry_k=image[q])
                    for p, k, q, a in angles if kept(p[0], k, q[0])]
     released = structure.model_copy(deep=True)
     released.phases[ip] = ph.model_copy(update={
@@ -414,17 +419,25 @@ def _template_geometry(phase, body):
     return members, bonds, angles, places
 
 
-def _image_op(sites, j, x, y) -> tuple[int, tuple[int, int, int]]:
-    """The frozen orbit operation of atom ``j`` (stored at fractional ``x``)
-    and the lattice shift that put it at the fractional point ``y``: a
-    restraint's ``op_index`` and ``translation``."""
-    ops_r, ops_t = sites.ops[j]
-    for k, (r, t) in enumerate(zip(ops_r, ops_t, strict=True)):
-        d = np.asarray(y) - (np.asarray(r) @ x + np.asarray(t))
+def _image_code(symops, atom, y, body: str) -> str:
+    """The symmetry code of the image that puts ``atom`` at the fractional point
+    ``y``, for a restraint's ``symmetry_j``.  Refused where a shift is past what
+    a code holds, which takes a body stored some cells from the unit cell."""
+    from ..model.geometry import _symmetry_code
+
+    x = np.array([atom.x.value, atom.y.value, atom.z.value])
+    for k, (r, t) in enumerate(symops):
+        d = np.asarray(y) - (r @ x + t)
         n = np.round(d)
         if np.allclose(d, n, rtol=0.0, atol=1e-6):
-            return k, tuple(int(v) for v in n)
-    raise ValueError(f"atom {j}'s orbit has no operation placing it at {y}")
+            code = _symmetry_code(symops, k, n)
+            if code is None:
+                raise ValueError(
+                    f"rigid body {body!r}: its atom {atom.label!r} is joined to an image "
+                    f"{tuple(int(v) for v in n)} cells away, too far for a symmetry code; "
+                    "add whole cells to the body's origin to bring it within the unit cell")
+            return code
+    raise ValueError(f"the group has no operation placing atom {atom.label!r} at {y}")
 
 
 def _later_bodies(ip: int, b: int):
@@ -439,6 +452,40 @@ def _later_bodies(ip: int, b: int):
     return hit
 
 
+def _held_about_a_bond(ref, body, base: str, refined: dict[str, int],
+                       free: tuple[str, ...]) -> set[str]:
+    """The refined rows the body arm holds so that one stage can free the rest.
+
+    A torsion and a dihedral about the same bond may not be free together
+    (``RIGID_BODY_TORSION_REACH``, ``ParameterTable.refuse_free_internals``),
+    but a fit may refine them in turn.  Per bond, over all its torsions and
+    dihedrals at once, the side the fit freed last stays, which is the one it
+    left free where it left either.  ``refined`` maps each path the fit
+    refined to the last stage that freed it, and a path the caller's ``free``
+    globs name is free in the arm whatever the fit did, so its side stays.  A
+    path counts by every row that moves with it (``entry_reach``): a dihedral
+    may follow a named variable or another line's.
+    """
+    held: set[str] = set()
+    if not (body.torsions and body.zmatrix):
+        return held
+    table = ref._table_for(ref.fitted_structure)
+    reach = table.entry_reach()
+    last = {**refined, **dict.fromkeys(table.would_free(list(free)), math.inf)}
+    for bond in {frozenset(t.axis) for t in body.torsions}:
+        twists = {f"{base}.torsions.{t}.twist" for t, torsion in enumerate(body.torsions)
+                  if set(torsion.axis) == bond}
+        dihedrals = {f"{base}.zmatrix.{k}.dihedral" for k, z in enumerate(body.zmatrix)
+                     if z.dihedral is not None
+                     and {body.zmatrix[z.b].atom, body.zmatrix[z.c].atom} == bond}
+        turns, bends = ([p for p in last if rows & set(reach.get(p, [p]))]
+                        for rows in (twists, dihedrals))
+        if turns and bends:
+            held |= set(bends if max(last[p] for p in turns) > max(last[p] for p in bends)
+                        else turns)
+    return held
+
+
 def _fit(ref, structure, data, globs, max_iter, drop=None, ties=None):
     """One arm: a trial over the caller's declarations, on ``structure``.
 
@@ -447,7 +494,8 @@ def _fit(ref, structure, data, globs, max_iter, drop=None, ties=None):
     (``ReleasedArm.ties``) are the arm's own, declared once ``structure`` is
     in, so the drop never reaches them.
     """
-    from ..strategy.staged import RefinementPlan, Stage
+    from ..strategy.refit import _RestartPlan
+    from ..strategy.staged import Stage
 
     trial = ref._trial(record=False)
     dropped: list[str] = []
@@ -466,9 +514,16 @@ def _fit(ref, structure, data, globs, max_iter, drop=None, ties=None):
         trial._free_paths = []
         for path, source in ties.items():
             trial.tie(path, source)
+    # an arm frees its globs and nothing else.  A row the caller set to refine
+    # (``vary=True``) is free in every fit, and one no stage names refuses the
+    # fit (WP-2341), so each such row outside the globs is held where it stands
+    table = trial._table_for(trial.structure)
+    named = set(table.would_free(list(globs)))
+    trial._pin(p for p in table.would_free(table.paths_with_setting(True))
+               if p not in named)
     res = trial.fit(data, mode=ref._mode, telemetry=False,
                     two_theta_limits=ref._limits,
-                    plan=RefinementPlan(stages=[
+                    plan=_RestartPlan(stages=[
                         Stage("misfit_check", list(globs), max_iter=max_iter)],
                         # the plan settings the caller's fit ran with
                         # (``Refinement._plan_settings``, WP-2002 B1)
@@ -476,6 +531,7 @@ def _fit(ref, structure, data, globs, max_iter, drop=None, ties=None):
                         phase_support_sigma=trial._plan_settings["phase_support_sigma"],
                         # and its last stage's stop (WP-2317 R6)
                         shift_over_esd_tol=trial._plan_settings["shift_over_esd_tol"],
+                        fall_tol=trial._plan_settings["predicted_chi2_reduction_tol"],
                         # and no closing stage: the two arms are compared with
                         # each other, never with the fit, so their windows need
                         # only agree, and a trial the package discards pays for
@@ -517,7 +573,8 @@ def rigid_body_misfit(ref, data, *, free: tuple[str, ...] = (
             "would read as a misshapen one. Call ref.fit(...) first.")
     from scipy.stats import f as f_dist
 
-    from ..crystallography.structure_factor import compile_phase_sites
+    from ..model.geometry import place_code
+    from ..model.restraints import _phase_symops
     from ..optimize.statistics import _chi2_absolute, effective_sample_size
     from ..params.derived import cartesian_frame
     from .layer2 import (
@@ -529,6 +586,13 @@ def rigid_body_misfit(ref, data, *, free: tuple[str, ...] = (
         delta_bic,
     )
 
+    # every path any stage of the caller's fit freed (R8), and every row the
+    # last one left free: a ``run_stage`` result holds its own stage alone, and
+    # ``freed`` names only what a stage added to the rows already free.  Each
+    # maps to the last stage that freed it, a row left free to past the last
+    stages = ref.result_.stages
+    refined = {path: k for k, st in enumerate(stages) for path in st.freed}
+    refined |= {p.path: len(stages) for p in ref.result_.parameters if p.vary}
     base: Structure = ref.fitted_structure.model_copy(deep=True)
     rows: list[BodyMisfitRow] = []
     diagnostics: list[Diagnostic] = []
@@ -539,22 +603,21 @@ def rigid_body_misfit(ref, data, *, free: tuple[str, ...] = (
         index = {lab: j for j, lab in enumerate(labels)}
         for b, body in enumerate(phase.rigid_bodies):
             bb = f"phases.{ip}.rigid_bodies.{b}"
-            # a Z body's internals free in the model are the body's own DOFs
-            # too (WP-1814): the body arm refines them, so the comparison is
-            # the flexible body against the released atoms
-            internals = [f"{bb}.zmatrix.{k}.{name}"
-                         for k, line in enumerate(body.zmatrix)
-                         for name, p in line.internals() if p.vary]
-            # a torsion beside a Z body's internals is freed only where the
-            # model frees it, as the internals are: a held torsion beside a
-            # varied dihedral about its bond would refuse the stage
-            # (RIGID_BODY_TORSION_REACH) in a model that fits
-            twists = ([f"{bb}.torsions.{t}.twist"
-                       for t, tor in enumerate(body.torsions) if tor.vary]
-                      if body.zmatrix else [f"{bb}.torsions.*.twist"])
+            # the body's own torsions and Z internals are the body arm's DOFs
+            # only where the caller's fit refined them (R8, Yue's ruling of
+            # 2026-12-15 on #2187): read off the fit's StageResult.freed, the
+            # same rule for a plain and a Z body.  BodyTorsion.vary and an
+            # internal's vary say what the model declares, not what the fit
+            # refined, and a torsion the caller held at a wrong value would
+            # be freed here, fit the data and give a false all-clear
+            own = [f"{bb}.torsions.{t}.twist" for t in range(len(body.torsions))]
+            own += [f"{bb}.zmatrix.{k}.{name}" for k, line in enumerate(body.zmatrix)
+                    for name, _p in line.internals()]
+            held = _held_about_a_bond(ref, body, bb, refined, free)
+            shape = [q for q in own if q in refined and q not in held]
             ref_a, res_a, _ = _fit(ref, base.model_copy(deep=True), data,
                                [*free, f"{bb}.origin.dof.*", f"{bb}.rotation.*",
-                                *twists, *internals], max_iter)
+                                *shape], max_iter)
             if on_arm is not None:
                 on_arm(body.name, "body", res_a)
             # the released arm: same model, this body's heavy atoms freed and
@@ -602,37 +665,33 @@ def rigid_body_misfit(ref, data, *, free: tuple[str, ...] = (
             devs = []
             m = np.asarray(cartesian_frame(fitted.cell.lengths_angles()))
 
-            sites = compile_phase_sites(fitted)
+            symops = _phase_symops(fitted)
 
-            def cart(j, op=None, n=(0, 0, 0), ph=fitted, m=m, sites=sites):
-                x = np.array([ph.atoms[j].x.value, ph.atoms[j].y.value,
-                              ph.atoms[j].z.value])
-                if op is not None:
-                    x = (np.asarray(sites.ops[j][0][op]) @ x
-                         + np.asarray(sites.ops[j][1][op]) + np.asarray(n))
-                return m @ x
+            def cart(j, code=".", ph=fitted, m=m, symops=symops):
+                r, t, n = place_code(code, symops, ph.atoms[j].label)
+                return m @ (r @ np.array([ph.atoms[j].x.value, ph.atoms[j].y.value,
+                                          ph.atoms[j].z.value]) + t + n)
 
-            def name(j, op, n, x0):
+            def name(j, code):
                 # an image of the stored atom (a site body's other half) is primed
-                return labels[j] + ("" if np.allclose(cart(j, op, n), x0) else "′")
+                return labels[j] + ("" if np.allclose(cart(j, code), cart(j)) else "′")
             for r in arm.restraints:
                 if isinstance(r, BondRestraint):
                     i, j, d = index[r.atom_i], index[r.atom_j], r.target
-                    xj = cart(j, r.op_index, r.translation)
+                    xj = cart(j, r.symmetry_j)
                     d1 = float(np.linalg.norm(cart(i) - xj))
-                    devs.append((f"{labels[i]}–{name(j, r.op_index, r.translation, cart(j))}",
+                    devs.append((f"{labels[i]}–{name(j, r.symmetry_j)}",
                                  d, d1, (d1 - d) / bond_sigma))
                 else:
                     i, k, j = (index[x] for x in (r.atom_i, r.atom_j, r.atom_k))
                     a = r.target_deg
-                    xi = cart(i, r.op_index_i, r.translation_i)
-                    xj = cart(j, r.op_index_k, r.translation_k)
+                    xi = cart(i, r.symmetry_i)
+                    xj = cart(j, r.symmetry_k)
                     u, v = xi - cart(k), xj - cart(k)
                     a1 = math.degrees(math.acos(np.clip(
                         u @ v / (np.linalg.norm(u) * np.linalg.norm(v)), -1, 1)))
-                    devs.append((f"{name(i, r.op_index_i, r.translation_i, cart(i))}–"
-                                 f"{labels[k]}–"
-                                 f"{name(j, r.op_index_k, r.translation_k, cart(j))}",
+                    devs.append((f"{name(i, r.symmetry_i)}–{labels[k]}–"
+                                 f"{name(j, r.symmetry_k)}",
                                  a, a1, (a1 - a) / angle_sigma))
             devs.sort(key=lambda r: -abs(r[3]))
             rows.append(BodyMisfitRow(

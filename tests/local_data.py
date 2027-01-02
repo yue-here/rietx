@@ -35,10 +35,11 @@ ROOT_ENV = f"{DIST_NAME.upper()}_LOCAL_DATA"
 DEFAULT_ROOT = Path.home() / f"{DIST_NAME}-local-data"
 
 _DURHAM = "https://topas.webspace.durham.ac.uk/wp-content/uploads/sites/261/"
+_DENVER = "https://mysite.du.edu/~balzar/"
 
 #: dataset -> {file name: (source, sha256)}.  A source is a URL, or the name of
 #: a zip registered earlier in the same dataset that holds the file.  Hashes
-#: were taken on 2026-10-14.
+#: were taken on 2026-10-14, the ceria round robin's on 2026-12-24.
 DATASETS: dict[str, dict[str, tuple[str, str]]] = {
     # Durham TOPAS tutorial 9.2: ZrMo2O8 on a temperature ramp, one Bruker RAW
     # with 82 ranges, of which the tutorial's inputs read the first 68.
@@ -136,6 +137,77 @@ DATASETS: dict[str, dict[str, tuple[str, str]]] = {
         "parametric_06.zip": (
             _DURHAM + "2026/07/parametric_06.zip",
             "b38e701071b995ad7621bbabd28086d74e5f9df5b2eb04f8dd749c31d0a6fa81",
+        ),
+    },
+    # The IUCr CPD size-strain round robin on ceria (Balzar et al. 2004, J. Appl.
+    # Cryst. 37, 911): the sharp (sh) and broadened (br) specimen on its two
+    # laboratory, two synchrotron and two constant-wavelength neutron
+    # instruments. The page, https://mysite.du.edu/~balzar/s-s_rr.htm, states no
+    # licence. Its time-of-flight pair is not registered, since nothing reads it.
+    "balzar/ceria-round-robin": {
+        "langfsh1.xy": (
+            _DENVER + "langfsh1.xy",
+            "8b4c0562e3c25f2ed33bade08f03ba990f693c219f991bd408f73b2c6e7c8e9f",
+        ),
+        "langfsh2.xy": (
+            _DENVER + "langfsh2.xy",
+            "87fc1b17a7f17d441333eafea2aec7ad21cff1e25cb89c1bab915585868be963",
+        ),
+        "langfsh3.xy": (
+            _DENVER + "langfsh3.xy",
+            "387563d40cb287b0fc528616e38a65cf383382ed26927aca81cfaa3b277867ab",
+        ),
+        "langfbr1.xy": (
+            _DENVER + "langfbr1.xy",
+            "4c84a0fb8546bc04c12d86316b3eaa00bced244df875ce92af73d400beda6820",
+        ),
+        "langfbr2.xy": (
+            _DENVER + "langfbr2.xy",
+            "fbe42f048ef653731ebc767467d2a0b5fd0ed537c341901ed50b0a0379f812e4",
+        ),
+        "langfbr3.xy": (
+            _DENVER + "langfbr3.xy",
+            "ef3d0f202bf1f88cd6adc7d92cbce56906cb358cca7e1c5b0ed490f785741068",
+        ),
+        "lebailsh.xy": (
+            _DENVER + "lebailsh.xy",
+            "68f40c766077489fc57f0a4de8f3e1ea689645bc8179ccbed8f56878e9722f5b",
+        ),
+        "lebailbr.xy": (
+            _DENVER + "lebailbr.xy",
+            "60f6d32786d79b27600699619b2f98e80596a679bcdfab1bdf6c399d71b4b3e3",
+        ),
+        "massonsh.xy": (
+            _DENVER + "massonsh.xy",
+            "9d53c1d4bc45b46f7a422c81560c74afabb0402d62bd80c1bf915b9380d48ac3",
+        ),
+        "massonbr.xy": (
+            _DENVER + "massonbr.xy",
+            "93c62b6670ee3fdf1558e50fb1926f9bf5ef139b9756d040586b1bff6a6bbaa8",
+        ),
+        "stephsh.xy": (
+            _DENVER + "stephsh.xy",
+            "44c93fbbc069363bb863c1cd25f2077eb0f5a3754298bb8f896506258231b1c6",
+        ),
+        "stephbr.xy": (
+            _DENVER + "stephbr.xy",
+            "e6ef89c8e52480ae709612396304af42e4896d8e9fcb3d4081a645be171dd41d",
+        ),
+        "hewsh.xy": (
+            _DENVER + "hewsh.xy",
+            "5f5a62976e4d391ae8aa0edb60b2bde66969b19b5c0e439aef8b72bbe06f7c91",
+        ),
+        "hewbr.xy": (
+            _DENVER + "hewbr.xy",
+            "0f7aa78511e719c64538035ba8d87eff920217bc8eef5c90cc0f94d340c2ae8e",
+        ),
+        "tobysh.gs": (
+            _DENVER + "tobysh.gs",
+            "664286e987283615b305d28c0b18c1c422a687de177ef5095e2a3ef3f540e69a",
+        ),
+        "tobybr.gs": (
+            _DENVER + "tobybr.gs",
+            "f951c4eacdd48d494642bf58cc8f2f06bfe377d1b9a3a87264e199163b53761f",
         ),
     },
 }

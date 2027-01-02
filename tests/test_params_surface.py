@@ -1686,6 +1686,71 @@ def test_the_shipped_presets_name_no_path_a_shipped_instrument_lacks():
                     name, stage.name, ins.geometry.kind)
 
 
+def _parts(value) -> dict[int, str]:
+    """Every object in ``value`` that an edit could change, by identity."""
+    found: dict[int, str] = {}
+
+    def walk(v, where):
+        if isinstance(v, (tuple, list, dict)):
+            children = list(v.items() if isinstance(v, dict) else enumerate(v))
+        elif dataclasses.is_dataclass(v):
+            children = [(f.name, getattr(v, f.name)) for f in dataclasses.fields(v)]
+        elif isinstance(v, rx.schemas.common.Base):
+            children = [(name, getattr(v, name)) for name in type(v).model_fields]
+        else:
+            return
+        if not isinstance(v, tuple):
+            assert id(v) not in found, f"{where} is {found[id(v)]}"
+            found[id(v)] = where
+        for name, child in children:
+            walk(child, f"{where}.{name}")
+
+    walk(value, "")
+    return found
+
+
+def _each_way_to_a_plan(name):
+    from rietx.schemas.plan import PlanSpec
+    from rietx.strategy.staged import RefinementPlan, resolve_plan
+    from tests.test_geometry_unstated import _joint_plan
+
+    yield "PLAN_PRESETS", PLAN_PRESETS[name]
+    yield "RefinementPlan", getattr(RefinementPlan, name)
+    for mode in ("rietveld", "lebail", "pawley"):
+        for geometry in (None, "bragg_brentano", "debye_scherrer"):
+            yield f"{mode}, {geometry}", lambda m=mode, g=geometry: resolve_plan(name, m, g)
+        spec = PlanSpec.from_plan(resolve_plan(name, mode))
+        yield f"{mode}, a PlanSpec", spec.to_plan
+        yield f"{mode}, joint", lambda m=mode: _joint_plan(
+            ["bb", "capillary"], plan=name, mode=m)[0]
+
+
+@pytest.mark.parametrize("name", sorted(PLAN_PRESETS))
+def test_a_plan_handed_out_is_the_callers_own(name):
+    """Two presets' last stage was one object for the whole process, so an edit
+    of a stage changed that preset for every later fit, without a word."""
+    for way, build in _each_way_to_a_plan(name):
+        one, two = build(), build()
+        a, b = _parts(one), _parts(two)
+        assert [a[i] for i in a if i in b] == [], way
+        for stage in one.stages:
+            stage.turn_on.append("mine")
+            stage.turn_off.append("mine")
+            stage.max_iter += 1
+        assert build() == two, way
+
+
+def test_an_instrument_handed_out_is_the_callers_own():
+    make = rx.Instrument
+    for build in (make.bragg_brentano, lambda: make.debye_scherrer(0.5),
+                  make.flat_plate_transmission,
+                  lambda: make.constant_wavelength_neutron(1.5),
+                  lambda: make.tof_neutron_bank(5000.0, two_theta_bank_deg=90.0)):
+        one, two = build(), build()             # both alive, or an id is used twice
+        a, b = _parts(one), _parts(two)
+        assert [a[i] for i in a if i in b] == []
+
+
 # ----------------------------------------------------------------- PLAN_INFO
 def test_plan_info_covers_every_preset_and_no_more():
     assert set(PLAN_INFO) == set(PLAN_PRESETS)

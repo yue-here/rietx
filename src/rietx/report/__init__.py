@@ -344,10 +344,12 @@ def _twin(model, structure, instrument, window_area_tol):
     intensities."""
     from ..model.forward import compile_model, orbit_split_of
     from ..refine import _carry_lebail, _draw_without_atoms
+    from ..schemas.structure import structure_as_it_ran
 
     grid = PatternData(two_theta=model.tt.tolist(), intensity=model.y_obs.tolist(),
                        sigma=model.sigma.tolist())
-    twin = compile_model(structure, instrument, grid, mode=model.mode,
+    # a stored step's restraints as its fit read them, as ``model``'s are
+    twin = compile_model(structure_as_it_ran(structure), instrument, grid, mode=model.mode,
                          window_area_tol=window_area_tol,
                          orbit_split=orbit_split_of(model))
     # the model's σ, which a measured background widened once already
@@ -418,7 +420,9 @@ def build_report(result: RefinementResult, *, model=None, values=None,
         ``FitReport.residual_peaks``, in units of the esd of the intensity there.
     covariance
         The live covariance of the fit that produced ``result``, which
-        ``Refinement.report()`` passes and nothing serializes.  With it, a
+        ``Refinement.report()`` passes and nothing serializes.
+        ``JointRefinement.report()`` passes the pattern's part of the joint
+        covariance.  With it, a
         powder-degenerate moment pair whose moduli lie on a discarded
         direction still folds into its quadrature sum when the data determine
         that sum, and the moment arm propagates the esd of a

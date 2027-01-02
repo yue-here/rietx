@@ -20,7 +20,10 @@ a_of_T = series.trajectory("phases.0.cell.a")     # x, value, stderr
 ```
 
 `series_sample_refine` frees no instrument path but background and displacement: calibrate
-first (`instrument_calibrate`).  Uncalibrated or moved setup: `plan="mccusker_default"`.
+first (`instrument_calibrate` on a standard, else `mccusker_default` on the sharpest
+pattern).  Setup moved, or nothing to calibrate on: `plan="mccusker_default"`.
+An instrument read from a file loads fixed, so that plan needs
+`ref.set_vary(["instrument.zero_shift", "instrument.profile.*"], None)` first; pass `ref`.
 
 `to_table`/`write_csv` take the **derived** paths too, resolved the same way
 the plots are: `paths=["qpa.Rutile"]` exports the weight-fraction curve and
@@ -90,12 +93,12 @@ What an operator must know:
   threshold; its help entry says how to read it.  `shared=` and `parametric=` raise and
   name `rx.refine_joint`, which takes the same object: one value across the
   patterns is a joint fit.
-- **A tie, a named variable or a hold from some patterns on reaches a chain only
-  through `constrain=`.**  The chain builds its own `Refinement` per pattern,
-  so a constraint you declare on one you built yourself fits one pattern and
-  nothing after it.  Pass `constrain=lambda index, ref: ...` to
-  `fit`/`refine_sequential` and call `ref.add_variable(...)` / `ref.tie(...)`
-  inside it, against that pattern's own table.  It fires once per **fit** and
+- **To keep a fit's ties and named variables, start the series from its
+  `Refinement`: `rx.refine_sequential(patterns, ref, ...)`, with no instrument.**
+  Started from `ref.structure` and `ref.instrument` it refines a tied parameter
+  freely.  For a constraint on some patterns only, pass
+  `constrain=lambda index, ref: ...` and call `ref.add_variable(...)` /
+  `ref.tie(...)` inside it.  It fires once per **fit** and
   not once per pattern — every escalation rung and the `verify_steps` refit
   get it — so a hook that counts its own calls counts fits.  The variable's
   *value* then

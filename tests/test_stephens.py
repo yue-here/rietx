@@ -744,6 +744,9 @@ def test_a_pawley_fit_holds_the_cone_under_lm():
     assert result.status == "converged"
     # the cone was present and pressed, so the padded rows were exercised
     assert result.stages[-1].n_constraint_truncations >= 1
+    # and it let go: every reflection keeps a strain variance at the answer,
+    # 1e-3 of the largest or more, so nothing says the cone set it (WP-2018)
+    assert not any(d.code == "CONSTRAINT_ACTIVE" for d in result.diagnostics)
     OUT.mkdir(exist_ok=True)
     plot_result(result, path=str(OUT / "stephens_pawley_lm_fit.png"))
 
@@ -955,6 +958,7 @@ def test_a_fit_on_the_face_reports_that_esd_absent_and_says_why(monkeypatch):
     assert rows["phases.0.microstrain.s004"].stderr is None
     assert all(rows[p].stderr is not None for p in rows
                if ".microstrain.dof." in p and p != l4)
+    assert _undetermined(result) == {l4}
 
     monkeypatch.setattr(ls, "_face_esd_ratios", lambda *a, **k: None)
     unmarked = fit()
@@ -962,6 +966,34 @@ def test_a_fit_on_the_face_reports_that_esd_absent_and_says_why(monkeypatch):
     assert unmarked.statistics.rwp == result.statistics.rwp
     assert {p.path: p.stderr for p in unmarked.parameters}[l4] > 0.0
     assert not any(d.code.startswith("STEPHENS_ESD") for d in unmarked.diagnostics)
+    assert _undetermined(unmarked) == set()
+
+
+def _undetermined(result) -> set[str]:
+    """The free parameters with no ρ against any other (WP-1990), after checking
+    that every other pair has one."""
+    c = result.identifiability.correlation
+    m = c.matrix()
+    np.fill_diagonal(m, np.nan)
+    gone = np.isnan(m).all(axis=1)
+    assert np.isfinite(c.matrix()[np.ix_(~gone, ~gone)]).all()
+    return {p for p, g in zip(c.paths, gone, strict=True) if g}
+
+
+def test_a_history_step_gives_that_coefficient_no_correlation_either():
+    """A step forms its matrix again (WP-1990), and the floor sets the same esd there."""
+    truth_coef = _brucite_coef(600.0)
+    truth_coef[_L4_ROW] = 0.0
+    truth, inst = _injection_state(truth_coef)
+    start, start_inst = _injection_state(_brucite_coef(600.0))
+    ref = Refinement(start, start_inst)
+    fitted = ref.fit(_synthetic(truth, inst), plan=RefinementPlan(stages=[
+        Stage("scale_bkg", ["phases.*.scale", "instrument.background.*"]),
+        Stage("microstrain", ["phases.*.microstrain.dof.*"])]))
+    ref.checkout(fitted.node_id)
+    ref.report()
+    l4 = f"phases.0.microstrain.dof.{_L4_ROW}"
+    assert _undetermined(fitted) == _undetermined(ref.result_) == {l4}
 
 
 def test_an_esd_the_floor_moves_in_part_keeps_its_number_with_a_mark():
@@ -1123,6 +1155,8 @@ def test_a_joint_fit_marks_the_esd_its_single_fits_mark(monkeypatch, on_face):
     l4 = {f"phases.0.microstrain.dof.{_L4_ROW}", "phases.0.microstrain.s004"}
     alone = [Refinement(*start(), history=False).fit(d, plan=plan) for d in data]
     assert absent(result) == (l4 if on_face else set())
+    assert _undetermined(result) == (absent(result) & set(
+        result.identifiability.correlation.paths))
     assert marked(result) == ({"STEPHENS_ESD_UNAVAILABLE": l4} if on_face else {})
     assert [list(marked(r).values()) for r in alone] == [[l4] if on_face else []] * 2
 

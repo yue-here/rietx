@@ -81,7 +81,7 @@ unweighted sums over reflections {cite}`mccusker1999` (their equations 13 and 14
 ```{math}
 :label: est-structure-r
 
-R_B = \frac{\sum_{hkl} \bigl| I_o - I_c \bigr|}{\sum_{hkl} I_o},
+R_B = \frac{\sum_{hkl} \bigl| I_o - I_c \bigr|}{\sum_{hkl} \bigl| I_o \bigr|},
 \qquad
 R_F = \frac{\sum_{hkl} \bigl| |F_o| - |F_c| \bigr|}{\sum_{hkl} |F_o|},
 \qquad I_{hkl} = m\,|F_{hkl}|^2,
@@ -91,9 +91,12 @@ R_F = \frac{\sum_{hkl} \bigl| |F_o| - |F_c| \bigr|}{\sum_{hkl} |F_o|},
 
 with $m$ the reflection multiplicity, so $|F| = \sqrt{I/m}$ and $R_F$ is the
 index a single-crystal $R$ is comparable with. Powder data measure neither sum
-directly. $I_o$ is the observed profile partitioned in proportion to $I_c$, the
-same partition {ref}`ch-intensities` performs for Le Bail extraction, evaluated
-once on the converged structural model. Two consequences follow from the
+directly. $I_o$ is the net observed profile, $y_{\mathrm{obs}} - y_{\mathrm{bkg}}$,
+partitioned in proportion to $I_c$ {cite}`rietveld1969`, evaluated
+once on the converged structural model. Points below the background count with
+their sign, so a weak reflection's $I_o$ can be negative, and its $|F_o|$ is then 0. Dropping
+those points, as rietx did before version 1.16 and GSAS-II does, makes every $I_o$ read
+high at low counts. Two consequences follow from the
 definition itself.
 
 Both indices are biased towards the model being tested, because a wrong model
@@ -273,8 +276,8 @@ rule of the interior methods {cite}`coleman1996,nocedal2006`. Those methods go
 almost to the face, because their residual is smooth there. Here the
 tangent of the square root predicts the width after a step that halves the slack
 to within 6 %, and after one that goes 99.5 % of the way it is 7 times off. An answer that
-pressed a row says so. Per-stage counts of the held steps are recorded, and a
-`CONSTRAINT_ACTIVE` diagnostic names the block in the answer-producing stage.
+sits on a row says so. Per-stage counts of the held steps are recorded, and a
+`CONSTRAINT_ACTIVE` diagnostic names the block where the last stage's answer is on it.
 It is the one signal that a declared constraint was active.
 
 Speed was measured with `examples/bench_solver.py` on four acceptance

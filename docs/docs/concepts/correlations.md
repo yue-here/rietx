@@ -45,6 +45,7 @@ rietx reports a correlation at three strengths:
   The data measure only one combination.
   Each esd already carries the correlation, so it is large, and neither value is a measurement on its own.
   It is read at the answer: a pair an early stage could not separate and the last one can is not reported.
+  A finding with one name is a March-Dollase r that stands at 1 in a cubic phase, [where the fit cannot move it](../guides/preferred_orientation.md#choose-the-axis).
 - `COVARIANCE_DIRECTION_DISCARDED`, for a combination of several parameters the data do not constrain.
   No parameter in the group has an esd.
 

@@ -28,7 +28,11 @@
   import { GEOMETRIES, applyFields, axialWarning, editableValue, fieldParam, fieldText,
            endedBy, registerEcho, splitEdits, type InstrumentField } from "../lib/model";
   import type { ParamRow } from "../lib/table";
-  import { PRESET_TITLES, anodeLabel } from "../lib/wizard";
+  import { CUSTOM_WAVELENGTH, PRESET_TITLES, UNSTATED, anodeLabel, radiationChoices } from "../lib/wizard";
+  import type { HelpCorpus } from "../lib/help";
+  import { refusalOf, type Refusal } from "../lib/refusal";
+  import FileNotes from "../panels/FileNotes.svelte";
+  import FileRefusal from "../panels/FileRefusal.svelte";
   import { SHAPE_LABELS, anodeChoices, anodeOf, clearForGeometry, dialogFields, dialogRows,
            draftOf, geometryRefusal, withAnode, type Anode } from "./instrument";
   import { tip } from "../lib/keys";
@@ -37,6 +41,7 @@
   let {
     rows,
     anodes = [],
+    corpus = null,
     busy = false,
     say = () => {},
     onlanded = () => {},
@@ -48,6 +53,7 @@
     rows: readonly ParamRow[];
     /** `GET /api/capabilities`'s anodes */
     anodes?: readonly Anode[];
+    corpus?: HelpCorpus | null;
     busy?: boolean;
     say?: Say;
     /** an edit landed: the head moved */
@@ -81,6 +87,10 @@
    *  (gui/CLAUDE.md, WP-1014) */
   let refusal = $state("");
   let loaded = $state("");
+  /** what the reader of the file just loaded changed or left out */
+  let notes = $state<any[]>([]);
+  /** a file that was not loaded, said under the picker it was chosen in */
+  let fileRefused = $state.raw<Refusal | null>(null);
   let sending = $state(false);
   let dlg: HTMLElement | undefined = $state();
   let focused = false;
@@ -240,12 +250,14 @@
     sending = true;
     // the profile replaces what was typed before it, never what is typed after
     const went = edits;
+    fileRefused = null;
+    refusal = "";
     try {
       const preview = await api.uploadFile("instrument", file);
       const answer: any = await api.patchInstrument({ upload: preview.upload }, `instrument from ${file.name}`);
       // the browser gives the file's name and no folder, so the script carries
       // the instrument it held
-      landedEdit(answer, `ref.edit(instrument=rx.load_instrument_profile(${py(file.name)}))`,
+      landedEdit(answer, `ref.edit(instrument=${preview.reader}(${py(file.name)}))`,
                  instrumentScript(answer.instrument));
       edits = unsent(edits, went);
       refusal = "";
@@ -254,8 +266,10 @@
       // only once the fields show what was loaded, so "Loaded" never names a
       // file over the values it replaced
       loaded = `Loaded ${file.name}`;
+      notes = preview.diagnostics ?? [];
     } catch (exc) {
-      refusal = busyWords(exc);
+      if (exc instanceof ApiError && exc.busy) refusal = busyWords(exc);
+      else fileRefused = refusalOf(exc);
     } finally {
       sending = false;
       input.value = "";
@@ -312,15 +326,20 @@
         <div class="nbody">
           {#if xray && choices.length}
             <label class="fld">
-              <span>Anode</span>
+              <span>Radiation</span>
               <select value={anode}
                 onchange={(e) => chooseAnode((e.currentTarget as HTMLSelectElement).value)}
                 title="Choose the X-ray tube's anode">
-                {#if !anode}<option value="" disabled>Other</option>{/if}
-                {#each choices as a (a.name)}
-                  <option value={a.name}>
-                    {anodeLabel(a.name)} ({a.wavelengths.map((w) => w.toFixed(5)).join(", ")} Å)
-                  </option>
+                <!-- a custom wavelength is typed in its own box below, so it is
+                     listed only while it is the answer -->
+                {#each radiationChoices(choices, !anode) as a (a?.name ?? "")}
+                  {#if a}
+                    <option value={a.name}>
+                      {anodeLabel(a.name)} ({a.wavelengths.map((w) => w.toFixed(5)).join(", ")} Å)
+                    </option>
+                  {:else}
+                    <option value="">{CUSTOM_WAVELENGTH}</option>
+                  {/if}
                 {/each}
               </select>
             </label>
@@ -338,10 +357,13 @@
               onchange={(e) => type("geometry.kind", (e.currentTarget as HTMLSelectElement).value)}
               title="Choose how the specimen was measured">
               {#each GEOMETRIES as kind (kind)}
-                <option value={kind}>{PRESET_TITLES[kind] ?? kind}</option>
+                <option value={kind}>{PRESET_TITLES[kind] ?? UNSTATED}</option>
               {/each}
             </select>
           </label>
+          {#if draft.geometry.kind === "unstated"}
+            <p class="warn" role="note">{loaded ? "The file states no geometry" : "No geometry is stated"}. Choose it here.</p>
+          {/if}
           {#each geometry as f (f.path)}{@render field(f)}{/each}
           {#if advanced.length}
             <details class="more">
@@ -386,10 +408,12 @@
         <span class="nl"></span>
         <div class="nbody">
           <label class="file" class:off={busy || sending || !!delta?.touched}>
-            <input type="file" accept=".json" disabled={busy || sending || !!delta?.touched}
-              onchange={loadProfile} title="Read the instrument from a file saved by rietx" />
+            <input type="file" accept=".json,.prm,.instprm" disabled={busy || sending || !!delta?.touched}
+              onchange={loadProfile} title="Read a rietx .json, a GSAS .prm or a GSAS-II .instprm" />
             <span>Load an instrument profile…</span>
           </label>
+          {#if fileRefused}<FileRefusal refusal={fileRefused} />
+          {:else}<FileNotes {notes} {corpus} />{/if}
         </div>
       </div>
     {/if}

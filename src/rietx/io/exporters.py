@@ -31,6 +31,7 @@ References
 from __future__ import annotations
 
 import csv
+import functools
 import math
 import re
 from dataclasses import dataclass, replace
@@ -44,9 +45,11 @@ import numpy as np
 from .. import _atom_paths
 from ..crystallography.cif import format_su  # noqa: F401
 from ..crystallography.lattice import d_spacings
+from ..crystallography.one_atom import OneAtomSite, as_one_atom, images_of_findings, said
 from ..crystallography.stephens import S_NAMES
 from ..model.components import COMPONENT_AGGREGATE
 from ..model.forward import CompiledModel
+from ..model.geometry import _room_notes
 from ..optimize.qpa import unmeasured_reason
 from ..params.vector import BANK_SIZE_UNITS
 from ..schemas.common import Parameter
@@ -147,50 +150,87 @@ class ReflectionRow:
     bank declared ``"density"`` with no spectrum, the common reduced case, it
     is the peak's area in the pattern, and otherwise it is that area before
     the two channel factors.
+
+    Attributes
+    ----------
+    phase
+        The name of the phase.
+    line
+        The place of the emission line in the source's list. 0 is the primary line,
+        and every row of a time-of-flight bank.
+    wavelength
+        The wavelength of that line in Å. ``None`` on a time-of-flight bank.
+    h, k, l
+        The Miller indices. A satellite of a propagation vector has those of its
+        parent reflection.
+    d
+        The d-spacing in Å. A satellite's is its own.
+    two_theta
+        Where the model draws the peak, in degrees. The zero shift and the
+        specimen's displacement and transparency are in it. ``None`` on a
+        time-of-flight bank.
+    multiplicity
+        How many symmetry-equivalent reflections make up the peak.
+    f_squared
+        The squared structure factor, averaged over the reflection and its Friedel
+        mate. In a phase with moments it is the nuclear part alone, unless
+        ``component`` is ``magnetic``. ``None`` where the fit was Le Bail or Pawley,
+        where the phase has no atoms, or where a table of fixed values lacks the
+        reflection.
+    intensity
+        The integrated intensity of the peak in the model: its area in the pattern's
+        intensity units times degrees, or times µs on a time-of-flight bank.
+        Multiplicity and every correction are in it, except a bank's incident
+        spectrum and channel width. ``None`` where the model has no value, or a Le
+        Bail or Pawley fit could not measure one.
+    satellite_order
+        How many times the propagation vector is added to the parent reflection,
+        with its sign. 0 on every other reflection.
+    component
+        What the row counts: ``total``, or ``nuclear`` and ``magnetic`` as two rows
+        for a phase whose magnetic peaks have a width of their own.
+    phase_index
+        The phase's place in ``Structure.phases``. It tells apart two phases with
+        one name.
+    merged_group
+        A number shared by the reflections of a phase that a Pawley fit refined as
+        one intensity, because their d-spacings always agree. Only the sum over the
+        group is measured. ``None`` on every other row.
+    tof
+        Where the model draws the peak on a time-of-flight bank, in µs. ``None``
+        elsewhere.
+    relative_intensity
+        ``intensity`` as a percentage of the phase's strongest row. ``None`` where
+        ``intensity`` is, and where every row of the phase is zero.
     """
 
     phase: str
-    line: int              # emission-line index (0 = primary)
-    wavelength: float | None  # Å; None on a time-of-flight bank
+    line: int
+    wavelength: float | None
     h: int
     k: int
     l: int  # noqa: E741 - the crystallographic Miller index
-    d: float               # Å
-    two_theta: float | None  # deg, apparent position; None on a bank
+    d: float
+    two_theta: float | None
     multiplicity: int
     f_squared: float | None
     intensity: float | None
-    #: m of Q = H + m·k for a satellite of a phase carrying a propagation
-    #: vector (WP-1326); 0 on every nuclear reflection, which is every row of
-    #: a phase that declares no k.  ``h``/``k``/``l`` stay the **parent**
-    #: reciprocal-lattice vector, so a satellite row is read as H and m
-    #: together — the (3+1)-index spelling — and ``d`` is the satellite's own.
+    #: m of Q = H + m·k (WP-1326).  A satellite row is read as H and m
+    #: together, the (3+1)-index spelling.
     satellite_order: int = 0
-    #: which contribution this row carries: ``"total"`` for a phase whose
-    #: magnetic width is at its off state (:meth:`CompiledModel.mag_split`
-    #: false — every phase before WP-1343, and every non-magnetic one since),
-    #: or ``"nuclear"``/``"magnetic"`` where the second frozen family is
-    #: built, one row of each per (line, reflection) rather than one row
+    #: ``"total"`` where :meth:`CompiledModel.mag_split` is false, and two rows
+    #: where the second frozen family is built, rather than one row
     #: silently carrying the nuclear share alone (WP-1343).
     component: str = "total"
-    #: the phase's index in the structure: a link that holds where two phases
-    #: share a name (WP-1933, the refinement CIF's ``_pd_refln_phase_id``)
+    #: the refinement CIF's ``_pd_refln_phase_id`` (WP-1933)
     phase_index: int = 0
-    #: Pawley only: the phase's group number for a reflection whose d agrees
-    #: with others' in every cell of its space group (WP-2315, ruling R5 (b)).
-    #: The rows of one group share one refined intensity.  Their summed
-    #: ``intensity`` is measured; each row's own is its share by multiplicity
-    #: (equal F²) and is **not** a measurement.  ``None`` for every other row.
+    #: WP-2315, ruling R5 (b).  Each row's own ``intensity`` is its share by
+    #: multiplicity (equal F²) and is **not** a measurement.
     merged_group: int | None = None
-    #: the flight time in µs the model draws the peak at, on a time-of-flight
-    #: bank; ``None`` on a constant-wavelength row, whose position is
-    #: ``two_theta`` (issue #1985).  Written by :func:`reflection_table`'s
-    #: bank branch.
+    #: written by :func:`reflection_table`'s bank branch (issue #1985)
     tof: float | None = None
-    #: ``intensity`` over the strongest row of the same phase in this table,
-    #: × 100 (#990).  Rows are compared as they stand: coincident reflections
-    #: are not summed, nor a reflection's nuclear and magnetic rows.  ``None``
-    #: where every row of the phase is zero, and where ``intensity`` is.
+    #: Rows are compared as they stand (#990): coincident reflections
+    #: are not summed, nor a reflection's nuclear and magnetic rows.
     relative_intensity: float | None = None
 
 
@@ -255,7 +295,7 @@ def reflection_table(model: CompiledModel, values: dict[str, float],
         # H + m·k (WP-1326), which is what the d-spacing and every angle below
         # must be computed from
         order = cp.reflections.satellite_order
-        d = d_spacings(cp.reflections.index, *cell)
+        d = d_spacings(model._row_index(cp, values), *cell)
         if model.axis == "tof":
             # a bank (#1985): one row per reflection, placed in µs.  Rietveld
             # with structure intensities is the only mode a bank compiles, and
@@ -586,8 +626,10 @@ def _correlation_of(source: RefinementResult | CorrelationMatrix) -> Correlation
     if ident is None or ident.correlation is None:
         raise ValueError(
             "this result carries no correlation matrix: it was not measured "
-            "(fewer than two free parameters, no correlation formed, or a "
-            "result from rietx.replay)")
+            "(fewer than two free parameters, a covariance that could not be "
+            "computed, a history step whose esds could not be computed again, "
+            "a result from rietx.replay, or one stored before the matrix was "
+            "kept)")
     return ident.correlation
 
 
@@ -1117,7 +1159,8 @@ def _special_details(result: RefinementResult, structure: Structure,
 
 def _write_refinement_metadata(block, result: RefinementResult,
                                instrument: Instrument,
-                               structure: Structure) -> None:
+                               structure: Structure,
+                               restated: list[OneAtomSite]) -> None:
     """The refinement's scalars and the experiment's, on the pattern block.
 
     R factors per Toby (2006), the pdCIF profile tags so a powder reader finds
@@ -1169,6 +1212,7 @@ def _write_refinement_metadata(block, result: RefinementResult,
         pairs.append(("_exptl_absorpt_correction_type", "none"))
     details = _special_details(
         result, structure, instrument, _not_held(result, structure, instrument))
+    details += [said(site) for site in restated]
     no_su = frozenset(p.path for p in result.parameters if p.stderr is None)
     if details:
         pairs.append(("_pd_proc_ls_special_details",
@@ -1267,7 +1311,62 @@ def _write_phase_agreement(block, row: PhaseAgreement | None) -> None:
         block.set_pair("_refine_ls_number_reflns", str(row.n_reflections))
 
 
-def _write_geometry_loops(block, result: RefinementResult, ip: int) -> None:
+def _one_atom_geometry(geometry, structure: Structure, sites: list[OneAtomSite]):
+    """``geometry`` for a file that states each of ``sites`` as one atom (#2716).
+
+    The table lists every image the fit counted, and the images of such a site
+    coincide in groups on its position.  A row is kept once for each set of
+    distinct atoms, and a row from an atom to its own coincident image is left
+    out.  A kept row that names such a site loses its esd, which holds the
+    fitted distance off the position.
+    """
+    from ..crystallography.symmetry import _group_arrays, group_key, resolve_group
+
+    landed = {(s.phase_index, s.atom_index): np.array(s.position) for s in sites}
+
+    @functools.cache
+    def operations(ip: int):
+        phase = structure.phases[ip]
+        return _group_arrays(group_key(
+            resolve_group(phase.space_group, phase.symmetry_operations)))[1:3]
+
+    @functools.cache
+    def atom_at(ip: int, j: int, code: str | None):
+        """One key per distinct atom: the first operation that reaches it, and
+        the lattice translation from there."""
+        if code is None or (ip, j) not in landed:
+            return j, code
+        rot, tran = operations(ip)
+        op, _, cell = ("1", "", "555") if code == "." else code.partition("_")
+        images = rot @ landed[ip, j] + tran
+        off = images[int(op) - 1] - images
+        first = int(np.argmax(np.all(np.abs(off - np.round(off)) < 1e-6, axis=1)))
+        shift = np.round(off[first]).astype(int) + [int(c) - 5 for c in cell or "555"]
+        return j, first, *shift.tolist()
+
+    def rows(table, n: int):
+        seen, out = set(), []
+        for row in table or ():
+            index = [getattr(row, f"atom_index_{k}") for k in range(1, n + 1)]
+            if not any((row.phase_index, j) in landed for j in index):
+                out.append(row)
+                continue
+            atoms = tuple(atom_at(row.phase_index, j, getattr(row, f"symmetry_{k}"))
+                          for k, j in enumerate(index, start=1))
+            ends = (row.phase_index, *(min(atoms, atoms[::-1], key=repr)
+                                       if n > 2 else atoms))
+            if len(set(atoms)) == n and ends not in seen:
+                seen.add(ends)
+                out.append(row.model_copy(update={"stderr": None}))
+        return out
+
+    return geometry.model_copy(update={
+        "distances": rows(geometry.distances, 2), "angles": rows(geometry.angles, 3),
+        "torsions": None if geometry.torsions is None else rows(geometry.torsions, 4)})
+
+
+def _write_geometry_loops(block, result: RefinementResult, ip: int, name: str,
+                          restated: list[OneAtomSite]) -> None:
     """``_geom_bond`` / ``_geom_contact`` / ``_geom_angle`` / ``_geom_torsion``.
 
     Tag names are the COMCIFS core dictionary's, checked rather than
@@ -1317,7 +1416,9 @@ def _write_geometry_loops(block, result: RefinementResult, ip: int) -> None:
     refined, or symmetry fixes it) is written as a plain number rather than an
     invented zero, its shortest ``repr`` (:func:`rietx.io.cif.numbers.number`),
     and ``_geom_special_details`` says so with the method (McCusker et al. 1999
-    § 10).
+    § 10).  It also says where the table had no room for a listing
+    (:func:`~rietx.model.geometry._room_notes`), since a cut loop reads as a
+    whole one.
     """
     geometry = result.geometry
     if geometry is None:
@@ -1326,7 +1427,8 @@ def _write_geometry_loops(block, result: RefinementResult, ip: int) -> None:
                  if d.phase_index == ip and d.atom_index_1 <= d.atom_index_2]
     angles = [a for a in geometry.angles if a.phase_index == ip]
     torsions = [t for t in geometry.torsions or () if t.phase_index == ip]
-    if not distances and not angles and not torsions:
+    no_room = _room_notes(geometry, name)
+    if not distances and not angles and not torsions and not no_room:
         return
 
     def coded(rows, n: int):
@@ -1393,6 +1495,13 @@ def _write_geometry_loops(block, result: RefinementResult, ip: int) -> None:
             "(_pd_proc_ls_special_details)." if result._derived_esds_lost else
             "A value written without su depends on nothing refined, "
             "or is fixed by symmetry.")
+    here = [site.label for site in restated if site.phase_index == ip]
+    if here:
+        details.append(
+            f"A distance or an angle to {', '.join(here)} has no su here. The refined "
+            "one holds the uncertainty of a coordinate that the special position fixes "
+            "(_pd_proc_ls_special_details).")
+    details.extend(f"{note[0].upper()}{note[1:]}." for note in no_room)
     if dropped:
         details.append(f"{dropped} row{'s' if dropped > 1 else ''} whose image "
                        "needs a lattice translation beyond the one-digit symmetry "
@@ -1492,6 +1601,11 @@ def refinement_cif_doc(result: RefinementResult, structure: Structure,
         raise ValueError(f"refinement_cif_doc(): phase_index={phase_index} names no "
                          f"phase; the structure has {len(structure.phases)}, "
                          f"numbered from 0")
+    from ..crystallography.symmetry import refuse_modulation
+
+    for ip, phase in enumerate(structure.phases):
+        if phase_index in (None, ip):
+            refuse_modulation(phase, "a refinement CIF")
     result = _cif_pattern(result, "refinement_cif_doc()")
     if pattern is not None:
         require_matched_axis(pattern, "refinement_cif_doc()", instrument=instrument)
@@ -1505,7 +1619,19 @@ def refinement_cif_doc(result: RefinementResult, structure: Structure,
     not_held = _not_held(result, structure, instrument)
     no_su = [p.path for p in result.parameters
              if p.stderr is None or p.path in not_held]
-    for ip, phase in enumerate(structure.phases):
+    # a site the fit left on a special position with more images than one atom
+    # has there: the file states one atom that holds the same content (#2716)
+    images = {path: m for path, m in images_of_findings(
+        structure, result.diagnostics, not_held).items()
+        if phase_index is None or path.startswith(f"phases.{phase_index}.")}
+    stated, restated = as_one_atom(structure, images)
+    no_su = [p for p in no_su if not any(p in site.fixed for site in restated)]
+    no_su += [p for site in restated for p in site.unknown]
+    fitted = result
+    if restated and result.geometry is not None:
+        fitted = result.model_copy(update={
+            "geometry": _one_atom_geometry(result.geometry, stated, restated)})
+    for ip, phase in enumerate(stated.phases):
         if phase_index not in (None, ip):
             continue
         block = doc.add_new_block(block_name(phase.name, ip, taken))
@@ -1542,12 +1668,12 @@ def refinement_cif_doc(result: RefinementResult, structure: Structure,
         # factors are: the labels a _geom_ loop names are that block's
         # _atom_site labels, and a code is resolved against that block's symop
         # loop.  Nothing is written when the fit produced no table.
-        _write_geometry_loops(block, result, ip)
+        _write_geometry_loops(block, fitted, ip, phase.name, restated)
         if len(doc) == 1:
             # refinement scalars + the pattern loop live on the first block, so
             # a single-phase export is one self-contained block that both
             # read_pdcif (pattern) and structure_from_cif (structure) re-read
-            _write_refinement_metadata(block, result, instrument, structure)
+            _write_refinement_metadata(block, result, instrument, structure, restated)
             # a bank's result carries no 2θ curve and its source no
             # wavelength, so it has no angular pattern loop to write
             if result.two_theta is not None:

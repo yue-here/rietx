@@ -485,6 +485,21 @@ describe("the groups refined in each pattern (WP-2243 task 10)", () => {
     expect(groupNote(g("instrument.background.*", ["c0", "c1"]))).toBe("2 terms");
     expect(groupNote(g("phases.0.cell.*", ["a", "c"]))).toBe("a c");
     expect(groupNote(g("instrument.zero_shift", ["zero_shift"]))).toBe("");
+    expect(groupNote(g("phases.0.atoms.*", ["Cu biso", "O dof 0"]))).toBe("2 values");
+  });
+
+  it("says what a tied value follows", () => {
+    const scale = { member: "scale", rule: "0.1 × CuCr2O4 scale", sources: ["CuCr2O4 scale"] };
+    expect(groupNote({ ...g("phases.1.scale", []), follows: [scale] })).toBe("= 0.1 × CuCr2O4 scale");
+    const a = { member: "a", rule: "0.5 × CuCr2O4 cell a", sources: ["CuCr2O4 cell a"] };
+    expect(groupNote({ ...g("phases.1.cell.*", ["b"]), follows: [a] }))
+      .toBe("b, a = 0.5 × CuCr2O4 cell a");
+    const biso = (m: string) => ({ member: m, rule: "b_all", sources: ["b_all"] });
+    expect(groupNote({ ...g("phases.0.atoms.*", ["O dof 0", "O dof 1"]),
+                       follows: [biso("Cu biso"), biso("O biso")] }))
+      .toBe("2 values, 2 more follow b_all");
+    expect(groupNote({ ...g("phases.0.atoms.*", []), follows: [biso("Cu biso"), biso("O biso")] }))
+      .toBe("follow b_all");
   });
 
   it("drops a ticked group from the held globs and adds an unticked one once", () => {

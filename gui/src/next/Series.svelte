@@ -41,7 +41,8 @@
    * One selected pattern links the tables and the Pattern graph (round 12,
    * calls 2 and 9; `seriespattern.ts`). A row click, ‹ › in the graph's title
    * and ↑ ↓ move it; during a run it follows the pattern being fitted until a
-   * row click, and "Follow the run" resumes. ⌘-click and Shift-click add rows,
+   * row click, and "Follow the run" resumes. Following, the graph keeps the
+   * last finished fit until the next one lands (`graphed`, WP-2430). ⌘-click and Shift-click add rows,
    * and the graph draws their observed patterns together (the maintainer,
    * 2026-12-16; `picked`). The panel hands the frame what
    * the graph draws (`onview`), mid-run too, and the Map the row it marks
@@ -50,14 +51,16 @@
   import { onMount, untrack } from "svelte";
 
   import { api } from "../api";
-  import { asRequest, groupNote, heldAfter, sortByX, type RefinedGroup, type SeriesEntry,
+  import { asRequest, groupNote, heldAfter, sortByX, type FirstFit, type RefinedGroup, type SeriesEntry,
            type SeriesPattern, type SeriesSetup } from "../lib/series";
   import { stageProgress, type EngineEvent, type RunState } from "../lib/stream";
   import type { Step } from "../lib/workflows";
   import { warned } from "../lib/py";
   import type { HelpCorpus } from "../lib/help";
   import { filesNotes } from "../lib/readnotes";
+  import FileRefusal from "../panels/FileRefusal.svelte";
   import ReadNotes from "../panels/ReadNotes.svelte";
+  import { refusalOf, type Refusal } from "../lib/refusal";
   import type { Say } from "./console";
   import {
     answerOf, countText, failedText, failureAt, failureLines, gapAt, largestGap, nameParts, pathName, seriesWarnings, sizedSteps, valueGroups,
@@ -70,7 +73,7 @@
     coordText, pointPads, spanOf, walksOf, withheldLine, type RunProgress,
   } from "./seriesrun";
   import {
-    drawnPlace, loadMember, markedIn, picked, rowsOf, sameMembers, stepped, subText,
+    drawnPlace, followed, loadMember, markedIn, picked, rowsOf, sameMembers, stepped, subText,
     type ListName, type Member, type Selection, type SeriesView,
   } from "./seriespattern";
   import Scans from "./Scans.svelte";
@@ -79,7 +82,8 @@
   import { defaultPlotted, type TrendsView } from "./seriestrends";
   import { escapeDrops } from "../lib/typedbox";
   import {
-    fittingLine, modelText, planText, rangeText, seeds, startedFromAt, walkStart, warningsText,
+    fittingLine, keepsText, modelText, planText, rangeText, seeds, startText, startedFromAt, walkStart,
+    warningsText,
   } from "./seriesfirst";
 
   let {
@@ -137,6 +141,8 @@
   let setup = $state.raw<SeriesSetup | null>(null);
   let patterns = $state.raw<SeriesPattern[]>([]);
   let failure = $state("");
+  /** the last file that was not read, drawn while `failure` is its sentence */
+  let fileRefused = $state.raw<Refusal | null>(null);
   let reading = $state("");
   let carryText = $state("");
   let moreOpen = $state(false);
@@ -154,7 +160,8 @@
   let sel = $state.raw<Selection | null>(null);
   /** the selection moves with the pattern being fitted (call 9) */
   let follow = $state(false);
-  /** a run has ended and its record is being read: the run's list still holds */
+  /** a run's record is being read, at its end, when the run's list still
+   *  holds, or as the panel opens on a series that has run */
   let awaiting = $state(false);
   let fileInput: HTMLInputElement | undefined = $state();
   /** the list and the walk the last run ran over, taken when its record is
@@ -248,7 +255,7 @@
         // a watched series leaves what landed, however it ended
         const read = !!watch || run?.run?.status !== "failed";
         awaiting = read;
-        void load(read).finally(() => (awaiting = false));
+        void load(read);
       }
       wasRunning = now;
     });
@@ -267,16 +274,25 @@
     });
   });
 
+  /** the newest read that asked for the record: only it says the record is in,
+   *  since one begun before a run ended can finish after that run's own began */
+  let recordRead = 0;
   async function load(answer = true) {
+    const mine = answer ? ++recordRead : 0;
     try {
       absorb(await api.series() as SeriesSetup);
       failure = "";
       if (setup?.running) await replay();
       if (setup?.running) await readLanded();
       // while a run is in flight the record is still the run before it
-      else if (answer && setup?.has_result) await loadAnswer();
+      else if (answer && setup?.has_result) {
+        awaiting = true;
+        await loadAnswer();
+      }
     } catch (error) {
       failure = (error as Error).message;
+    } finally {
+      if (mine === recordRead) awaiting = false;
     }
   }
 
@@ -287,7 +303,7 @@
     let p = progress;
     // a watching window's buffer holds the runs before this one too
     const from = watch?.run?.created ?? 0;
-    for (const e of events) if (e.t >= from) p = fold(p, e);
+    for (const e of events) if (e.t >= from && (!e.run || e.run === watch?.run?.id)) p = fold(p, e);
     if (p !== progress) {
       progress = p;
       ran = true;
@@ -438,7 +454,8 @@
       else if (ran) changed = true;
       return true;
     } catch (error) {
-      failure = (error as Error).message;
+      fileRefused = refusalOf(error);
+      failure = fileRefused.message;
       // a later PUT carries this one's list, so only the last reverts it
       if (mine !== sent) return false;
       // the list the server holds is still the series
@@ -485,7 +502,10 @@
           has_sigma: preview.has_sigma,
         });
       } catch (error) {
-        failure = `${file.name}: ${(error as Error).message}`;
+        const { message, said } = refusalOf(error);
+        // the sentence opens with the file's name, unless no reader spoke
+        failure = message.startsWith(file.name) ? message : `${file.name}: ${message}`;
+        fileRefused = { message: failure, said };
         break;
       }
     }
@@ -575,6 +595,8 @@
     void put({ held: heldAsked });
   }
 
+  /** the project's fit was told what its two models do not hold */
+  const told = $derived(!!(setup?.starts_from?.ties || setup?.starts_from?.variables));
   /** The call the Console shows for a run, in the package's words. */
   function callText(): string {
     const x = setup?.has_x ? `x=[...], x_label=${JSON.stringify(axis)}, ` : "";
@@ -582,7 +604,9 @@
     const held = (heldAsked ?? settings?.held ?? [])
       .filter((g) => !setup?.held_unmatched?.includes(g));
     const declare = held.length ? `declare=rx.Declaration(held=${JSON.stringify(held)}), ` : "";
-    return `rx.refine_sequential(patterns, structure, instrument, ${x}`
+    // the fit itself and not its models, so its ties and variables come along
+    // (WP-2430); `first` is what `fitFirst` names
+    return `rx.refine_sequential(patterns, ${ffDone ? "first" : "p.refinement"}, ${x}`
       + `carry=${JSON.stringify(settings?.carry ?? ["*"])}, ${declare}`
       + `direction=${JSON.stringify(settings?.direction ?? "forward")}, labels=[...], ${protocolArgs()}`
       + `${settings?.refit === "stages" ? ", staged=True" : ""})`;
@@ -623,9 +647,11 @@
     failure = "";
     choose("staged", ffAt);
     try {
+      const made = "rx.Refinement(p.refinement.structure, p.refinement.instrument)";
       await onrun({ kind: "series_first" },
-        "rx.Refinement(p.refinement.structure, p.refinement.instrument)"
-        + `.fit(patterns[${ffAt}], ${protocolArgs()})`, null);
+        `first = ${made}; `
+        + (told ? `rx.sequential._constraints_of(p.refinement)(${ffAt}, first); ` : "")
+        + `first.fit(patterns[${ffAt}], ${protocolArgs()})`, null);
     } catch (error) {
       failure = (error as Error).message;
     }
@@ -664,6 +690,9 @@
   /** the staged list holds the files the run fitted, in its places */
   const same = $derived(!ranOver || sameMembers(ranOver.patterns, patterns));
   const drawn = $derived(drawnPlace(sel, hasRun, same, rows.length, patterns.length));
+  /** what the graph draws, which lags the table's mark while following */
+  const graphed = $derived(followed(drawn, running && follow, progress.landed,
+    ranFromFirst ? ffAt : null));
   const markStaged = $derived(markedIn(drawn, "staged", same));
   const markRun = $derived(markedIn(drawn, "run", same));
   const stagedRows = $derived(rowsOf(markStaged));
@@ -725,11 +754,14 @@
     if (ev.shiftKey && !(ev.target as HTMLElement).closest("input")) ev.preventDefault();
   }
 
-  /** ‹ › and ↑ ↓: the next pattern or the one before, in the list drawn. */
-  export function move(delta: number) {
-    if (!drawn) return;
-    const n = drawn.of === "run" ? rows.length : patterns.length;
-    choose(drawn.of, stepped(drawn.index, delta, n));
+  /** ‹ › and ↑ ↓: the next pattern or the one before, in the list drawn. The
+   *  Pattern graph steps from the pattern it draws; Trends and the Map step
+   *  from the one they mark (`marked`), which is ahead of it while following. */
+  export function move(delta: number, marked = false) {
+    const from = marked ? drawn : graphed;
+    if (!from) return;
+    const n = from.of === "run" ? rows.length : patterns.length;
+    choose(from.of, stepped(from.index, delta, n));
   }
 
   // during a run the selection is the pattern being fitted (call 9)
@@ -758,8 +790,8 @@
   const atFailed = $derived(answer ? failureLines(answer, at) : []);
   const atName = $derived(atEntry ? `${atEntry.label}${atX == null ? "" : `, ${coordText(atX, axis)}`}` : "");
   const view = $derived.by((): SeriesView | null => {
-    if (!drawn) return null;
-    const { of, index } = drawn;
+    if (!graphed) return null;
+    const { of, index } = graphed;
     const list = of === "run" ? rows : patterns;
     const p = list[index];
     if (!p) return null;
@@ -780,10 +812,10 @@
                 load: () => wire.then(() => loadMember(() => api.seriesPattern(index, of), !!fit)) },
       name: p.label,
       sub: subText(of === "run" ? xOf(index) : p.x, index, list.length, fit?.rwp ?? own?.rwp,
-                   busyHere, axis, of === "run" && !!failureAt(answer?.failures, index)),
+                   busyHere, axis, of === "run" && !!failureAt(answer?.failures, index), awaiting),
       canPrev: index > 0,
       canNext: index < list.length - 1,
-      together: drawn.also ? rowsOf(drawn).map((k): Member => ({
+      together: graphed.also ? rowsOf(graphed).map((k): Member => ({
         key: `${of}:${k}:${list[k].upload}`, name: list[k].label,
         load: () => wire.then(() => api.seriesPattern(k, of)) })) : [],
     };
@@ -855,6 +887,22 @@
 {#snippet named(path: string, a: SeriesAnswer)}
   {@const n = nameParts(path, a)}
   <span class="named" title={pathName(path, a)}>{#if n.owner}<span class="owner">{n.owner}</span>{" "}{/if}<span>{n.rest}</span></span>
+{/snippet}
+
+<!-- where the values come from, and what comes along beside them (WP-2430) -->
+<!-- Run and Results with no record to show. Before the server has said whether
+     one exists, no sentence is true, so none is drawn. -->
+{#snippet notRun()}
+  {#if setup}<p class="muted empty">{running ? "Running. The results appear when the run ends."
+    : awaiting ? "Reading the results…" : "Not run yet."}</p>{/if}
+{/snippet}
+
+{#snippet startsFrom(first: FirstFit | null)}
+  {#if setup?.starts_from}
+    {@const keeps = keepsText(setup.starts_from)}
+    {startText(setup.starts_from, first)}
+    {#if keeps}<span class="muted keeps">{keeps}</span>{/if}
+  {/if}
 {/snippet}
 
 <div class="steppane">
@@ -936,6 +984,12 @@
         <p class="muted empty">No patterns yet.</p>
       {/if}
       <h3>Walk</h3>
+      {#if setup?.starts_from}
+        <div class="field starts">
+          <span class="label">Starts from</span>
+          <span>{@render startsFrom(ff)}</span>
+        </div>
+      {/if}
       <div class="field">
         <span class="label">Axis</span>
         <input class="axis" value={axis} disabled={!editable} aria-label="What the series coordinate is called"
@@ -960,12 +1014,14 @@
         <table class="free">
           <tbody>
             {#each setup.refined as g (g.glob)}
-              <tr class:off={!editable} onclick={(ev) => {
-                if (editable && !(ev.target as HTMLElement).closest("input")) setRefined(g, isHeld(g)); }}>
-                <td class="ck"><input type="checkbox" checked={!isHeld(g)} disabled={!editable}
+              <!-- a group that only follows a tie has nothing to tick -->
+              {@const own = g.members.length > 0}
+              <tr class:off={!editable} class:tied={!own} onclick={(ev) => {
+                if (own && editable && !(ev.target as HTMLElement).closest("input")) setRefined(g, isHeld(g)); }}>
+                <td class="ck">{#if own}<input type="checkbox" checked={!isHeld(g)} disabled={!editable}
                   aria-label="Refine {g.label} in each pattern"
                   onchange={(ev) => setRefined(g, ev.currentTarget.checked)}
-                  title={isHeld(g) ? `Refine ${g.label} in each pattern` : `Hold ${g.label} in every pattern`} /></td>
+                  title={isHeld(g) ? `Refine ${g.label} in each pattern` : `Hold ${g.label} in every pattern`} />{/if}</td>
                 <td>{g.label}</td>
                 <td class="muted">{groupNote(g)}</td>
               </tr>
@@ -1003,7 +1059,8 @@
         </div>
         {/if}
       </details>
-      {#if failure}<p class="bad">{failure}</p>{/if}
+      {#if fileRefused && fileRefused.message === failure}<FileRefusal refusal={fileRefused} />
+      {:else if failure}<p class="bad">{failure}</p>{/if}
     </div>
     {#if !watch}
     <div class="foot">
@@ -1024,6 +1081,9 @@
       {:else}
         <h3>First fit<span class="nt">{ffPattern.label}{#if ffPattern.x != null}{" "}at {coordText(ffPattern.x, axis)}{/if}</span></h3>
         <dl class="kv">
+          {#if setup?.starts_from}
+            <dt>Starts from</dt><dd>{@render startsFrom(null)}</dd>
+          {/if}
           <dt>Model</dt><dd>{modelText(ff?.phases ?? [], setup?.protocol.mode ?? "rietveld", ff?.intensities)}</dd>
           <dt>Plan</dt><dd>{planText(ff?.plan ?? null, setup?.protocol.n_stages ?? 0)}</dd>
           <dt>2θ</dt><dd>{rangeText(ff?.limits ?? null)}</dd>
@@ -1072,10 +1132,10 @@
     </div>
   {:else if step === 2}
     {#if !ran && !entries}
-      <div class="body" bind:this={body}><p class="muted empty">Not run yet.</p>
+      <div class="body" bind:this={body}>{@render notRun()}
         {#if failure}<p class="bad">{failure}</p>{/if}</div>
       {#if !watch}<div class="foot">
-        <button disabled={!editable || few} onclick={start} title="Fit every pattern in order">Run series</button>
+        <button disabled={!editable || few || awaiting} onclick={start} title="Fit every pattern in order">Run series</button>
       </div>{/if}
     {:else}
       <div class="body" bind:this={body}>
@@ -1142,10 +1202,10 @@
     {/if}
   {:else if step === 3}
     {#if !answer}
-      <div class="body" bind:this={body}><p class="muted empty">{running ? "Running. The results appear when the run ends." : "Not run yet."}</p>
+      <div class="body" bind:this={body}>{@render notRun()}
         {#if failure}<p class="bad">{failure}</p>{/if}</div>
       {#if !watch}<div class="foot">
-        <button disabled={!editable || few} onclick={start} title="Fit every pattern in order">Run series</button>
+        <button disabled={!editable || few || awaiting} onclick={start} title="Fit every pattern in order">Run series</button>
       </div>{/if}
     {:else}
       {@const a = answer}
@@ -1319,6 +1379,16 @@
     color: var(--muted);
   }
 
+  /* its second line sits under the first, clear of the label */
+  .field.starts {
+    flex-wrap: nowrap;
+    align-items: baseline;
+  }
+
+  .keeps {
+    display: block;
+  }
+
   /* as wide as the carried-over globs' box, so "Temperature (K)" shows whole */
   input.axis {
     width: 20ch;
@@ -1347,7 +1417,8 @@
     cursor: pointer;
   }
 
-  .free tr.off {
+  .free tr.off,
+  .free tr.tied {
     cursor: default;
   }
 

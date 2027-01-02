@@ -60,7 +60,7 @@ A backend whose optional dependency is missing raises `ImportError` with the ins
 | `"lebail"` | extracted from the data between solves | the same fit from a cell and widths already close, for a comparison with a program that uses Le Bail |
 
 For a fit with no structure, start with `"pawley"`.
-A Le Bail fit needs a cell and peak widths near the answer, and it ends at a higher Rwp than Pawley on the same pattern ([Le Bail against Pawley](le-bail.md#le-bail-against-pawley)).
+A Le Bail fit needs a cell and peak widths near the answer, and more starts are lost than with Pawley ([Le Bail against Pawley](le-bail.md#le-bail-against-pawley)).
 
 Le Bail and Pawley fix every atom parameter, every phase scale and every texture coefficient, because the data do not constrain them in those modes.
 The emission-line weights and a wavelength refine in both modes: the doublet's ratio is a shape the per-reflection intensities cannot absorb.
@@ -259,7 +259,7 @@ Any other stage's stop is in `StageResult.status` and the printed summary alone,
 - `Stage.strain_seed` puts a freed Stephens block on a small isotropic microstrain, in ppm of ΔM/M, and has two jobs. It starts an all-zero block: those coefficients can go negative, so `Stage.seed` does not reach them, and at zero the square root in their width law has unbounded slope. And under the default LM driver it is where a block that starts the stage outside the positivity cone is moved, since LM holds the cone only from a start inside it. A stage that names no `strain_seed` moves such a block to 1000 ppm. `StageResult.strain_start_moved` records the move.
 
 `Stage.lebail_cycles` caps the Le Bail cycles run before and after each solve, and `Stage.lebail_tol` ends them early ([the stop](../theory/forward-model.md#le-bail-mode)).
-At `0.0` exactly `lebail_cycles` plain cycles run.
+At `0.0` exactly `lebail_cycles` cycles of an older rule run, which drops the counts below the background.
 `StageResult.lebail_cycles_run` and `StageResult.lebail_settled` record what ran. A cut in the last stage warns `LEBAIL_CYCLES_AT_CAP`.
 `Stage.restraint_weight_scale` weights the restraints against the data for the stage ([How to restrain a bond length or an angle](../guides/restrain.md)).
 `Stage.window_slack_deg` replaces each window's default margin. `StageResult.window_refit_loss` marks a re-solve.
@@ -316,6 +316,8 @@ spec.stages.pop()
 assert spec.preset_name() is None
 ```
 
+A preset's cell stage also frees the vector of a modulated phase, so on a project with one, pass `modulated=True`: a plan that leaves that vector out is then a plan of its own.
+
 The GUI's plan editor labels its menu this way, and the text document prints `plan mccusker_default` in place of five stage lines.
 
 ## Stage results
@@ -339,6 +341,7 @@ for stage in result.stages:
 | `StageResult.ftol` | the tolerance it ran at; `None` is the solver default |
 | `StageResult.shift_over_esd_tol` | the shift test it ran, as a fraction of each esd; `None` when it ran none ([The shift test](stopping.md#the-shift-test)) |
 | `StageResult.shift_over_esd` | the largest shift over its esd the shift test last read, the number it compared with `shift_over_esd_tol`; `None` when it ran none |
+| `StageResult.predicted_chi2_reduction` | how much further that same step was predicted to lower χ², as a fraction of χ²; `None` when it ran no shift test, or in a result from before 1.16 ([The shift test](stopping.md#the-shift-test)) |
 | `StageResult.n_constraint_truncations` | steps the `lm` driver held on a linear inequality |
 | `StageResult.n_degenerate_cell_probes` | trial cells the residual refused for zero or negative volume |
 | `StageResult.n_lapack_fallbacks` | LAPACK calls repeated with a second driver after the first failed to converge, the same answer by another route |
@@ -464,7 +467,8 @@ At 50σ the phase read 3.7σ at the answer, and the cell stayed where it started
 Each such step crossed an inequality when solved for the bounds alone, and was solved again over the bounds and the inequalities together.
 The inequalities are the Stephens strain cone, texture positivity, the Gaussian and Lorentzian width floors, and a tied parameter's own bounds.
 The count is 0 under `solver="trf"`, which has no inequalities.
-Nonzero in the last stage, it also raises [`CONSTRAINT_ACTIVE`](diagnostics-refinement.md#constraint_active), because the answer sits on or near a constraint.
+It counts the search, rejected steps included, so a nonzero count does not say that the answer sits on a constraint.
+Where the last stage's answer does, [`CONSTRAINT_ACTIVE`](diagnostics-refinement.md#constraint_active) says so.
 
 `StageResult.n_degenerate_cell_probes` counts trials, never the answer.
 `Cell` declares no bounds, so a poorly determined cell stage can reach a zero- or negative-volume metric while searching.
@@ -500,7 +504,7 @@ instrument.zero_shift ~ instrument.geometry.sample_displacement (ρ=-0.997)
 | `GuardFinding.paths` | the parameters it is about |
 | `GuardFinding.value` | the headline number, or `None` |
 | `GuardFinding.message` | the rendered finding; `str(finding)` returns it |
-| `GuardFinding.detail` | a clause a bound finding adds to its diagnostic, empty on every other kind |
+| `GuardFinding.detail` | a clause with further evidence that some kinds add to their diagnostic, empty on the others |
 | `GuardFinding.limit` | the bound that held the parameter, such as `("lower", 0.0)`, on a bound finding only |
 | `GuardFinding.bank` | `True` on a hump finding, which only a time-of-flight bank gives and which is stated in µs; `None` on every other kind |
 
@@ -510,6 +514,7 @@ Each kind has one constructor:
 |---|---|---|---|
 | `GuardFinding.correlation` | `HIGH_CORRELATION` | two free parameters correlate above the plan's `correlation_guard`; pairs that share a parameter are one finding | ρ of the strongest pair |
 | `GuardFinding.flat_direction` | `FLAT_DIRECTION` | a correlated pair reaches \|ρ\| = 1.000 to the three decimals the message prints, so the data do not separate them; grouped the same way | ρ of the strongest pair |
+| `GuardFinding.march_flat` | `FLAT_DIRECTION` | a refined March-Dollase r stands at 1 in a cubic phase, where the pattern does not change with it to first order | `None` |
 | `GuardFinding.discarded_direction` | `COVARIANCE_DIRECTION_DISCARDED` | three or more parameters share a direction the covariance solve discards, which no pairwise correlation shows, so none of them has an esd | the number of directions |
 | `GuardFinding.at_bound`, `GuardFinding.tied_at_bound` | `BOUND_HIT`, or `FLOOR_HIT` on a lower bound at 0 | a bound carried load at the answer, on a free or a tied parameter | the residual's cosine with the column, or `None` |
 | `GuardFinding.constraint_active` | `CONSTRAINT_ACTIVE` | an inequality holds it, as Γ<sub>G</sub>² ≥ 0 | `None` |

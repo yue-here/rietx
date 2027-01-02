@@ -17,6 +17,8 @@
  */
 import { leafName, type ParamRow } from "./table";
 import { atomBase, atomIndex, splitAtom } from "./atompath";
+import { formatHkl } from "./peaks";
+import { plainFigures } from "./numslot";
 
 export interface PhaseInfo {
   name: string;
@@ -26,6 +28,8 @@ export interface PhaseInfo {
   ties?: Record<string, string>;
   /** the setting's fixed angles, `{alpha: 90, beta: 90, gamma: 120}` */
   fixed_angles?: Record<string, number>;
+  /** March-Dollase's axis, the hkl of the plane the grains lie on */
+  axis?: readonly number[] | null;
   atoms: Array<{ label: string; species: string }>;
 }
 
@@ -63,6 +67,14 @@ export interface Line {
   label: string;
   /** the slot column this row's number shares */
   column: string;
+  /** a fact of the row's that is no parameter, drawn where a unit is */
+  note?: string;
+  /** what the row shows is `factor` times its parameter, as a free U^ij
+   *  element is (`AdpCell`); 1 where absent */
+  factor?: number;
+  /** the parameter this row stands for, whose unit and help it takes: a strain
+   *  direction is drawn as the coefficient that names it */
+  as?: ParamRow;
 }
 
 export interface Fold {
@@ -80,6 +92,18 @@ export interface Group {
   fold?: Fold;
   /** a group drawn without its rows (the background's coefficients) */
   summary?: string;
+  /** the group is one member of `Instrument.extra_components`, whose head
+   *  carries the menu that deletes it */
+  component?: Component;
+}
+
+/** One broad background peak or extra peak (WP-2378). */
+export interface Component {
+  /** its place in `Instrument.extra_components`, which its paths carry */
+  index: number;
+  kind: "hump" | "peak";
+  /** `Extra peak at 31.2°` */
+  title: string;
 }
 
 export interface AtomCell {
@@ -194,6 +218,68 @@ export function cellFoldText(ties: Record<string, string> = {},
   }
   for (const [value, names] of byValue) parts.push(`${names.join(" = ")} = ${value}°`);
   return parts.join(", ");
+}
+
+const SUBSCRIPTS = "₀₁₂₃₄₅₆₇₈₉";
+
+/** `s400` as the literature writes it, S₄₀₀. */
+const strainName = (path: string): string =>
+  leaf(path).replace(/^s/, "S").replace(/\d/g, (d) => SUBSCRIPTS[Number(d)]);
+
+/** The anisotropic strain as one group (WP-2378). The rows that refine are the
+ *  directions the symmetry allows, and each goes by the first coefficient that
+ *  is a multiple of it alone. The other coefficients fold into one line in the
+ *  cell's notation, `S₄₀₀ = S₀₄₀, S₃₁₀ = S₁₃₀ = 2S₄₀₀`, read off the server's
+ *  own ties. `kept` is what the filter shows of `all`. */
+function strainGroup(key: string, all: readonly ParamRow[], kept: readonly ParamRow[]): Group {
+  const parts = all.filter((r) => !r.path.includes(".dof."));
+  const termsOf = (r: ParamRow) => (r.tie?.terms ?? []).filter(([, c]) => c !== 0);
+  const own = new Map<string, { row: ParamRow; factor: number }>();
+  for (const unit of [true, false]) {
+    for (const r of parts) {
+      const terms = termsOf(r);
+      if (terms.length !== 1 || own.has(terms[0][0]) || (unit && terms[0][1] !== 1)) continue;
+      own.set(terms[0][0], { row: r, factor: terms[0][1] });
+    }
+  }
+  const shown = new Set(kept.map((r) => r.path));
+  const lines = kept.filter((r) => r.path.includes(".dof.")).map((r): Line => {
+    const o = own.get(r.path);
+    return { ...line(r, o ? strainName(o.row.path) : leafName(r.path), key),
+             ...(o ? { as: o.row } : {}), ...(o && o.factor !== 1 ? { factor: o.factor } : {}) };
+  });
+  // a coefficient that names a direction is that direction's row, and stands
+  // for it where a filter kept the coefficient alone
+  const naming = new Set([...own.values()].map((o) => o.row.path));
+  for (const [dof, o] of own) {
+    if (!shown.has(dof) && shown.has(o.row.path)) lines.push(line(o.row, strainName(o.row.path), key));
+  }
+  const hidden = kept.filter((r) => !r.path.includes(".dof.") && !naming.has(r.path));
+  const relation = (r: ParamRow) => {
+    const terms = termsOf(r);
+    if (!terms.length) return "0";
+    return terms.map(([dof, c], n) => {
+      const o = own.get(dof);
+      const text = `${factor(c / (o?.factor ?? 1))}${o ? strainName(o.row.path) : leafName(dof)}`;
+      return n === 0 ? text : text.startsWith("−") ? ` − ${text.slice(1)}` : ` + ${text}`;
+    }).join("");
+  };
+  const equal = new Map<string, string[]>();
+  for (const r of hidden) {
+    const to = relation(r);
+    equal.set(to, [...(equal.get(to) ?? []), strainName(r.path)]);
+  }
+  // a row's own equals first and read from it, as the cell's `a = b` does;
+  // zeros last
+  const heads = new Set(lines.map((l) => l.label));
+  const place = (to: string) => (heads.has(to) ? 0 : to === "0" ? 2 : 1);
+  const text = [...equal].sort(([a], [b]) => place(a) - place(b))
+    .map(([to, names]) => (heads.has(to) ? [to, ...names] : [...names, to]).join(" = "));
+  const g = group(key, "Stephens strain", lines, [...kept]);
+  if (hidden.length) {
+    g.fold = { text: text.join(", "), lines: hidden.map((r) => line(r, strainName(r.path), key)) };
+  }
+  return g;
 }
 
 function leaf(path: string): string {
@@ -454,7 +540,18 @@ function phaseSection(i: number, rows: ParamRow[], info: TreeInfo): Section {
   });
   atomRows.forEach((r) => placed.add(r.path));
   const rest = kept.filter((r) => !placed.has(r.path));
-  const extra = families(rest, prefix, info);
+  const strain = `${prefix}microstrain.`;
+  const extra = families(rest.filter((r) => !r.path.startsWith(strain)), prefix, info);
+  for (const it of extra) {
+    if (it.kind === "row" && it.row.path === `${prefix}preferred_orientation.r` && pinfo?.axis) {
+      it.note = `axis ${formatHkl(pinfo.axis)}`;
+    }
+  }
+  const strained = rest.filter((r) => r.path.startsWith(strain));
+  if (strained.length) {
+    groups.push(strainGroup(strain.slice(0, -1), rows.filter((r) => r.path.startsWith(strain)),
+                            strained));
+  }
   items.push(...extra.filter((it) => it.kind === "row"));
   items.push(...groups, ...extra.filter((it) => it.kind !== "row"));
   const table = atomTable(i, atomRows, info);
@@ -463,6 +560,45 @@ function phaseSection(i: number, rows: ParamRow[], info: TreeInfo): Section {
     key: `phases.${i}`, kind: "phase", title: phaseTitle(pinfo?.name, i),
     spaceGroup: pinfo?.space_group ?? "", system: pinfo?.crystal_system ?? "", items,
   };
+}
+
+const COMPONENT = /^instrument\.extra_components\.(\d+)\.(\w+)$/;
+/** Each kind's rows. `COMPONENT_FIELDS` in `schemas/instrument.py` has the fields,
+ *  and only a broad background peak has a `position`. */
+const COMPONENT_TITLES = { hump: "Broad background peak", peak: "Extra peak" };
+const COMPONENT_ROWS: Record<string, string> = {
+  position: "2θ", center: "2θ", height: "Height", area: "Area", fwhm: "Width", eta: "Mixing" };
+
+/** The broad background peaks and extra peaks in the table, each named by its
+ *  kind and its place in the pattern. */
+export function componentsOf(rows: readonly ParamRow[]): Component[] {
+  return rows.flatMap((r) => {
+    const m = COMPONENT.exec(r.path);
+    if (!m || (m[2] !== "position" && m[2] !== "center")) return [];
+    const kind = m[2] === "position" ? "hump" as const : "peak" as const;
+    return [{ index: Number(m[1]), kind,
+              title: `${COMPONENT_TITLES[kind]} at ${plainFigures(r.value, 5)}°` }];
+  });
+}
+
+/** `path` once component `index` is deleted: null for its own, and one place up
+ *  for each after it (`gui/instrument_features.py:without_component`). */
+export function withoutComponent(path: string, index: number): string | null {
+  const m = COMPONENT.exec(path);
+  if (!m || Number(m[1]) < index) return path;
+  return Number(m[1]) === index ? null : path.replace(/\d+/, String(Number(m[1]) - 1));
+}
+
+/** One group for each, its rows under its own name. The table numbers them by
+ *  place, so a family's rows alone would mix one peak's numbers with another's. */
+function componentGroups(rows: readonly ParamRow[], kept: readonly ParamRow[]): Group[] {
+  return componentsOf(rows).flatMap((component) => {
+    const key = `instrument.extra_components.${component.index}`;
+    const members = kept.filter((r) => r.path.startsWith(`${key}.`));
+    if (!members.length) return [];
+    const lines = members.map((r) => line(r, COMPONENT_ROWS[leaf(r.path)] ?? leafName(r.path), key));
+    return [{ ...group(key, component.title, lines, members), component }];
+  });
 }
 
 function instrumentSection(rows: ParamRow[], info: TreeInfo): Section {
@@ -492,6 +628,10 @@ function instrumentSection(rows: ParamRow[], info: TreeInfo): Section {
       groups.push(group(key, spec.title, titledLines(members, info, key), members));
     }
   }
+  // after the background, which a broad peak is a part of
+  const components = componentGroups(rows, kept);
+  components.forEach((g) => g.lines.forEach((l) => placed.add(l.row.path)));
+  groups.splice(groups.some((g) => g.key === `${prefix}background`) ? 1 : 0, 0, ...components);
   const extra = families(kept.filter((r) => !placed.has(r.path)), prefix, info);
   items.push(...extra.filter((it) => it.kind === "row"), ...groups,
              ...extra.filter((it) => it.kind !== "row"));

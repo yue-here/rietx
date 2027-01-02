@@ -1,6 +1,6 @@
 # series — a series a scientist can predict and drive
 
-**Opened 2026-11-16** by the maintainer, in a chat on series design rules ("separate
+**Opened 2026-11-16, completed 2027-01-01** ([§ Closed](#closed-2027-01-01)). Opened by the maintainer, in a chat on series design rules ("separate
 milestones, one for parametric, one for series"). The block 23xx is claimed for it.
 [`../ROADMAP.md`](../ROADMAP.md) § series carries the short prose, and the WP index lists
 the rows.
@@ -12,7 +12,7 @@ are the session's wording. On 2026-11-18 a later session proposed four correctio
 corrections in chat ("Make them"), which ends the draft.
 
 Narrative about the WPs below goes to the record of the release in flight,
-[v1.15](v1.15.md) today, as for every other WP (protocol rule 5).
+[v1.16](v1.16.md) today, as for every other WP (protocol rule 5).
 
 ## Scope
 
@@ -121,6 +121,9 @@ which. "Accepted" records the maintainer's answer in chat on 2026-11-16.
   (unmeasured, and not buildable before WP-2103). This answers WP-2081 question 1 with its
   option a. What would reopen it: a measurement showing the common-value route correct and
   affordable on real ramps.
+  **Superseded 2026-12-23** (WP-2341, PR #2464, approved by Yue): a series call with no plan
+  now refines what the caller set to refine, and raises where nothing is set.
+  `mccusker_default` is a plan the caller names.
 - **`SEQUENTIAL_WIDTH_GROWTH` is removed** (maintainer, 2026-11-16: "Remove"). The warning
   fired when a phase width reached 3× its first measured value, GoF had doubled and the
   growth exceeded 3 esds, on three unaudited constants. The width trajectory and each
@@ -253,6 +256,123 @@ corrections on 2026-11-18 (WP-2081's log). Rwp is reported and is no part of any
   give one route for the typical temperature series. Each skill trap names a source outside
   rietx's own runs. A page in the manual's Switching tab takes a user from another
   program's sequential mode to a first series.
+
+## The acceptance rows, measured 2026-12-31
+
+Run by a Claude session on `main` at `534f4ba3c5` (1.16.0.dev0, Windows x86-64, Python 3.12,
+numpy with the compiled kernels). Rows 4, 5 and 6 are met. Rows 1, 2, 3 and 7 are not met as written: 2 and 3 miss by an
+amount too small to matter to a user. Row 1 misses because its bar is itself a solver-stop gap,
+and by several esd on the weakly scattering CuO impurity. Row 7 misses on one clause that
+another WP owns. The session first read 2 and 3 as met with a reservation. A blind check held
+them to their wording, and the record follows it. No row waits for data held on another
+machine. The scripts are in [`../wp/2081-batch/`](../wp/2081-batch/), and their printed reports
+are in [`close-2026-12-31.txt`](../wp/2081-batch/close-2026-12-31.txt) beside them.
+
+| Row | Verdict | The number |
+|---|---|---|
+| 1. A series equals its patterns fitted alone | **not met as written** | the gap passes the bar on 6 of 7 LaB6 patterns and 16 of 17 CuCr2O4 patterns; it is under 0.08 esd for every value but the CuO impurity's, which reach 3.8 esd |
+| 2. A fixed value stays fixed | zero shift **met**; cell **not met as written**, by 0.04 ppm | zero shift 0.007974° on every pattern and attempt; cell -1.75, -2.04, -1.94 and -2.00 ppm from the truth |
+| 3. A common parameter gives honest esds | zero shift **met**; cell **not met as written** on one pattern of seven, inside the sampling error | common zero shift within 2 esd on 149 of 150 replicates; standard deviation of the cell error over its esd, all patterns together, 0.727 common and 0.721 refined per pattern |
+| 4. A real ramp with a known answer | **met**, after a correction to the pages | every documented route closes b and c between 111.4 and 122.7 K |
+| 5. No tuned threshold over a fit metric | **met** | read from the audit table: every series action and code is the physics', the caller's, or carries an approval |
+| 6. The series call refuses what it cannot honour | **met** | `tests/test_declaration.py` passes; the message names `rietx.refine_joint` |
+| 7. The documentation agrees with itself | **not met as written** | one route on every page after this change; 12 of the 43 rows in the skill's series page name no outside source |
+
+**Row 1.** `measure_rule3.py` fits each pattern in the chain, then alone from the caller's
+models, then alone three more times from start values moved at random. The bar is the gap
+between the first two fits made alone. It was fixed before any number was read. Two plans ran
+on each ramp: `mccusker_default` and `series_sample_refine`.
+
+| Ramp and plan | Values inside the bar | Largest cell gap, main phase | Largest gap outside CuO |
+|---|---|---|---|
+| LaB6, `mccusker_default` | 66 of 91 | 1.0e-8 Å | 0.067 esd (U) |
+| LaB6, `series_sample_refine` | 29 of 77 | 3.8e-8 Å | 0.070 esd (scale) |
+| CuCr2O4, `mccusker_default` | 81 of 391 | 3.0e-6 Å | 0.034 esd (background) |
+| CuCr2O4, `series_sample_refine` | 99 of 425 | 7.1e-6 Å | 0.033 esd (background) |
+
+The first pattern of each ramp is left out of the counts, since the chain fits it alone. The
+gap is where the solver stopped. A fit stops once its next step is under 0.1 esd in every
+parameter (`PlanSpec.shift_over_esd_tol`, ruled 2026-11-27, WP-2317), and a chain and a fit
+made alone stop on different sides of the minimum. With a tighter stop the largest LaB6 gap
+falls from 0.070 to 0.0015 esd. The bar falls with it, because it is a gap between two stopped
+fits too, and the row still fails on 5 of 7 patterns or more. The tight setting was not run to
+the end on CuCr2O4. The CuO impurity is a separate case. Its cell is poorly determined by these
+patterns: fits made alone from moved starts differ from each other by up to 0.0085 Å in b, and
+the chain differs from them by up to 0.0068 Å. A row that would test rule 3 needs a bar in the
+quantity's own esd. DESIGN Rule 5 *Arithmetic accuracy* reads an error that way. Changing the
+row is the maintainer's.
+
+**Row 2.** `measure_cold_rung.py` gained an arm in which all three attempts at the restarted
+pattern finish. The declared zero shift is the same double on each. The cell's offset is the
+first pattern's calibration error, carried to every pattern. Two of the four offsets are over 2
+ppm, by 0.04 and 0.002 ppm. They equal the values recorded when WP-2300 closed, and the
+regression test allows 3 ppm. The defect the row was written for is fixed: the restarted
+pattern was 546 ppm off.
+
+**Row 3.** `measure_common.py`, 150 noise replicates of the 7-pattern ramp. The common zero
+shift averages 0.0080004° against a truth of 0.008°. Pattern by pattern, the cell error over
+its esd has a standard deviation of 0.69 to 0.76 with the terms common and 0.68 to 0.76 with
+them refined on every pattern. The first pattern reads further from 1 when common, by 0.034
+with a sampling error of 0.051, so no real loss is shown. The row states no allowance for
+sampling, so it fails there. With the terms fixed at pattern 0's fitted values the figure is
+1.82 to 2.01, so those esds are half of what they should be. Both honest arms sit under 1
+because the esds carry a factor of 1.27 for serial correlation that independent noise does not
+need. The common fit's cell esd is 0.63 ppm against 1.22 ppm.
+
+**Row 4.** `measure_ramp_routes.py` ran the documented routes: the instrument held from its
+`.prm`, calibrated on the sharpest pattern (with and without the axial stage), and refined on
+every pattern; the first and last of those again from the hot end; and two joint fits, one with
+a common zero shift and one with a common profile too. In the second, U, X and Y were held by
+the package because the specimen widths beside them were free, so it shared the zero shift, V
+and W. One more run failed. An instrument read from a file loads fixed (WP-2341), and
+`mccusker_default` frees no specimen width, so a reader who followed the guide with a `.prm`
+got a series with no width free at all. On it b and c never meet: they are still 0.0027 Å apart
+at 288.7 K. `HOLD_BLOCKED_PLAN` names the fixed terms on every pattern. The guide, the
+Switching page and the skill now say to give the terms back first. The joint fits have the same
+trap: a term loaded fixed stays fixed under `shared=`.
+
+**Row 5.** The three moment codes and their 3σ cut stand as the row says.
+`SeriesEntry.floored`, the retries, the step over a failed pattern and `SeriesEntry.carried`
+are tier 3 with approvals dated 2026-11-03 to 2026-12-24. The last rests on Hamilton's test at
+0.05, a conventional level. `reseed_factor` and `first_rung_factor` are off unless the caller
+sets them.
+
+**Row 7.** The guide, the manual, the Switching page and the skill each give the route
+calibrate, hold, `series_sample_refine`. Four wordings were corrected here: the guide sent a
+reader with no standard away from calibrating on the sharpest pattern, the page on fixing a
+parameter used a hook where `declare=` does the job, the tutorial did not say why it departs
+from the route, and the `.prm` trap above. The clause on the skill's sources is WP-2008's work,
+where `UNSOURCED_CLAIMS` in `tests/test_skill.py` counts the 12 rows and may only fall.
+
+### What stays open, and where
+
+| Item | Owner |
+|---|---|
+| [WP-1420](../wp/1420-a-held-phase-re-enters-or-says-it-cannot.md), a held phase gets back in (#267, #1402, #1439) | settled into this milestone 2026-11-22, header still `unscheduled`; what is left waits on WP-1419 |
+| [WP-1453](../wp/1453-both-directions-name-the-lower-cost.md), the two directions compared by cost (#1556 §§ 2 and 4) | the same; the cost field shipped, and its option 2 waits on a ruling with #1402 |
+| moment records (#1411) and width growth of a vanishing phase (#1212) | WP-2004 and WP-2073 |
+| a residual stack and replicate lack of fit (#1218) | WP-2074 (closed) and WP-1325's parked list |
+| screenshots of the series view (#1397) | WP-1317 |
+| rigid bodies in a series (#1558) | WP-1811, rigid-bodies |
+| an equation fitted to a trajectory (#1489) | WP-2106, parametric |
+| a kernel over the pattern coordinates | WP-1963, not started, until a real series needs it |
+
+### Closed 2027-01-01
+
+**Ruled by Yue 2027-01-01** (chat, answering "A"): the milestone closes with rows 1, 2, 3 and 7
+recorded as missed, and no row is rewritten. The other options were to restate row 1 in esds so
+that it passes, and to keep the milestone open until all seven rows pass. Each miss stands, for
+these reasons:
+
+- **Row 1.** The bar is the gap between two stopped fits, so it is solver noise. Every value agrees
+  within 0.08 esd but those of the CuO impurity, which fits of one pattern alone do not agree on
+  either.
+- **Row 2.** The cell is 2.04 ppm from the truth against 2. It was 546 ppm before the work.
+- **Row 3.** One pattern of seven misses by 0.034, inside the sampling error of 0.051.
+- **Row 7.** The 12 skill rows with no outside source are WP-2008's work.
+
+WP-1420 and WP-1453 stay `unscheduled` (settled by Claude 2027-01-01, checked blind: Claude had
+moved them here, and their headers never followed).
 
 ## Not in scope
 

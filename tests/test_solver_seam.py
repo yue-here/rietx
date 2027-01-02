@@ -13,7 +13,7 @@ import pytest
 
 from rietx import Instrument, JointRefinement, Refinement, refine
 from rietx.optimize.least_squares import SOLVERS
-from rietx.schemas.plan import CLOSING_WINDOW_TOL
+from rietx.schemas.plan import CLOSING_WINDOW_TOL, PREDICTED_CHI2_REDUCTION_TOL
 from tests.test_refine_synthetic import (
     TRUE_A,
     TRUE_ZERO,
@@ -118,7 +118,8 @@ def test_sequential_takes_the_solver(pattern):
 
 
 def test_constraint_active_diagnostic_units():
-    """`CONSTRAINT_ACTIVE` fires iff the answer-producing stage truncated.
+    """`CONSTRAINT_ACTIVE` fires where the answer-producing stage truncated
+    and did not record that it let go (``test_gaussian_width_floor`` has that).
 
     The counter's semantics: the only signal that a declared linear-inequality
     constraint was *active* rather than merely present (WP-0601 → WP-0602).
@@ -338,6 +339,7 @@ def _spy_least_squares(monkeypatch):
         calls.append({"driver": "lm", "max_nfev": kwargs.get("max_nfev"),
                       "ftol": kwargs.get("ftol"), "xtol": None, "gtol": None,
                       "shift_tol": kwargs.get("shift_tol"),
+                      "fall_tol": kwargs.get("fall_tol"),
                       "n_par": len(res.x), "nfev": int(res.nfev),
                       "njev": int(res.njev), "status": int(res.status)})
         return res
@@ -420,6 +422,9 @@ def test_the_shift_test_reaches_the_driver_on_the_endpoints_alone(pattern, monke
     assert [c["shift_tol"] for c in calls] == plan.stage_shift_tols()
     assert [c["shift_tol"] for c in calls][-2:] == [plan.shift_over_esd_tol] * 2
     assert {c["shift_tol"] for c in calls[:-2]} == {None}
+    # and what holds it back arrives beside it (#2721)
+    assert all((c["fall_tol"] == PREDICTED_CHI2_REDUCTION_TOL) == (c["shift_tol"] is not None)
+               for c in calls)
     assert [s.shift_over_esd_tol for s in result.stages] == plan.stage_shift_tols()
 
     calls.clear()

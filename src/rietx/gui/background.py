@@ -46,6 +46,15 @@ band undetermined at every channel is ``"unmeasured"``. The computed band
 is linearised at the current values, so before a fit converges it describes
 the curvature there and nothing more.
 
+**The curve comes first** (``band=0``, :func:`curve_answer`, WP-2431). The band
+needs the compiled model, 50-270 ms on the shipped patterns, and the curve needs
+only the background's own block. So the graph asks for the curve alone when it
+changes and for the whole answer after it. The two compute the curve through the
+same three functions (``forward.compile_background``,
+``background_component_paths`` and ``background_curve``) on the same channels, so
+they are equal bit for bit. The first answer says ``band_pending`` and carries
+none of the band's facts.
+
 The answers are cached per working state on ``gui.preview``'s key, one per
 set of pending holds, so a hold, a vary change or a λ edit, each of which moves
 the head, recomputes them, and a chip pressed and released costs one band.
@@ -77,10 +86,16 @@ from typing import Any
 import numpy as np
 
 from ..background.models import manual_design_matrix
+from ..model.forward import (
+    background_component_paths,
+    background_curve,
+    compile_background,
+)
 from ..optimize.background_band import background_columns, background_esd
 from ..optimize.least_squares import _make_jacobian, _make_residual
 from ..optimize.statistics import count_free_parameters
 from ..params.vector import is_literal_path
+from ..schemas.pattern import require_two_theta
 from ..viz.packed import Packed
 from . import preview
 
@@ -296,6 +311,47 @@ def band_esd(model, table) -> tuple[np.ndarray | None, dict[str, Any]]:
     return curve.esd, facts
 
 
+def _packed(project, head: str | None, holds: tuple[str, ...],
+            arrays: dict[str, np.ndarray], sigma: np.ndarray,
+            facts: dict[str, Any]) -> Packed:
+    """Either answer: the header's own rows and points round the arrays."""
+    terms = _terms(project)
+    header = {"head": head, "pending_holds": list(holds),
+              **_kind(project.refinement.instrument, terms),
+              "terms": terms, **facts}
+    if header["kind"] != "manual":
+        # what the Type switch sends, so Python owns the construction
+        header["manual_seed"] = manual_seed(arrays["two_theta"],
+                                            arrays["y_background"], sigma)
+    return Packed(header, arrays)
+
+
+def curve_answer(project, hold: list[str] | None = None) -> Packed:
+    """The background curve at the working values, with no compile and no band.
+
+    A pending hold moves no value, so it moves no curve; it is named in the
+    answer and checked by the band's.
+    """
+    data, r = project.data, project.refinement
+    require_two_theta(data, "the background curve", instrument=r.instrument)
+    mask = project.fitted_mask()
+    tt, y_obs, sigma = data.tt()[mask], data.y()[mask], data.sig()[mask]
+    if not len(tt):
+        raise ValueError("no points remain in the fit range")
+    table = _free_table(project)
+    paths, design, fixed, _, sigma = compile_background(
+        r.instrument.background, tt, float(tt[0]), float(tt[-1]), sigma=sigma)
+    y_bkg = background_curve(tt, paths, design, fixed,
+                             background_component_paths(r.instrument),
+                             table.decode(table.x0()))
+    arrays = {"two_theta": np.asarray(tt, dtype=np.float64),
+              "y_obs": np.asarray(y_obs, dtype=np.float64),
+              "y_background": np.asarray(y_bkg, dtype=np.float64)}
+    return _packed(project, r._head_id, tuple(sorted(set(hold or ()))), arrays,
+                   np.asarray(sigma, dtype=np.float64),
+                   {"band_pending": True, "band_absent": None})
+
+
 def answer(project, hold: list[str] | None = None) -> Packed:
     """The packed answer to ``GET /api/background``; the module docstring has it."""
     holds = tuple(sorted(set(hold or ())))
@@ -333,14 +389,7 @@ def answer(project, hold: list[str] | None = None) -> Packed:
               "y_background": y_bkg}
     if esd is not None:
         arrays["band_esd"] = esd
-    terms = _terms(project)
-    header = {"head": state[0], "pending_holds": list(holds),
-              **_kind(project.refinement.instrument, terms),
-              "terms": terms, **facts}
-    if header["kind"] != "manual":
-        # what the Type switch sends, so Python owns the construction
-        header["manual_seed"] = manual_seed(arrays["two_theta"], y_bkg, sigma)
-    packed = Packed(header, arrays)
+    packed = _packed(project, state[0], holds, arrays, sigma, facts)
     with _CACHE_LOCK:
         hit = _CACHE.get(project)
         answers = hit[1] if hit is not None and hit[0] == state else {}

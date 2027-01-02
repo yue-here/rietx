@@ -20,13 +20,13 @@ The models differ from each other because the formats do, and each one changes a
 | `TopasModel.n_datasets` | how many `xdd`-family blocks the file opens, a data-file macro (`RAW(…)`, `XYE(…)`, `TOF_XYE(…)`) counting as one. More than one means the phases belong to different patterns |
 | `TopasModel.data_files` | the pattern file each dataset opener names, in file order. A data-file macro contributes its first argument as written, so `RAW(a)` gives `a`: the macro supplies the extension |
 | `TopasModel.emission_lines`, `TopasModel.emission_macro`, `TopasModel.anode` | every emission line in file order, and the macro that named the profile (`CuKa5`, read as anode `CuKa`) |
-| `TopasModel.wavelength` | the profile's reference wavelength: the `lo` of the `lo_ref` line, else of the line with the largest `la`, and `None` where the file states no profile |
+| `TopasModel.wavelength` | the profile's reference wavelength: the `lo` of the `lo_ref` line, else of the line with the largest `la`, and `None` where the file states no profile or states its lines as angles (`no_th_dependence`) |
 | `TopasModel.geometry` | `"debye_scherrer"` where the file states a capillary construct, and `None` where it states none or every dataset is time of flight. `None` says nothing about the experiment |
-| `TopasModel.goniometer_radius_mm` | the secondary radius `Rs`, the one a specimen displacement divides by, where the file states one positive value for it. `None` where it states none, two different ones, or one that is not a radius, and when any radius in the file could not be read (`Rs 200` beside `Radius(217.5, 200)`) |
-| `TopasModel.secondary_radii` | every secondary radius the file states, in mm and file order: each `Rs` value and each `Radius(r)` or `Radius(r, r)` call |
+| `TopasModel.goniometer_radius_mm` | the secondary radius `Rs`, the one a specimen displacement divides by, where the file states one positive value for it. `None` where it states none, two different ones, or one that is not a radius, and when any radius in the file could not be read (`Rs 200` beside `Radius(r)` with `r` undeclared) |
+| `TopasModel.secondary_radii` | every secondary radius the file states, in mm and file order: each `Rs` value, each `Radius(r)` and the second value of each `Radius(rp, rs)` |
 | `TopasModel.secondary_radius_datasets` | the dataset each of `secondary_radii` is stated in, in the same order: the index of its `xdd` block, or `None` above every one |
 | `TopasModel.phase_datasets` | every phase block's name, `str`, `hkl_Is`, `xo_Is` and `d_Is` alike, with the datasets it sits in: the names `to_instrument` takes as `phase=` |
-| `TopasModel.radius_unread` | each `Radius(…)` call not read as one radius, as its values: two different ones, since which is `Rs` has not been measured, or one that does not resolve (`None`); an `Rs` that does not resolve is `('Rs',)` |
+| `TopasModel.radius_unread` | each `Radius(…)` call whose last value does not resolve (`None`), as its values; an `Rs` that does not resolve is `('Rs',)` |
 | `TopasModel.background_terms`, `TopasModel.background_refined` | how many coefficients the `bkg` list states, and whether any is refined (`@`) rather than held (`!`). Both `None` when the file states no `bkg` |
 | `TopasModel.skipped_blocks` | `str` blocks not read as a phase: one that states neither a `space_group` nor a `mag_space_group`, or one with no `phase_name` that is magnetic or states no cell, with the cell, scale and `weight_percent` each did carry. Recorded whether or not a diagnostics list was passed |
 | `TopasModel.coverage` | what the reader met and did not carry ([TOPAS constructs and their stances](foreign-files.md#topas-constructs-and-their-stances)) |
@@ -369,7 +369,7 @@ Fitted under the `bragg_brentano` geometry, the carried texture gives GSAS-II's 
 The phase builds without the texture in four cases, and [`GSAS2_GPX_TEXTURE_NOT_CARRIED`](diagnostics-gsas.md#gsas2_gpx_texture_not_carried) says why:
 
 - a Debye-Scherrer histogram, where GSAS-II's sample angle follows θ, so no constant converts it;
-- histograms that disagree, including a histogram where the phase has no texture. A phase here has one texture, which a joint fit shares. Histograms that differ only in the refine flag agree, and the texture is freed;
+- histograms that disagree, including a histogram where the phase has no texture. A phase here has one texture, which a joint fit shares. Histograms that differ only in the refine flag agree;
 - a term GSAS-II 5.8.4 evaluates wrongly. Its function takes two values on one set of equivalent reflections, so its coefficient matches no invariant function. This happens for every n ≠ 0 term in −1 and 2/m, for every term on rhombohedral axes, and for the n = 3 terms of −31m. A zero coefficient there is dropped, since nothing is lost;
 - a name no term of the class matches.
 

@@ -32,6 +32,7 @@ from rietx.model.forward import (
 from rietx.optimize.cancel import CancelToken, RefinementCancelled
 from rietx.optimize.least_squares import _cancel_check
 from rietx.params.vector import ParameterTable
+from rietx.schemas.instrument import BackgroundChebyshev
 from rietx.schemas.plan import CLOSING_WINDOW_TOL, StageSpec
 from rietx.schemas.structure import lebail_scaffold
 from rietx.sequential import _collapse
@@ -135,8 +136,7 @@ def test_the_loop_stops_once_a_plain_cycle_moves_no_more_than_the_tolerance(patt
                            minlength=model.phases[0].hkl_intensity.size)
                for line in model._partition_terms(values)[0])
     before = model.phases[0].hkl_intensity.copy()
-    assert model.lebail_update(values, n_cycles=1) == (1, None)
-    after = model.phases[0].hkl_intensity
+    after = _plain_cycle(model, values)
     assert 1 < run < 10_000
     assert (area * np.abs(after - before)).sum() <= tol * (area * after).sum()
 
@@ -245,6 +245,95 @@ def test_the_partitions_hessian_is_the_same_in_blocks(monkeypatch):
         np.testing.assert_allclose(x, whole, rtol=1e-9)
 
 
+@pytest.mark.parametrize("block", [7, 64, 100, 10**9])
+def test_the_partitions_hessian_is_the_sum_it_states_to_rounding(monkeypatch, block):
+    """Against the whole dense product, element by element, to its docstring's bound.
+    The first phase's reflections reach a block as one run; a second phase's, a held
+    reflection between free ones and a point no curve reaches break the run (WP-1335)."""
+    forward = sys.modules["rietx.model.forward"]
+    monkeypatch.setattr(forward, "_PARTITION_BLOCK", block)
+    curves = _richardson_lucy()[3].toarray()
+    curves[curves < 1e-3] = 0.0         # windows, so a block misses some columns
+    b = np.hstack([curves, curves[:, ::3]])
+    weight = np.random.default_rng(5).random(len(b))
+    weight[40:60] = 0.0
+    n = b.shape[1]
+    some = np.arange(n) % 5 != 2
+    for free in (np.ones(n, bool), np.arange(n) < 30, some, np.arange(n) == 4,
+                 np.zeros(n, bool)):
+        got = forward._partition_hessian(
+            forward._partition_blocks(sp.csr_matrix(b)), weight, free)
+        whole = (b[:, free].T * weight) @ b[:, free]
+        assert got.shape == whole.shape
+        assert np.all(np.abs(got - whole) <= (len(b) + 4) * np.finfo(float).eps * whole)
+
+
+def _windowed(case):
+    """60 peaks on 1 000 points, zero outside their windows as a compiled model's
+    are, and data to partition: the arguments :func:`_newton_partition` takes."""
+    grid = np.arange(1000.0)
+    centres, half = np.linspace(20.0, 980.0, 60), np.full(60, 40.0)
+    if case == "two phases":            # listed one after the other, each across the pattern
+        centres = np.concatenate([centres[::2], centres[1::2]])
+    if case == "a wide phase":          # its windows reach every sharp peak
+        half[40:] = 1000.0
+    shape = np.exp(-0.5 * ((grid[:, None] - centres) / (half / 4.0)) ** 2)
+    if case == "a doublet":             # one curve in two pieces, a gap between them
+        shape += 0.5 * np.exp(-0.5 * ((grid[:, None] - centres - 90.0) / 5.0) ** 2)
+    shape[shape < 3e-4] = 0.0
+    data = shape @ (1.0 + 50.0 * np.random.default_rng(3).random(60))
+    mass = shape.sum(axis=0)
+
+    def cycle(x):
+        y = shape @ x
+        r = np.divide(data, y, out=np.zeros_like(y), where=y > 1e-12)
+        new = np.maximum(x * (shape.T @ r) / mass, LEBAIL_INTENSITY_FLOOR)
+        return new, float((mass * np.abs(new - x)).sum() / (mass * new).sum())
+
+    return cycle, np.full(60, 20.0), 1000, 1e-9, mass, sp.csc_matrix(shape), data, [], None
+
+
+@pytest.mark.parametrize("case, banded", [
+    ("one phase", True), ("two phases", True), ("a doublet", True), ("a wide phase", False)])
+def test_a_banded_step_reaches_the_full_factors_answer(monkeypatch, case, banded):
+    """The band is a matter of cost.  A pattern whose windows reach every peak has
+    none, and takes the full factor (WP-1335)."""
+    forward = sys.modules["rietx.model.forward"]
+    solves, solve = [], forward.sla.solveh_banded
+    monkeypatch.setattr(forward.sla, "solveh_banded",
+                        lambda *a, **k: solves.append(1) or solve(*a, **k))
+    x, run, met = _newton_partition(*_windowed(case))
+    assert met
+    assert bool(solves) == banded
+    monkeypatch.setattr(forward, "_PARTITION_BAND", 0.0)
+    solves.clear()
+    full, again, _ = _newton_partition(*_windowed(case))
+    assert not solves
+    assert again == run
+    np.testing.assert_allclose(x, full, rtol=1e-9)
+
+
+def test_the_partitions_reach_is_never_short_of_its_hessian():
+    """An entry past it would leave the step without a word.  Over curves of every
+    width, some held.  In order of their centres it is exact."""
+    forward = sys.modules["rietx.model.forward"]
+    rng = np.random.default_rng(7)
+    for ordered in (True, False):
+        for _ in range(50):
+            mid = rng.uniform(0.0, 200.0, 40)
+            mid = np.sort(mid) if ordered else mid
+            half = rng.choice([1.0, 5.0, 30.0], 40) * rng.random(40)
+            first = np.clip(mid - half, 0, 199).astype(int)
+            last = np.maximum(np.clip(mid + half, 0, 199).astype(int), first)
+            points = np.arange(200)[:, None]
+            curves = ((points >= first) & (points <= last)).astype(float)
+            free = rng.random(40) < 0.8
+            i, j = np.nonzero(curves[:, free].T @ curves[:, free])
+            reach = forward._partition_reach(first[free], last[free])
+            assert reach >= (i - j).max()
+            assert reach == (i - j).max() or not ordered
+
+
 def test_the_likelihood_never_falls_across_a_pass():
     """Each pass from one start is the previous answer and one more step."""
     seen = [_objective(_solve(cap, 1e-30)[0]) for cap in range(1, 40)]
@@ -317,13 +406,20 @@ def test_an_exact_overlap_keeps_the_ratio_it_started_with():
 
 def _poisson_objective(model, values):
     """The f the partition minimises, at the model's at-rest intensities:
-    Σ_k A_k·I_k − Σ_i net_i·log y_i (``forward._newton_partition``)."""
+    Σ_k A_k·I_k − Σ_i n_i·log(y_i/n_i), y the whole calculated pattern and n the
+    whole observed one (``forward._newton_partition``)."""
     a, area = model._partition_system(values, list(range(len(model.phases))))
-    net = np.maximum(np.asarray(model.y_obs) - np.asarray(model.background(values)), 0.0)
+    counts = np.asarray(model.y_obs, dtype=np.float64)
     x = np.concatenate([cp.hkl_intensity for cp in model.phases])
-    y = a @ x
-    live = y > 1e-12
-    return float(area @ x - net[live] @ np.log(y[live]))
+    y = np.asarray(model.background(values)) + a @ x
+    live = counts > 0.0
+    return float(area @ x - counts[live] @ np.log(y[live] / counts[live]))
+
+
+def _plain_cycle(model, values):
+    """One cycle of the partition with a stop, and its intensities."""
+    assert model.lebail_update(values, n_cycles=1, tol=1e-30) == (1, False)
+    return np.concatenate([cp.hkl_intensity for cp in model.phases])
 
 
 def _cycles_to(model, values, tol):
@@ -334,8 +430,7 @@ def _cycles_to(model, values, tol):
                            minlength=model.phases[0].hkl_intensity.size) for line in terms)
     for run in range(1, CAP + 1):
         before = model.phases[0].hkl_intensity.copy()
-        model.lebail_update(values, n_cycles=1)
-        after = model.phases[0].hkl_intensity
+        after = _plain_cycle(model, values)
         if (area * np.abs(after - before)).sum() <= tol * (area * after).sum():
             return run
     return CAP
@@ -413,8 +508,7 @@ def test_a_plain_cycle_from_the_answer_moves_less_than_the_tolerance(pattern):
     run, settled = model.lebail_update(values, n_cycles=CAP, tol=TOL)
     assert settled and 3 < run < 100
     before = model.phases[0].hkl_intensity.copy()
-    model.lebail_update(values, n_cycles=1)
-    after = model.phases[0].hkl_intensity
+    after = _plain_cycle(model, values)
     area = sum(np.bincount(line.first, weights=line.w_line * line.mass, minlength=after.size)
                for line in model._partition_terms(values)[0])
     assert (area * np.abs(after - before)).sum() <= TOL * (area * after).sum()
@@ -561,6 +655,58 @@ def test_an_old_node_replays_its_fixed_three_cycles(pattern):
     assert ref.history[picked].action.lebail_tol == 0.0
     result = ref.cherry_pick(picked, pattern)
     assert result.stages[-1].lebail_cycles_run == [4, 4]
+
+
+@pytest.mark.parametrize("schema, drawn_as_stored", [("0.64", True), ("0.65", False)])
+def test_a_step_from_before_the_whole_pattern_rule_draws_what_it_stored(
+        pattern, schema, drawn_as_stored):
+    """1.12 to 1.15 ran a stop on the net counts, and that rule is gone (#1552), so
+    a replay may not extract such a step again.  Intensities 10 % high stand for
+    what the old rule gave."""
+    ref = _refinement(pattern)
+    ref.fit(pattern, mode="lebail", plan=rx.RefinementPlan(stages=[
+        Stage("bkg", ["instrument.background.*"], max_iter=10)]), telemetry=False)
+    name = ref.history.order[-1]
+    node = ref.history[name]
+    asked = rx.replay(ref.history, name, pattern).statistics.rwp
+    node.schema_version = schema
+    for phase in node.state.reflections:
+        phase.intensity = [1.1 * v for v in phase.intensity]
+    drawn = rx.replay(ref.history, name, pattern).statistics.rwp
+    assert (drawn > 1.5 * asked) is drawn_as_stored
+
+
+def test_a_step_drawn_as_stored_draws_no_line_it_did_not_store():
+    """The cell brings a seventh line within reach of the range's end after the stage's
+    compile listed six.  Left at the compile's flat start, its tail stood 700 counts
+    high at the last channel and the replay read Rwp 1.70 % for a recorded 1.42 %."""
+    def start(a):
+        ins = rx.Instrument.bragg_brentano()
+        ins.profile.w.value, ins.profile.x.value = 0.02, 0.2
+        ins.background = BackgroundChebyshev.with_terms(1)
+        ins.background.coefficients[0].value = 5000.0
+        return lebail_scaffold("P m -3 m", [a] * 3 + [90.0] * 3), ins
+
+    grid = np.arange(20.0, 80.0, 0.02)
+    flat = rx.PatternData(two_theta=grid.tolist(), intensity=[5000.0] * grid.size)
+    structure, ins = start(4.1569)
+    model = compile_model(structure, ins, flat, mode="lebail")
+    table = ParameterTable(structure, ins)
+    model.phases[0].hkl_intensity[:] = 900.0
+    y = np.random.default_rng(0).poisson(model.evaluate(table.decode(table.x0())))
+    data = rx.PatternData(two_theta=grid.tolist(), intensity=y.astype(float).tolist())
+    ref = rx.Refinement(*start(4.1569 * 0.998))
+    ref.fit(data, mode="lebail", two_theta_limits=(20.0, 62.7), telemetry=False,
+            plan=rx.RefinementPlan(stages=[Stage("cell", [
+                "phases.*.cell.*", "instrument.background.*"])],
+                lebail_passes=1, closing_window_tol=None))
+    node = ref.history[ref.history.order[-1]]
+    now = compile_model(node.state.structure, node.state.instrument, data, mode="lebail",
+                        two_theta_limits=(20.0, 62.7))
+    assert len(now.phases[0].reflections) == len(node.state.reflections[0].intensity) + 1
+    node.schema_version = "0.64"
+    drawn = rx.replay(ref.history, node.id, data).statistics.rwp
+    assert drawn == pytest.approx(node.metrics.statistics.rwp, rel=5e-3)
 
 
 def test_the_settings_cross_every_copy_of_a_stage():
@@ -786,18 +932,73 @@ def test_the_partitions_matrix_is_the_same_at_any_chunk(monkeypatch):
         assert np.array_equal(mass, area)
 
 
-def test_a_partitions_plain_cycle_is_the_fixed_counts_step():
-    """One cycle of a partition with a stop is Le Bail's step, whichever way it
-    is summed, a reflection whose curve is under the cut included."""
+def test_a_partitions_plain_cycle_divides_the_whole_patterns():
+    """One cycle of a partition with a stop multiplies each intensity by its
+    profile's mean of y_obs/y_calc, the background in both (issue #1552), a
+    reflection whose curve is under the cut included."""
     model, values = _family_model("issue-740")
     model.phases[0].hkl_intensity = model.phases[0].hkl_intensity.copy()
     model.phases[0].hkl_intensity[-3:] = 1e-30
     start = model.phases[0].hkl_intensity.copy()
-    assert model.lebail_update(values, n_cycles=1) == (1, None)
-    step = model.phases[0].hkl_intensity
-    model.phases[0].hkl_intensity = start
-    assert model.lebail_update(values, n_cycles=1, tol=1e-30) == (1, False)
-    np.testing.assert_allclose(model.phases[0].hkl_intensity, step, rtol=1e-12)
+    a, area = model._partition_system(values, [0])
+    ratio = np.asarray(model.y_obs) / (np.asarray(model.background(values)) + a @ start)
+    want = np.maximum(start * (a.T @ ratio) / area, LEBAIL_INTENSITY_FLOOR)
+    np.testing.assert_allclose(_plain_cycle(model, values), want, rtol=1e-12)
+
+
+def _low_count_model(shift=0.0, seed=0):
+    """Peaks of 30 counts on a background of 200, every parameter at its truth, and
+    the true intensities; ``shift`` counts are taken off the data and the background."""
+    structure = lebail_scaffold("P m -3 m", [4.1569] * 3 + [90.0] * 3)
+    ins = rx.Instrument.bragg_brentano()
+    ins.profile.w.value = 0.02
+    ins.background = BackgroundChebyshev.with_terms(1)
+    ins.background.coefficients[0].value = 200.0 - shift
+    grid = np.arange(20.0, 120.0, 0.02)
+
+    def build(y):
+        data = rx.PatternData(two_theta=grid.tolist(), intensity=y.tolist(),
+                              sigma=np.full(grid.size, 200.0 ** 0.5).tolist())
+        table = ParameterTable(structure, ins)
+        model = compile_model(structure, ins, data, mode="lebail",
+                              moving_paths=set(table.moving_paths))
+        return model, table.decode(table.x0())
+
+    model, values = build(np.full(grid.size, 200.0 - shift))
+    a, _ = model._partition_system(values, [0])
+    a = a.toarray()
+    truth = 30.0 / a.max(axis=0)
+    y = np.random.default_rng(seed).poisson(200.0 + a @ truth) - shift
+    return (*build(y.astype(float)), truth)
+
+
+def test_the_partition_is_unbiased_where_the_noise_reaches_the_peaks():
+    """Issue #1552.  Dropping the counts below the background, as the fixed count
+    does, reads every line high: the mean is biased, over and above its scatter."""
+    settled, fixed = [], []
+    for seed in range(8):
+        model, values, truth = _low_count_model(seed=seed)
+        assert model.lebail_update(values, n_cycles=CAP, tol=TOL)[1]
+        settled.append(model.phases[0].hkl_intensity / truth)
+        model, values, truth = _low_count_model(seed=seed)
+        model.lebail_update(values, n_cycles=3)
+        fixed.append(model.phases[0].hkl_intensity / truth)
+    assert abs(np.mean(settled) - 1.0) < 0.05
+    assert np.mean(fixed) > 1.2
+
+
+def test_a_background_taken_out_of_the_data_moves_no_intensity_by_its_esd():
+    """Data that scatter about zero are lifted with the curve beneath the peaks
+    by one constant (the shifted Poisson model)."""
+    model, values, truth = _low_count_model()
+    assert model.lebail_update(values, n_cycles=CAP, tol=TOL)[1]
+    whole = model.phases[0].hkl_intensity.copy()
+    model, values, _ = _low_count_model(shift=200.0)
+    assert min(model.y_obs) < 0.0
+    assert model.lebail_update(values, n_cycles=CAP, tol=TOL)[1]
+    a, _ = model._partition_system(values, [0])
+    esd = (200.0 / np.asarray(a.power(2).sum(axis=0)).ravel()) ** 0.5
+    assert (np.abs(model.phases[0].hkl_intensity - whole) < esd).all()
 
 
 def test_a_partition_on_broad_windows_holds_little_beside_the_model():

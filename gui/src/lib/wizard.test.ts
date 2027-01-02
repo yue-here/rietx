@@ -16,28 +16,39 @@ import { GEOMETRIES, instrumentFields, phaseFields } from "./model";
 import {
   PRESET_FIELDS,
   absorbPattern,
+  addCif,
   addTypedCell,
+  anodeChoice,
   anodeLabel,
   applyInstrumentHint,
   basicField,
   blocked,
   cellBlocked,
+  chooseAnode,
   createBody,
   emptyWizard,
   freeCellFields,
   instrumentArgument,
   instrumentSummary,
   modeFor,
+  namePhase,
+  nameProblems,
   patternFacts,
+  presetFields,
   presetHelp,
   presetSpec,
+  radiationChoices,
   projectPath,
   scanCount,
   scanRequired,
   scanText,
+  seedPreset,
   sourceTag,
   sparkline,
+  statesNoGeometry,
   structureArgument,
+  takeInstrument,
+  uniqueName,
   type CellDraft,
 } from "./wizard";
 
@@ -94,13 +105,42 @@ const CORUNDUM = {
 /** A pattern and a CIF staged, the instrument still the assumed fallback. */
 function staged(): ReturnType<typeof emptyWizard> {
   const state = absorbPattern(emptyWizard(), PATTERN);
-  state.phases = [{ kind: "cif", preview: CIF, aniso: false }];
-  return state;
+  return addCif(state, CIF);
 }
 
 function draft(cell: Record<string, string> = { a: "4.759091", c: "12.991779" }): CellDraft {
   return { symbol: "R -3 c", facts: CORUNDUM, error: "", cell };
 }
+
+describe("a phase's name", () => {
+  /** Two files whose own names are the same one. */
+  const twice = () => addCif(staged(), CIF);
+
+  it("is the file's own, and a repeat takes a number", () => {
+    expect(addCif(twice(), CIF).phases.map((p) => p.name)).toEqual(["LaB6", "LaB6 2", "LaB6 3"]);
+    expect(nameProblems(twice())).toEqual(["", ""]);
+    expect(uniqueName("CuO", ["CuO", "CuO 3"])).toBe("CuO 2");
+  });
+
+  it("typed as another phase's is said once, beside the box it was typed in", () => {
+    const said = "Another phase is named LaB6 2.";
+    const first = namePhase(twice(), 0, " LaB6 2 ");
+    expect(nameProblems(first)).toEqual([said, ""]);
+    expect(blocked(first)).toBe(said);
+    // the box typed in last is no longer one of the two, so the later says it
+    const third = namePhase(addCif(first, { ...CIF, phases: [{ name: "CuO" }] }), 2, "CuO x");
+    expect(nameProblems(third)).toEqual(["", said, ""]);
+    expect(blocked(namePhase(first, 0, "LaB6"))).toBe("");
+    expect(blocked(namePhase(first, 0, "  "))).toBe("A phase needs a name.");
+  });
+
+  it("goes with the phase, for a CIF and for a typed cell", () => {
+    const state = namePhase(addTypedCell({ ...staged(), cellDraft: draft() }), 0, " Boride ");
+    expect(state.phases[1].name).toBe("phase_2");
+    expect(structureArgument(state)).toMatchObject([
+      { phase_name: "Boride" }, { name: "phase_2" }]);
+  });
+});
 
 describe("the preset forms are the constructors' arguments", () => {
   it("offers every argument each preset takes, and no others", () => {
@@ -185,7 +225,28 @@ describe("the instrument is assumed and says so (round 9)", () => {
     state.instrument = { upload: "i1", filename: "d8.json",
                          summary: { geometry: "bragg_brentano", wavelengths: [1.5406] } };
     expect(sourceTag(state)).toBe("from d8.json");
-    expect(instrumentSummary(state)).toBe("bragg_brentano, λ 1.54060 Å");
+    expect(instrumentSummary(state)).toBe("Bragg-Brentano, λ 1.54060 Å");
+    expect(statesNoGeometry(state)).toBe(false);
+    expect(instrumentArgument(state)).toEqual({ upload: "i1" });
+  });
+
+  it("asks for the geometry a GSAS file leaves out, and assumes none", () => {
+    const file = { upload: "i2", filename: "OH_00.prm",
+                   summary: { geometry: "unstated", wavelengths: [0.413263] } };
+    const state = takeInstrument(staged(), file);
+    expect(instrumentSummary(state)).toBe("Geometry not stated, λ 0.41326 Å");
+    expect(blocked(state)).toBe("");
+    expect(instrumentArgument(state)).toEqual({ upload: "i2" });
+    const chosen = { ...state, fileGeometry: "debye_scherrer" };
+    expect(instrumentSummary(chosen)).toBe("Debye-Scherrer, λ 0.41326 Å");
+    expect(instrumentArgument(chosen)).toEqual({ upload: "i2", geometry: "debye_scherrer" });
+    // the one geometry with a number no file and no default gives
+    const plate = { ...state, fileGeometry: "bragg_brentano" };
+    expect(blocked(plate)).toBe("Bragg-Brentano needs a radius.");
+    expect(instrumentArgument({ ...plate, fileRadius: "240" })).toEqual(
+      { upload: "i2", geometry: "bragg_brentano", goniometer_radius_mm: 240 });
+    // the next file starts from what it says itself
+    expect(takeInstrument(chosen, file).fileGeometry).toBe("");
   });
 
   it("spells an anode as its lines", () => {
@@ -198,7 +259,91 @@ describe("the instrument is assumed and says so (round 9)", () => {
     const basic = PRESET_FIELDS.bragg_brentano.filter(basicField).map((f) => f.name);
     expect(basic).toEqual(["radiation", "goniometer_radius_mm"]);
     expect(PRESET_FIELDS.debye_scherrer.filter(basicField).map((f) => f.name))
-      .toEqual(["wavelength", "goniometer_radius_mm"]);
+      .toEqual(["radiation", "wavelength", "goniometer_radius_mm"]);
+  });
+});
+
+describe("the order of a radiation list (WP-2369)", () => {
+  /** as `GET /api/capabilities` sends them: by name, and one the order does not know */
+  const served = ["AgKa", "AgKa1", "CoKa", "CoKa1", "CrKa", "CrKa1", "CuKa", "CuKa1",
+                  "FeKa", "FeKa1", "MoKa", "MoKa1", "WLa"].map((name) => ({ name }));
+  const drawn = (list: { name: string }[], custom: boolean) =>
+    radiationChoices(list, custom).map((a) => a?.name ?? "custom");
+
+  it("is Cu, a custom wavelength, Mo, then the rest, and drops nothing", () => {
+    expect(drawn(served, true)).toEqual(
+      ["CuKa", "CuKa1", "custom", "MoKa", "MoKa1", "CoKa", "CoKa1", "AgKa", "AgKa1",
+       "CrKa", "CrKa1", "FeKa", "FeKa1", "WLa"]);
+    expect(drawn(served, false)).toEqual(drawn(served, true).filter((n) => n !== "custom"));
+    expect(served[0].name).toBe("AgKa");
+  });
+
+  it("keeps the order where the Instrument window lists one kind of source", () => {
+    const alone = served.filter((a) => a.name.endsWith("1"));
+    expect(drawn(alone, true).slice(0, 3)).toEqual(["CuKa1", "custom", "MoKa1"]);
+    expect(drawn([], true)).toEqual(["custom"]);
+  });
+});
+
+describe("the capillary form's anode list (WP-2369)", () => {
+  const drawn = (state: any) => presetFields(state).map((f) => f.name);
+
+  it("opens on a custom wavelength and sends what it always sent", () => {
+    // the assumed Cu of the flat plate is no answer about a capillary's source
+    const state = seedPreset(emptyWizard(), "debye_scherrer");
+    expect(anodeChoice(state)).toBe("");
+    expect(drawn(state)).toContain("wavelength");
+    expect(instrumentSummary(state)).toBe("Debye-Scherrer, no wavelength yet");
+    const typed = { ...state, values: { ...state.values, wavelength: "0.4139" } };
+    expect(presetSpec(typed)).toEqual({ preset: "debye_scherrer", wavelength: 0.4139 });
+  });
+
+  it("sends an anode in place of the wavelength, and has no box for one", () => {
+    const typed = seedPreset(emptyWizard(), "debye_scherrer");
+    typed.values = { ...typed.values, wavelength: "0.4139" };
+    const state = chooseAnode({ ...staged(), ...typed, pattern: PATTERN,
+                                name: "a", where: "/b" }, "MoKa");
+    expect(drawn(state)).not.toContain("wavelength");
+    expect(presetSpec(state)).toEqual({ preset: "debye_scherrer", radiation: "MoKa" });
+    expect(instrumentSummary(state)).toBe("Debye-Scherrer, Mo Kα1/Kα2");
+    expect(blocked(state)).toBe("");
+    // and back: the typed number is still there
+    expect(presetSpec(chooseAnode(state, "")))
+      .toEqual({ preset: "debye_scherrer", wavelength: 0.4139 });
+  });
+
+  it("leaves a flat plate its anode when the capillary goes custom", () => {
+    const state = seedPreset(
+      chooseAnode(seedPreset(emptyWizard(), "debye_scherrer"), ""), "bragg_brentano");
+    expect(anodeChoice(state)).toBe("CuKa");
+    expect(presetSpec(state)).toEqual({ preset: "bragg_brentano", radiation: "CuKa" });
+  });
+
+  it("does not take an anode a person chose on a flat plate as the capillary's", () => {
+    const plate = chooseAnode(emptyWizard(), "MoKa");
+    expect(presetSpec(plate)).toEqual({ preset: "bragg_brentano", radiation: "MoKa" });
+    expect(anodeChoice(seedPreset(plate, "debye_scherrer"))).toBe("");
+  });
+
+  it("drops the K a header filled in with the source it was for, and keeps a typed one", () => {
+    const hint = { preset: "debye_scherrer", radiation: "CuKa", polarization: 0.5555 };
+    const state = absorbPattern(emptyWizard(), { ...PATTERN, instrument_hint: hint });
+    expect(presetSpec(state)).toEqual(hint);
+    expect(presetSpec(chooseAnode(state, "MoKa")))
+      .toEqual({ preset: "debye_scherrer", radiation: "MoKa" });
+    expect(presetSpec(chooseAnode(state, ""))).toEqual({ preset: "debye_scherrer" });
+    const typed = { ...state, values: { ...state.values, polarization: "0.9" } };
+    expect(presetSpec(chooseAnode(typed, "MoKa")).polarization).toBe(0.9);
+  });
+
+  it("carries the header's anode to every geometry, and drops it with the file", () => {
+    const hint = { preset: "bragg_brentano", radiation: "CuKa", why: "Cu" };
+    const state = absorbPattern(emptyWizard(), { ...PATTERN, instrument_hint: hint });
+    for (const preset of ["debye_scherrer", "flat_plate_transmission"]) {
+      expect(presetSpec(seedPreset(state, preset))).toEqual({ preset, radiation: "CuKa" });
+    }
+    const next = absorbPattern(state, { ...PATTERN, instrument_hint: null });
+    expect(anodeChoice(seedPreset(next, "debye_scherrer"))).toBe("");
   });
 });
 
@@ -222,7 +367,7 @@ describe("createBody", () => {
   it("commits tokens, never paths, and asks for no plan", () => {
     const body = createBody(staged()) as any;
     expect(body.pattern).toEqual({ upload: "p1" });
-    expect(body.structure).toEqual({ upload: "c1", aniso: false });
+    expect(body.structure).toEqual({ upload: "c1", aniso: false, phase_name: "LaB6" });
     expect(body.path).toBe("/data/lab6.rex");
     expect(body.mode).toBe("rietveld");
     expect("plan" in body).toBe(false);
@@ -246,8 +391,8 @@ describe("createBody", () => {
   it("sends several phases as a list of the single forms", () => {
     const state = addTypedCell({ ...staged(), cellDraft: draft() });
     expect(structureArgument(state)).toEqual([
-      { upload: "c1", aniso: false },
-      { space_group: "R -3 c", cell: { a: 4.759091, c: 12.991779 } },
+      { upload: "c1", aniso: false, phase_name: "LaB6" },
+      { space_group: "R -3 c", cell: { a: 4.759091, c: 12.991779 }, name: "phase_2" },
     ]);
   });
 });

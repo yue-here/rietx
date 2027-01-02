@@ -167,6 +167,7 @@ HCl
 Hofmann
 [hH]olohedry
 Hotelling
+Howieson
 [hH]ydrogens
 [iI]dentifiability
 Immm
@@ -424,6 +425,7 @@ Waasmaier
 [wW]alkthrough
 [wW]alkthroughs
 Weideman
+Werhahn
 Wertheim
 [wW]hitespace
 Whittaker

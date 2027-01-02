@@ -70,7 +70,9 @@ MAGNETIC_WIDTH_PURITY = 0.05
 #: so on a child built exactly any value between classifies every row the same
 #: way (``tests/test_magnetic_width_roundoff_rows.py``).  A child read from
 #: rounded coordinates does not cancel, and its forbidden rows can stay in
-#: either set, 1e-9 to 1e-8 of the strongest.
+#: either set, 1e-9 to 1e-8 of the strongest.  ``magnetic._magnetic_fraction``
+#: reads the floor on the sum of both parts: a row under it has no magnetic
+#: fraction, for the tick rows and the low-angle finding too (WP-2018).
 MAGNETIC_WIDTH_ROUNDOFF_F2 = 2.0 ** -52
 #: How many times its own noise the differential split must exceed before the
 #: diagnostic fires.  3.0 is this package's standing significance bar
@@ -140,7 +142,8 @@ STRAIN_WIDTH_SIGMA = 3.0
 #: wanted to 0.5 %, half a unit of the second decimal at 1.  The prediction can
 #: read low, so it is asked for a fifth of that.  *(Chosen: WP-2004, 2026-12-23
 #: — over 504 partitions of up to 4 003 reflections, run on to their settled
-#: value, the ratio stopped at most 0.44 % off; at 0.002 it stopped 0.53 % off.)*
+#: value, the ratio stopped at most 0.44 % off; at 0.002 it stopped 0.53 % off.
+#: Traced again on 13 after #1552, 2027-01-01: 0.20 % and 0.26 %.)*
 LEBAIL_GAP_TOL = 1e-3
 
 #: a fit worse than this is "immature": Layer 1 abstains from parameter-level
@@ -575,27 +578,28 @@ class LeBailGap(Base):
     :meth:`~rietx.model.forward.CompiledModel.lebail_update` until this Rwp
     settles: it predicts a further fall under ``LEBAIL_GAP_TOL`` of itself, and
     ``ratio`` was then at most 0.44 % off its settled value on the 504
-    partitions traced (2026-12-23).  The cap is a Le Bail
+    partitions traced (2026-12-23), and at most 0.20 % low on 13 traced again
+    after #1552 (2027-01-01).  The cap is a Le Bail
     stage's (``Stage.lebail_cycles``), and θ is frozen at the
     converged values — background, cell, zero, profile all held; only the
     per-hkl intensities move, seeded flat.
     No refinement runs, so this is the cheapest description the *positions
     and profile* alone support, not a Le Bail fit (a fit would also relax
-    the background and cell).  The partition is not a noise-floor estimator
-    either: its ``max(y_obs − bkg, 0)`` clip and profile-share weighting
-    leave it above a converged least-squares fit (measured 2026-12-23: 0.0174
-    against a converged Rwp of 0.0137 on clean LaB₆ data), which is why
-    ``ratio`` — not ``rwp_lebail`` — is the statistic.
+    the background and cell).  Each partition maximises the Poisson likelihood,
+    so its Rwp can end a little above a least-squares fit's, and
+    ``ratio`` — not ``rwp_lebail`` — is the statistic.  At the true model of clean
+    LaB₆ data it is 1.001.  Until #1552 it was 0.79, because the partition dropped
+    the counts below the background.
 
     **Reading it.**  ``ratio`` ≫ 1 means the partition, free to reassign
     every intensity, removes most of the misfit: every line is indexed and
     the profile is right — the *intensity model* (structure, contents,
     occupancies) is what is wrong, and phase ID is safe at any absolute Rwp.
     Measured on the LaB₆ pore-proxy fixture (guest scatterer in the data
-    only): 2.82 (2026-12-23), against ≤ 1.00 on every position/profile
-    control — a wrong cell or zero displaces the partition's peaks
-    identically, so the gap stays flat and cannot be confused with position
-    error.  ``ratio`` ≲ 1
+    only): 2.86 (2027-01-01), against 1.14 with a 0.05° zero shift, 1.04 with the
+    cell 200 ppm off and 1.00 with a 0.05° shift on broad peaks — a wrong cell or zero
+    displaces the partition's peaks identically, so free intensities recover
+    little of a position error.  ``ratio`` near 1
     says intensities are not where the remaining misfit lives — it never
     says the fit is good (both Rwp may be terrible together).
     """
@@ -673,6 +677,37 @@ class RegionAttribution(Base):
     (WP-2004).  Where Layer 1 speaks, ``gates_passed`` is the field to branch
     on: when it is False the coefficients are reported for transparency but
     must not be read as causes.  ``gate_failures`` names which gate(s) refused.
+
+    Attributes
+    ----------
+    two_theta_lo, two_theta_hi
+        Where the region starts and ends, in degrees 2θ.
+    n_reflections
+        How many peaks lie in it. Each emission line's peak counts.
+    chi2_share
+        The region's share of the pattern's χ², from 0 to 1.
+    mean_two_theta
+        The mean position of its peaks in degrees 2θ, weighted by intensity.
+    mean_fwhm
+        The mean calculated FWHM of its peaks in degrees 2θ, weighted by intensity.
+    coefficients
+        How far the peaks are off in intensity, position, width, shape and
+        asymmetry. Read them only where ``gates_passed`` is ``True``.
+    r2
+        How much of the region's misfit those errors explain, from 0 to 1.
+    gram_condition
+        How alike the effects of those errors are here. A large value means the data
+        cannot tell them apart.
+    chi2_reduced
+        The region's misfit per point. Near 1 it is no more than noise.
+    has_significant_misfit
+        ``False`` where the region already fits to within the noise, so there is
+        nothing to explain.
+    gates_passed
+        ``True`` where the reading can be used, provided the report's
+        ``abstained_reason`` is ``None``.
+    gate_failures
+        Why the reading cannot be used. Empty where ``gates_passed`` is ``True``.
     """
 
     two_theta_lo: float
@@ -991,6 +1026,34 @@ class SuggestedAction(Base):
     in prose reached agent context in 2 of 12 measured cells (WP-1065: agents
     pipe the response to a file and grep statistics back).  ``None`` marks an
     action that never went through ``build_report``.
+
+    Attributes
+    ----------
+    kind
+        What to do, such as ``refine_zero_shift``.
+    rationale
+        The evidence for it, in words.
+    parameter_paths
+        The dot-paths of the parameters to refine, with ``*`` for any phase or atom.
+        Empty where ``execution`` is ``advice``.
+    expected_delta_chi2
+        How far the reduced χ² would fall if every misfit the report explains were
+        removed. It is the same on every action of a report, so do not rank by it.
+        ``None`` where no region could be read, and on an action the report did not
+        make.
+    alternatives
+        Other actions the same evidence supports. Empty where it supports only this
+        one.
+    two_theta_range
+        Where the evidence is, in degrees 2θ. Only axial asymmetry has one, and it
+        is ``None`` for every other action.
+    vetoed_by
+        Why the action is not worth applying, for example because the fit already
+        refined the parameter. ``None`` means it still applies.
+    execution
+        ``stage`` where refining ``parameter_paths`` carries it out, and ``advice``
+        where you change the model yourself. ``None`` on an action the report did
+        not make.
     """
 
     kind: ActionKind
