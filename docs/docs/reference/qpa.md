@@ -76,7 +76,7 @@ It also lists the phase's own scale wherever the answer did not refine it, wheth
 The fraction beside such a scale is computed from the value you gave, or from an earlier stage's where the plan turned the scale off again.
 The other phases' fractions follow it, because all of them sum to one.
 A scale tied to a refined one is not listed, because the fit moved it.
-The ratio in the tie is still yours, so two phases whose scales are tied to each other have the fractions that ratio gives.
+The ratio in the tie is still yours, so two phases whose scales are tied to each other have the fractions that ratio gives, and those fractions have no esd.
 No esd in the table carries an error for that value.
 On simulated LaB₆ and silicon, silicon reads 88.1 ± 0.1 wt% with its scale refined and 78.8 ± 0.6 wt% with its scale held at half the true value.
 `PhaseQuantity.support_sigma` on such a row reads the scale the data would give, so it can be high while the value you gave is wrong.
@@ -112,9 +112,13 @@ The site multiplicities are the ones the model compiled, so a coordinate that dr
 `PhaseQuantity.weight_fraction_stderr` is propagated through the covariance of all the scales together, rather than from each scale's esd alone, so it carries the same conditioning as every other esd rietx reports.
 W<sub>p</sub> divides by a sum over every phase, so one scale the data carry no gradient in makes every fraction's esd unknown.
 The whole block of esds is then `None`, and [`QPA_ESD_UNAVAILABLE`](diagnostics-refinement.md#qpa_esd_unavailable) names the phase that withheld it.
+A fraction that the model sets whatever the data say also has the esd `None`.
+The only phase of a model is 100 % at any scale, and a mixture whose scales are all tied in fixed ratios keeps the fractions those ratios give.
+The scales' variances then cancel in the fraction's variance, which counts as zero below {{ VARIANCE_CANCELLATION_FLOOR }} of the sum of its terms, as an [angle fixed by symmetry](derived.md#absent-esds) does.
+A mixture with one ratio of scales still free keeps every esd.
 `QuantitativePhaseAnalysis.weight_fraction_covariance` is the whole propagated matrix, so a ratio or sum of two fractions takes its esd from it rather than from the two esds alone.
 Its diagonal is each `PhaseQuantity.weight_fraction_stderr` squared, and each row sums to zero because the fractions sum to one.
-An unmeasured phase's row and column hold `None`, not zero.
+The row and column of a phase with no esd hold `None`, not zero.
 Where the refined scales give a non-positive Σ S·ZMV, there are no fractions to form: `RefinementResult.qpa` is `None`, and [`QPA_UNAVAILABLE`](diagnostics-refinement.md#qpa_unavailable) names the scales at or below zero.
 
 ### A mixture of three phases
@@ -413,7 +417,7 @@ The esd goes through the calibration fit's covariance of both scales, both cells
 It is the fit's precision alone, so the weighing's error is not in it.
 In a later mixture the constant is an input shared by every mixture calibrated with it, so `PhaseQuantity.weight_fraction_stderr` leaves its esd out.
 `PhaseQuantity.weight_fraction_calibration_stderr` reports that part beside it {eq}`corr-ponkcs-share`.
-Every measured phase carries one, the standard and the other phases too, because the fractions divide by a sum that holds the calibrated phase.
+In a mixture every measured phase carries one, the standard and the other phases too, because the fractions divide by a sum that holds the calibrated phase.
 For the calibrated phase it is W(1 − W)·σ(c)/c, and for each other phase W<sub>α</sub>·W<sub>p</sub>·σ(c)/c.
 It is `None` on every phase when no calibrated phase is measured, or when the calibration recorded no esd.
 On CPD sample 1, with corundum calibrated on 1e, the constant's esd is 1.8 % of its value.

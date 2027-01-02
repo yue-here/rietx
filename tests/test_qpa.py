@@ -418,6 +418,109 @@ def test_a_lone_phase_seen_is_whole_by_definition_with_no_esd():
     assert qpa.unmeasured_phases == ["CaF2", "CaF2_out"]
 
 
+_FRACTION_ESDS = ("weight_fraction_stderr", "mole_fraction_stderr",
+                  "mole_fraction_formula_unit_stderr")
+
+
+def _esds(qpa):
+    return [[getattr(r, name) for r in qpa.phases] for name in _FRACTION_ESDS]
+
+
+def test_the_only_phase_of_a_model_has_no_esd():
+    """1.0 whatever its scale does, so σ = 0 was a definition read as a
+    measurement (#1600, item 5)."""
+    from rietx.optimize.qpa import compute_qpa, weight_fractions
+
+    structure = make_lab6()
+    table = ParameterTable(structure, Instrument.debye_scherrer(wavelength=1.5406))
+    qpa = compute_qpa(structure, table.decode(table.x0()), np.array([[1e-10]]))
+    assert qpa.phases[0].weight_fraction == qpa.phases[0].mole_fraction == 1.0
+    assert _esds(qpa) == [[None]] * 3
+    assert qpa.weight_fraction_covariance is None
+    # the scale's own variance was measured and stays on the record
+    assert qpa.scale_cov == [[1e-10]]
+    assert weight_fractions([2.0], [3.0], [[1e-2]])[1:] == (None, None)
+
+
+@pytest.mark.parametrize("ratio", [0.01, 0.3, 1.0, 1.4, 7.0, 400.0])
+def test_phases_tied_to_each_other_have_no_esd(ratio):
+    """S₁ = r·S₀ moves both scales and no fraction: J·Cov·Jᵀ cancels to zero or
+    to roundoff, which ``write_qpa_table`` printed as 6.2e-19."""
+    from rietx.io.exporters import qpa_table_csv
+
+    structure, values, compute_qpa = _two_phase_decoded([None, None])
+    s0 = values["phases.0.scale"]
+    values = {**values, "phases.1.scale": ratio * s0}
+    column = np.array([1.0, ratio])
+    qpa = compute_qpa(structure, values, np.outer(column, column) * (0.013 * s0) ** 2)
+    assert 0.0 < qpa.phases[0].weight_fraction < 1.0
+    assert _esds(qpa) == [[None, None]] * 3
+    assert qpa.weight_fraction_covariance is None
+    for row, line in zip(qpa.phases, qpa_table_csv(qpa).splitlines()[-2:], strict=True):
+        assert line.split(",")[:3] == [row.name, line.split(",")[1], ""]
+
+
+def test_a_mixture_with_one_free_ratio_keeps_every_esd():
+    """Phases 0 and 1 tied, phase 2 free: no fraction is the tie's alone.  Nor is
+    one whose scales are merely correlated, however closely a fit gets."""
+    structure, values, compute_qpa = _three_phase_decoded([None] * 3)
+    s = [values[f"phases.{k}.scale"] for k in range(3)]
+    values = {**values, "phases.1.scale": 2.0 * s[0]}
+    c = np.array([[1.0, 0.0], [2.0, 0.0], [0.0, 1.0]])
+    free = np.diag([(0.01 * s[0]) ** 2, (0.02 * s[2]) ** 2])
+    qpa = compute_qpa(structure, values, c @ free @ c.T)
+    assert all(v is not None and v > 1e-5 for esds in _esds(qpa) for v in esds)
+    # a tie with an offset moves the two scales out of proportion
+    structure, values, compute_qpa = _two_phase_decoded([None, None])
+    s = np.array([values["phases.0.scale"], values["phases.1.scale"]])
+    offset = compute_qpa(structure, {**values, "phases.1.scale": 1.5 * s[0]},
+                         np.ones((2, 2)) * (0.01 * s[0]) ** 2)
+    assert all(v is not None and v > 1e-5 for esds in _esds(offset) for v in esds)
+    cov = np.array([[1.0, 1 - 1e-9], [1 - 1e-9, 1.0]]) * np.outer(0.01 * s, 0.01 * s)
+    assert all(v is not None for esds in _esds(compute_qpa(structure, values, cov))
+               for v in esds)
+
+
+def test_a_fraction_that_is_zero_by_definition_has_no_esd_beside_measured_ones():
+    """A phase whose scale is fixed at zero: 0 % whatever the others do.  Its
+    row and column of the covariance hold no number, and the others keep theirs."""
+    structure, values, compute_qpa = _three_phase_decoded([None] * 3)
+    values = {**values, "phases.2.scale": 0.0}
+    cov = np.diag([(0.01 * values["phases.0.scale"]) ** 2,
+                   (0.01 * values["phases.1.scale"]) ** 2, 0.0])
+    qpa = compute_qpa(structure, values, cov)
+    assert qpa.phases[2].weight_fraction == 0.0
+    for first, second, third in _esds(qpa):
+        assert first == pytest.approx(second) and first > 0.0 and third is None
+    matrix = qpa.weight_fraction_covariance
+    assert matrix[2] == [None] * 3 and [row[2] for row in matrix] == [None] * 3
+    assert matrix[0][0] == pytest.approx(qpa.phases[0].weight_fraction_stderr ** 2)
+
+
+def test_a_fitted_tied_pair_has_no_esd_on_the_result_the_curve_or_the_summary():
+    """The contributor's case on #1600 through a fit: 8 wt% off where the tie's
+    ratio is wrong, with an esd of 6e-19."""
+    from rietx.sequential import SequentialRefinement
+
+    data, s, ins = _i1213_case("real weak")
+    ratio = s.phases[1].scale.value / s.phases[0].scale.value
+    ref = Refinement(s, ins)
+    ref.tie("phases.1.scale", "phases.0.scale", scale=ratio)
+    result = ref.fit(data, plan=_i1213_plan(), telemetry=False)
+    assert next(p for p in result.parameters if p.path == "phases.1.scale").stderr > 0
+    assert _esds(result.qpa) == [[None, None]] * 3
+    lines = [ln for ln in str(ref.summary(deliverable="qpa")).splitlines()
+             if ln.strip().startswith(("LaB6:", "CaF2:"))]
+    assert len(lines) == 2 and not any("±" in ln for ln in lines)
+
+    series = SequentialRefinement(s, ins).fit(
+        [data], plan=_i1213_plan(),
+        constrain=lambda index, r: r.tie("phases.1.scale", "phases.0.scale", scale=ratio))
+    traj = series.qpa_trajectory("CaF2")
+    assert traj.stderr == traj.mole_fraction_stderr == [None]
+    assert traj.value[0] > 0.0
+
+
 def test_an_unmeasured_row_round_trips_and_says_so_in_the_table():
     from rietx.io.exporters import qpa_table_csv
 

@@ -4906,8 +4906,11 @@ class Refinement:
         result._derived_esds_lost = (
             fit is not None and covariance and bool(fit.metrics.stderr)
             and (measured is None or bool(measured.withheld)))
-        if result._derived_esds_lost and result.qpa is not None and any(
-                q.weight_fraction_stderr is None for q in result.qpa.phases):
+        # with the scales' covariance in hand, an absent esd was not lost: the
+        # fraction is set by definition
+        if (result._derived_esds_lost and result.qpa is not None
+                and result.qpa.scale_cov is None and any(
+                    q.weight_fraction_stderr is None for q in result.qpa.phases)):
             result.qpa.esd_basis = (
                 "a blank or absent esd is not known. The fit's correlations could "
                 "not be computed again at this step of the history")

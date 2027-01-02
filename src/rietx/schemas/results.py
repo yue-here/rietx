@@ -1001,9 +1001,10 @@ class PhaseQuantity(Base):
         That fraction's esd. A scale that the last stage did not refine adds nothing
         to it, and ``conditional_on`` lists that scale on its own phase's row.
         ``None`` where the fraction is, where the fit refined no scale or gave no
-        esds, where the data did not measure a refined scale, and where only this
-        phase of several has a fraction. It is 0 for the only phase of a model,
-        whose fraction is always 1.
+        esds, and where the data did not measure a refined scale. ``None`` also where
+        the model sets the fraction whatever the data say: the only phase with a
+        fraction is 1, and phases whose scales are tied in a fixed ratio have the
+        fractions that ratio gives.
     mole_fraction, mole_fraction_stderr
         The phase's mole fraction counted in unit cells, from 0 to 1, and its esd.
         ``None`` where the weight fraction is, where the cell has no mass, where a
@@ -1018,7 +1019,7 @@ class PhaseQuantity(Base):
         The part of the fraction's esd that comes from calibrated cell masses, which
         ``weight_fraction_stderr`` leaves out. ``None`` where the weight fraction
         is, where no measured phase has a calibrated mass, where a calibration gave
-        no esd, and where only this phase of several has a fraction.
+        no esd, and where the fraction is 1 or 0, which no cell mass moves.
     scale
         The scale of the phase that the fraction was formed from.
     z
@@ -1074,7 +1075,7 @@ class PhaseQuantity(Base):
 
     name: str                                       # matches Phase.name / ticks key
     weight_fraction: float | None                   # W over the measured phases; None: unmeasured (WP-1958)
-    weight_fraction_stderr: float | None = None     # σ(W); None if scale esds absent
+    weight_fraction_stderr: float | None = None     # σ(W); None if scale esds absent or W is set by definition
     # -- mole fractions (WP-1340); None where weight_fraction is, or withheld --
     mole_fraction: float | None = None              # per unit cell: S·V renormalised
     mole_fraction_stderr: float | None = None       # its σ, through Cov(S)
@@ -1324,10 +1325,10 @@ class QuantitativePhaseAnalysis(Base):
     ``weight_fraction_covariance`` is the full correlated covariance of the
     uncorrected fractions, a square matrix in ``phases`` order whose diagonal
     is each ``weight_fraction_stderr`` squared; its rows sum to zero because
-    the fractions sum to one.  An unmeasured phase's row and column hold
-    ``None``, never zero.  The whole matrix is ``None`` whenever the esds are:
-    no scale esds, a scale the data could not see, or the lone phase seen
-    beside unmeasured ones (100 % by definition).
+    the fractions sum to one.  The row and column of a phase with no esd hold
+    ``None``, never zero.  The whole matrix is ``None`` whenever every esd is:
+    no scale esds, a scale the data could not see, or fractions set by
+    definition (a lone phase, or phases whose scales are tied to each other).
 
     Attributes
     ----------
@@ -1347,9 +1348,9 @@ class QuantitativePhaseAnalysis(Base):
         last stage held. A wider range does not help them.
     weight_fraction_covariance
         The covariance of the weight fractions, before any Brindley correction, as a
-        square matrix in the order of ``phases``. The row and column of a phase with
-        no fraction hold ``None``. The whole matrix is ``None`` where the fractions
-        have no esds.
+        square matrix in the order of ``phases``. The row and column of a phase whose
+        fraction has no esd hold ``None``. The whole matrix is ``None`` where no
+        fraction has one.
     structure_free_phases
         Those of ``unmeasured_phases`` with no known cell mass. A Pawley fit gave
         their intensities, or they hold extracted intensities with no calibrated
@@ -1388,7 +1389,8 @@ class QuantitativePhaseAnalysis(Base):
     unmeasured_held: list[str] = Field(default_factory=list)
     #: Cov(W) in ``phases`` order, of the uncorrected Hill-Howard fractions;
     #: written by ``optimize.qpa.compute_qpa`` through ``weight_fractions``,
-    #: None wherever ``weight_fraction_stderr`` is None
+    #: None where every ``weight_fraction_stderr`` is, and in the row and
+    #: column of one that is
     weight_fraction_covariance: list[list[float | None]] | None = None
     #: the subset of ``unmeasured_phases`` left out because the phase is fitted
     #: by Pawley (``Phase.intensities``, WP-2321): its intensities are refined
