@@ -8139,12 +8139,12 @@ ROWS: tuple[Row, ...] = (
                   "(12288, 1.1 GiB) or (a-b)/2, 5(a+b)/2, c (24000, 4.3 GiB), P6/mmm in a "
                   "sqrt13 x sqrt13 x 3 cell (12168, 1.1 GiB). The tables are 32-bit; 16-bit ones "
                   "gave the same two lists at half the peak and would let through up to 16384"),
-        grounds=("A memory bound whose failing side is a named refusal before allocation, the "
-                 "shape of the approved caps symmetry.MAX_HKL_GRID_POINTS and "
+        grounds=("A bound on the two tables whose failing side is a named refusal before "
+                 "allocation, the shape of the approved caps symmetry.MAX_HKL_GRID_POINTS and "
                  "site_classes.MAX_SITE_ASSIGNMENTS; it ranks, moves and truncates nothing. The "
                  "refusal gives the size, the cause and the value to pass. The 1 GiB figure is "
-                 "rietx's own, a memory bound on a laptop, the one indexing.dichotomy."
-                 "MAX_GRID_BYTES holds")),
+                 "rietx's own, a bound on the two tables and not on the call's memory; "
+                 "indexing.dichotomy.MAX_GRID_BYTES holds the same figure")),
     Row("rietx.crystallography.representation.subgroups._PROBE_SYMPREC", "constant", tier="invariant",
         value=1e-05,
         evidence=("answer-invariant: spglib only names the probe's group; P^-1 H P is then checked "

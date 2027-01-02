@@ -108,8 +108,8 @@ MAX_INDEX = 4
 #: Default cap on the two integer tables :func:`in_cell` builds, in bytes.  Each
 #: has |G/L₀|² entries, so the cap is |G/L₀| ≤ 11 585, and the size is known from
 #: the cell before either exists.  Past it the call is refused with the size, and
-#: ``max_table_bytes=`` raises it.  *(Chosen: WP-2069, 2026-12-29 — a memory bound
-#: on a laptop, the value of ``indexing.dichotomy.MAX_GRID_BYTES``.  Where the
+#: ``max_table_bytes=`` raises it.  *(Chosen: WP-2069, 2026-12-29 — a bound on
+#: the two tables, the value of ``indexing.dichotomy.MAX_GRID_BYTES``.  Where the
 #: subgroups are few the call adds 2.2 to 2.4 times the tables to the process,
 #: measured for |G/L₀| from 2400 to 10 368.  The subgroups it holds come on top,
 #: and this does not bound them.)*
