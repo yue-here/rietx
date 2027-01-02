@@ -45,7 +45,7 @@ screen = rx.determine_extinction_symbol(data, idx.candidates[0], ins, peaks=peak
 | `two_theta_limits` | `None`, the whole pattern | the range the classes are enumerated over and judged in |
 | `k_sigma` | 3.0 (`rietx.indexing.workflow.ABSENT_SIGMA`) | the detection threshold of the absence test, in σ of the intensity integrated over a window of ±½ FWHM |
 | `max_classes` | `None` | fit at most this many classes, fewest absences first; a value under 1 still fits one |
-| `refine_cell` | `True` | refine the cell first, in a cell-free `pawley_default` Pawley fit, and screen every class at that cell (`ExtinctionScreen.cell`); `False` holds the candidate's cell |
+| `refine_cell` | `True` | refine the cell first, in a cell-free `pawley_default` Pawley fit that starts again from four more cells when it fits poorly, and screen every class at that cell (`ExtinctionScreen.cell`); `False` holds the candidate's cell |
 | `restrict` | `None` | an `ExtinctionPrior`, or its dict, that filters each class's members ([Declaring what the chemistry rules out](#declaring-what-the-chemistry-rules-out)) |
 | `cancel` | `None` | a cancel token, read before each class's fit |
 
@@ -97,6 +97,7 @@ Each class's representative, the member whose reflections are generated, is the 
 
 By default the screen refines the cell before it screens anything: a `pawley_default` Pawley fit of the lattice group with the zero shift and the cell free on every geometry, from a seeded background when the instrument's is the preset's all-zero start (`ExtinctionScreen.prefit_rwp` is its Rwp).
 Every class is then screened at that cell, and the classes still differ only in their reflection sets.
+The candidate you passed keeps its own cell, so start the next fit from the screened one: `candidate.model_copy(update={"cell": screen.cell})` goes to [`structure_from_candidate`](indexing-evidence.md#from-a-candidate-to-a-phase) in its place.
 With `refine_cell=False` a cell error leaves a tan θ position error that the shared fit's one shift cannot absorb, and a line the true class forbids can then show intensity at its position.
 
 How wrong the cell may be before the screen loses the true class depends on the pattern.
@@ -105,7 +106,7 @@ It was measured in December 2026 on three patterns, by scaling a, b and c togeth
 A negative error is a cell too short.
 The shift is how far the error at each end moves a line at the top of the fitted range, and the FWHM is the refined peak width there.
 
-| Pattern | True class | FWHM | Cell held | Shift | Cell refined first (default) | Shift |
+| Pattern | True class | FWHM | Cell held | Shift | Cell refined first, one fit | Shift |
 |---|---|---|---|---|---|---|
 | synthetic P 2₁/c, 15–70° | `P 1 21/c 1` | 0.065° | −550 to +1700 ppm | 0.04°, 0.14° | −2800 to +2600 ppm | 0.22°, 0.21° |
 | GSAS-II fluorapatite, 15–90° | `P 63 - -` | 0.11° | −6250 to +3000 ppm | 0.72°, 0.34° | −5750 to +7000 ppm | 0.66°, 0.79° |
@@ -116,13 +117,25 @@ The corundum specimen is not SRM 676a (`tests/data/qarr/corundum.prn`), so that 
 The cell-free fit of the default lands 14, 165 and 271 ppm short of those.
 On fluorapatite `best_or_none` returns `None` over the whole range, the right cell included, because [one testable line](#on-real-data) is too little evidence.
 
-Past the range the screen often abstains, but it can also return a wrong class.
-On the synthetic pattern a held cell 600 ppm short does so: the shift is 0.05°, three quarters of a peak width, and `best_or_none` returns `P 1 21 1`, which excludes the true group.
-The default did so on corundum, with `R - - -`, from cells about 0.7 % and 1.5 % too short.
-The cell-free fit had ended more than 1.7 % off there, and `ExtinctionScreen.reference_rwp_net` read 0.677–0.705, under the gate's bound of 0.707.
+The last two columns are the range of one cell-free fit.
+The default tries four more when the first is poor, and then keeps the true class in front from −1.25 to +1.25 %, −1.5 to +1.5 % and −1.5 to +2.25 %, in steps of 0.25 %.
 
-These are three patterns, and the ranges are no guarantee for another one.
-The screen does not check the error of the cell it is given.
+When the reference fit is [past its bound](#the-reference-fit-is-gated), or a fit raised so that there is none to read, the cell-free fit starts again from four more cells.
+They are the given a, b and c times 0.99, 0.995, 1.005 and 1.01, with the angles as given (`rietx.indexing.extinction.PREFIT_RESTART_SCALES`).
+The start with the lowest Rwp is the one screened.
+`ExtinctionScreen.n_prefit_starts` says how many there were, 1 or 5.
+A cell the first fit reads well costs nothing more, and one it reads poorly costs four more fits: typically a minute, and 18 minutes on the slowest pattern measured.
+With `refine_cell=False` nothing starts again.
+
+The ranges are three patterns', and no guarantee for another one.
+A cell further off can end in a false minimum that fits well enough to pass the bound, and then nothing starts again.
+`ExtinctionScreen.relative_cell_change` is the only sign of it: how far the screened a, b and c are from the given ones.
+Cells from `index_pattern` were at most 0.18 % off in 31 searches, and the false minima that passed ended 0.6 to 8 % off.
+
+A held cell can pass that bound before the end of its range, and the screen then ranks the true class first and names none.
+Corundum does so from about 4500 ppm long, and fluorapatite from about 5000 ppm short.
+A held cell past its range can return a wrong class.
+On the synthetic pattern a held cell 600 ppm short does so: the shift is 0.05°, three quarters of a peak width, and `best_or_none` returns `P 1 21 1`, which excludes the true group.
 
 On the X-ray pattern of `tests/data/gsas2_pbso4.gpx` at a cell 0.06-0.18 % long, the cell-free fit brings each axis to within 0.014 % of GSAS-II's refined cell.
 From an unseeded background it lands on the same cell to 3 parts in 10⁶.
@@ -130,21 +143,22 @@ The screen abstains either way: `P c - a` leads the specimen's `P c - n` by ΔBI
 
 ### The reference fit is gated
 
-When the absence-free class's own fit leaves more than half of the net signal's weighted power unexplained, every absence test would read that misfit.
-`ExtinctionScreen.reference_rwp_net` is that quantity, the weighted misfit over the net signal, taken against the peak picker's background envelope so no fit can move it, and `rietx.indexing.extinction.REFERENCE_NET_RWP_MAX` is the bound (1/√2, after Toby {cite}`toby2006`).
-Above it the screen still ranks the classes, sets `ExtinctionScreen.status` to `"unreliable"`, says [`EXTINCTION_SCREEN_UNRELIABLE`](diagnostics-indexing.md#extinction_screen_unreliable), and `ExtinctionScreen.best_or_none` returns `None`.
-A cell outside the basin the screen can refine it from usually lands there rather than on a confident wrong class.
-On a synthetic Si pattern at synchrotron resolution that basin ends between 1 % and 1.5 % long with the cell-free fit, and below 0.4 % with the cell held; the two out-of-basin cells read 0.78 and 0.79 against 0.02 at the true cell.
+When the absence-free class's own fit has not modelled the allowed lines, every absence test would read that misfit.
+`ExtinctionScreen.reference_rwp_net` is that quantity, the weighted misfit over the net signal, taken against the peak picker's background envelope so no fit can move it, and `rietx.indexing.extinction.REFERENCE_NET_RWP_MAX` is the bound, 0.55 on a quantity after Toby {cite}`toby2006`.
+The number is measured: right cells that get a class read up to 0.526, and false minima on corundum stop at 0.602.
+Above it, at the best of the five starts, the screen still ranks the classes, sets `ExtinctionScreen.status` to `"unreliable"`, says [`EXTINCTION_SCREEN_UNRELIABLE`](diagnostics-indexing.md#extinction_screen_unreliable), and `ExtinctionScreen.best_or_none` returns `None`.
+A cell no start can bring back usually lands there rather than on a confident wrong class.
+On a synthetic Si pattern at synchrotron resolution the default brings a cell back from 2.5 % short to 2 % long, and a held cell 0.4 % long is already too far.
+The cells past those read 0.76 to 0.89 against 0.02 at the true cell.
 Real patterns behave the same way.
-The round-robin corundum at 1.02 times the SRM 676a certified cell reads 0.87, where the certified cell reads 0.15.
-The GSAS-II fluorapatite at 0.99 times its cell reads 0.85, where its own cell reads 0.11.
-In both the cell-free fit leaves the cell more than 1 % off.
-The gate does not catch every such cell: corundum about 0.7 % and 1.5 % too short passes it, as [above](#the-cell-it-is-screened-at).
+The round-robin corundum at 1.025 times the SRM 676a certified cell reads 0.70, where the certified cell reads 0.15.
+The GSAS-II fluorapatite at 0.98 times its cell reads 0.82, where its own cell reads 0.11.
+In both, the best start ends more than 1 % off.
 Under the Le Bail pre-fit the screen ran before 1.14, the PbSO₄ X-ray pattern at 0.99 times its index cell was left 0.2 % short and read 0.26, under the bound.
 The Pawley pre-fit brings that cell back to within 0.014 %, where it reads 0.12.
 
 `ExtinctionScreen.perfect_fit_rwp_net` is what `reference_rwp_net` would read for a fit that left only the counting noise: √(N/(N+S)), with N the fitted channels and S the weighted net Bragg power, since a background channel's net is that noise.
-It is past the bound exactly when S < N.
+It is past the bound exactly when S < 2.3 N.
 The diagnostic reads the pair: when the perfect-fit value is past the bound too, no cell or model passes it, and the message names two causes it cannot tell apart (weak data, where counting longer helps, or the envelope sitting inside the lines over the range, where it does not); otherwise the reference misfits the data, by the ratio of the two (√(χ²/N)).
 On the four real patterns above it is 0.03-0.09, so there S ≫ N and every reading past the bound is misfit.
 
@@ -182,7 +196,9 @@ Even that returns a class, which lists its space groups, so the type cannot expr
 | `ExtinctionScreen.reference_lines` | distinct lines the lattice group predicts in range |
 | `ExtinctionScreen.n_points` | channels in the fitted range, the N of every ΔBIC |
 | `ExtinctionScreen.profile_rwp` | the shared profile fit every class inherits its instrument from |
-| `ExtinctionScreen.prefit_rwp` | the cell-free Pawley fit, `None` when the cell was held |
+| `ExtinctionScreen.prefit_rwp` | the cell-free Pawley fit, the best of its starts; `None` when the cell was held |
+| `ExtinctionScreen.n_prefit_starts` | how many cells that fit started from, 1 or 5; `None` when the cell was held |
+| `ExtinctionScreen.relative_cell_change` | the screened a, b and c over the given ones, less 1; `None` when the cell was held |
 | `ExtinctionScreen.reference_rwp_net` | the reference fit's misfit over the net signal, the gate's quantity |
 | `ExtinctionScreen.perfect_fit_rwp_net` | what `reference_rwp_net` would read for a fit leaving only the noise, √(N/(N+S)) |
 | `ExtinctionScreen.prior` | the declared `ExtinctionPrior`, or `None` |

@@ -203,9 +203,11 @@ result = rietx.refine(data, phase, instrument, mode="pawley", plan="pawley_defau
 screen = rietx.determine_extinction_symbol(data, cell, instrument)
 klass  = screen.best_or_none()          # an extinction *class*, never one group
 if klass is not None:
-    # any member fits the data equally well — that is what the class means
+    # any member fits the data equally well — that is what the class means.
+    # Start from the screened cell: yours can be out of reach
     phase = rietx.indexing.structure_from_candidate(
-        cell, space_group=klass.space_groups[0])
+        cell.model_copy(update={"cell": screen.cell}),
+        space_group=klass.space_groups[0])
 ```
 
 Seven things about that sequence are load-bearing:
@@ -288,7 +290,9 @@ Three things about the screen that change how you use its answer:
    reflections the 2₁ screws would, so those screws are invisible in principle.
    It is a *wrong* answer when the shared profile fit is bad, which
    `ExtinctionScreen.profile_rwp` reports; a local misfit can stay under the
-   `EXTINCTION_SCREEN_UNRELIABLE` gate (its explanation gives a case). Give it a
+   `EXTINCTION_SCREEN_UNRELIABLE` gate (its explanation gives a case).
+   `relative_cell_change` is how far the screen moved a, b and c: a move
+   past their error can be a false minimum that fits well. Give it a
    range and a width law its profile fit can match before reading a refutation.
 
 **`where` names the paths on every guard code, `HIGH_CORRELATION` included**

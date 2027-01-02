@@ -1565,8 +1565,8 @@ in, and one that disagrees with ``line`` is refused. A list of more than one vec
 is refused by name for now, so a second one will need no format change. Additive
 and defaulted to ``None``; an older build refuses a document carrying the key. The
 type is provisional by declaration. Nothing about what is modulated is stored.
-Apart from the restraint fields at the end of this entry, no other field or default of
-the pydantic models differs from 1.15.0's.
+Apart from the extinction screen's two fields and the restraint fields at the end of this
+entry, no other field or default of the pydantic models differs from 1.15.0's.
 
 Also in 0.65, three changes of value or of what is accepted, with no field added.  A
 ``Parameter`` in a nested dict that leaves out ``min``, ``max`` or ``unit``
@@ -1585,6 +1585,11 @@ a candidate whose own fit did.  A stored record keeps the caveats and the grade
 its writer gave it, and an older build refuses one carrying a new caveat name.
 The event schema moves 5 → 6: the candidates a ``consensus:<system>`` unit streams
 no longer carry ``confidence``.
+
+Also in 0.65 (WP-1910): ``ExtinctionScreen.n_prefit_starts`` is new, how many cells the cell-free fit
+started from (1 or 5), and ``ExtinctionScreen.relative_cell_change``, the screened a, b and c
+over the given ones, less 1.  Both are ``None`` where the cell was held, and in a document
+stored before them.  An older build refuses a screen holding the keys.
 
 Also in 0.65 (WP-2435, Yue's ruling on #2719), and not additive: a restraint names a symmetry
 image by its CIF code, ``"2_655"``, counted in the space group's own list of operations.

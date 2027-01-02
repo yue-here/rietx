@@ -2990,6 +2990,19 @@ class ExtinctionScreen(Base):
     The ranking is by :attr:`ExtinctionCandidate.delta_bic` with refuted classes
     last, and ties broken toward **fewer** absences: an absence you cannot see is
     not an absence you may claim.
+
+    Attributes
+    ----------
+    n_prefit_starts
+        How many cells the cell-free fit started from, the given one counted.
+        It is 1, or 5 when the first fit was poor or raised. The start with
+        the lowest Rwp is the one screened. ``None`` when the cell was held,
+        when no cell-free fit was kept, and in an older document.
+    relative_cell_change
+        How far :attr:`cell` is from the given one along a, b and c. Each is
+        refined/given − 1, so 0.01 is 1 % longer. A fit in a false minimum can
+        pass the gate, and a large change here is then the only sign. ``None``
+        where ``n_prefit_starts`` is.
     """
 
     candidates: list[ExtinctionCandidate] = Field(default_factory=list)
@@ -3018,6 +3031,8 @@ class ExtinctionScreen(Base):
     #: Rwp of the cell-free ``pawley_default`` Pawley fit the screen ran first
     #: (``refine_cell=True``, the default); ``None`` when the cell was held
     prefit_rwp: float | None = None
+    n_prefit_starts: int | None = None
+    relative_cell_change: tuple[float, float, float] | None = None
     #: the reference fit's background-subtracted Rwp (Toby 2006): the weighted
     #: misfit as a fraction of the net signal.  Above
     #: :data:`~rietx.indexing.extinction.REFERENCE_NET_RWP_MAX` the screen is
@@ -3026,7 +3041,7 @@ class ExtinctionScreen(Base):
     #: what ``reference_rwp_net`` would read for a fit that left only the
     #: counting noise: √(N/(N + S)), N the fitted channels and S the weighted
     #: net Bragg power.  Past the bound too, either the data are too weak for the
-    #: gate (S < N) or the picker's envelope sits inside the lines over this range
+    #: gate (S < 2.3 N) or the picker's envelope sits inside the lines over this range
     #: (the pair cannot tell which); below it, the gap to ``reference_rwp_net`` is
     #: misfit.  ``None``
     #: until the reference fit ran

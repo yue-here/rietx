@@ -176,18 +176,29 @@ DECISIVE_DELTA_BIC = 10.0
 SILENT_POSITIONS_UNDECIDED = 2
 
 #: Background-subtracted Rwp of the **reference** fit (the absence-free class
-#: under the frozen shared profile) above which the screen abstains, reported
-#: as ``EXTINCTION_SCREEN_UNRELIABLE``.  The quantity is Toby's (2006, *Powder
+#: under the frozen shared profile) above which the cell-free fit starts again
+#: from other cells (:data:`PREFIT_RESTART_SCALES`), and above which, for the
+#: best of those, the screen abstains, reported as
+#: ``EXTINCTION_SCREEN_UNRELIABLE``.  The quantity is Toby's (2006, *Powder
 #: Diffr.* **21**, 67) background-subtracted R_wp: the weighted misfit as a
 #: fraction of the pattern's own *net* signal, so the bound is a statement about
-#: the data rather than a count of anything.  Its square is the share of the net
-#: signal's weighted power the lattice leaves unexplained, so this bound admits
-#: a reference that leaves at most half of it.  A reference past it has not
+#: the data rather than a count of anything.  A reference past it has not
 #: modelled the *allowed* lines, and every absence test downstream reads that
-#: misfit — measured on a synthetic Si pattern at 11-BM-like resolution with
-#: the cell 0.4 % off: reference Rwp 0.75, ``F d - -`` "untestable" and
-#: ``F - - -`` returned by ``best_or_none`` as a confident answer.
-REFERENCE_NET_RWP_MAX = 0.7071
+#: misfit.
+#: *(Chosen: WP-1910, 2026-12-29 — by Mike's review on PR #2674; it was 1/√2,
+#: half of the net weighted power unexplained, and 0.55 is a measured number
+#: with no such meaning.  Right cells that get a class read up to 0.526, and
+#: false minima on corundum stop at 0.602.  Chosen on 38 measured patterns and
+#: checked on 22 others.)*
+REFERENCE_NET_RWP_MAX = 0.55
+
+#: The factors on the given a, b and c, angles as given, at which the cell-free
+#: fit starts again when the reference fit of its first cell is past
+#: :data:`REFERENCE_NET_RWP_MAX` or could not be read.  The start with the
+#: lowest Rwp is screened.
+#: *(Chosen: WP-1910, 2026-12-29 — the starts of the rule Mike's review on
+#: PR #2674 measured.)*
+PREFIT_RESTART_SCALES = (0.99, 0.995, 1.005, 1.01)
 
 #: Avogadro's number times 10⁻²⁴ cm³ per Å³, so that a density in g/cm³, a
 #: cell volume in Å³ and a formula weight in g/mol give the formula units per
@@ -1158,7 +1169,7 @@ def _reference_net_rwp(result) -> tuple[float | None, float | None]:
     that leaves only the counting noise has Σw·(y_obs − y_calc)² ≈ N, and on a
     background channel the net is that noise too, so D ≈ N + S with S the
     weighted net Bragg power: a perfect fit reads √(N/(N + S)), which is above
-    :data:`REFERENCE_NET_RWP_MAX` exactly when S < N.  The pair separates
+    :data:`REFERENCE_NET_RWP_MAX` exactly when S < N·(1/bound² − 1), 2.3 N.  The pair separates
     misfit from the rest: below the bound the reference misfits (the ratio of
     the two is √(χ²/N)); past it too, no model could pass, because the data
     are weak or the envelope sits inside the lines (see below), and the pair
@@ -1195,6 +1206,118 @@ def _reference_net_rwp(result) -> tuple[float | None, float | None]:
     diff = y_obs - np.asarray(result.y_calc, dtype=np.float64)
     return (float(np.sqrt(float(w @ (diff * diff)) / denom)),
             float(np.sqrt(len(y_obs) / denom)))
+
+
+def _gate_passed(net: float | None) -> bool:
+    """Is the reference fit good enough to read an absence against?"""
+    return net is not None and net <= REFERENCE_NET_RWP_MAX
+
+
+class _FitRaised(Exception):
+    """A fit made before any class was asked raised; ``which`` names it."""
+
+    def __init__(self, which: str, exc: Exception):
+        self.which = which
+        self.text = f"{type(exc).__name__}: {str(exc).rstrip('.')}"
+        super().__init__(self.text)
+
+
+def _shared_fits(data: PatternData, candidate: CellCandidate, ins: Instrument,
+                 symbol: str, two_theta_limits):
+    """The shared profile fit and the reference fit at one cell:
+    ``(profile Rwp, reference fit, its result, frozen instrument, net Rwp,
+    perfect-fit net Rwp)``."""
+    from ..refine import Refinement
+    from .workflow import validation_plan
+
+    try:
+        pre = Refinement(structure_from_candidate(candidate, space_group=symbol),
+                         ins, history=False)
+        tt_max = float(np.max(data.tt()))
+        if two_theta_limits is not None:
+            tt_max = min(tt_max, float(two_theta_limits[1]))
+        plan = validation_plan(candidate, ins, two_theta_max=tt_max)
+        profile = pre.fit(data, mode=SCREEN_MODE, plan=plan,
+                          two_theta_limits=two_theta_limits,
+                          telemetry=False)      # the screen's own, not a run
+        frozen = pre.fitted_instrument
+        ref_fit, ref_result = _fit_class(candidate, data, frozen, symbol,
+                                         two_theta_limits)
+        net, perfect = _reference_net_rwp(ref_result)
+    except RefinementCancelled:
+        raise
+    except Exception as exc:                          # noqa: BLE001
+        raise _FitRaised("reference", exc) from exc
+    return float(profile.statistics.rwp), ref_fit, ref_result, frozen, net, perfect
+
+
+def _settle_cell(screen: ExtinctionScreen, data: PatternData, given: CellCandidate,
+                 ins: Instrument, symbol: str, two_theta_limits, refine_cell: bool,
+                 cancel):
+    """The cell every class is screened at, with its reference fit, on ``screen``.
+
+    With ``refine_cell`` the cell-free fit runs from the given cell.  When the
+    reference fit there is past :data:`REFERENCE_NET_RWP_MAX`, or a fit raised
+    so that it cannot be read, the cell-free fit runs again from the given a, b
+    and c times each of :data:`PREFIT_RESTART_SCALES`, and the start with the
+    lowest ``prefit_rwp`` is kept (WP-1910; Mike's review on PR #2674).  A start
+    whose later fits raise gives way to the next lowest.  Nothing else is
+    compared: the bound is read again on the kept one by the caller.
+    Returns ``(candidate, reference fit, its result, frozen instrument)``.
+    """
+    if not refine_cell:
+        kept, fits = given, _shared_fits(data, given, ins, symbol, two_theta_limits)
+    else:
+        starts: list[tuple] = []            # (prefit Rwp, fitted instrument, candidate)
+        fitted: dict[int, tuple | None] = {}  # start → its later fits, None if they raised
+        failures: list[_FitRaised] = []
+
+        def start(scale: float) -> None:
+            cell = tuple(v * scale for v in given.cell[:3]) + tuple(given.cell[3:])
+            try:
+                fitted_ins, refined, rwp = _prefit(
+                    data, given.model_copy(update={"cell": cell}), ins, symbol,
+                    two_theta_limits, cancel)
+            except RefinementCancelled:
+                raise
+            except Exception as exc:                  # noqa: BLE001
+                failures.append(_FitRaised("cell-free prefit", exc))
+            else:
+                starts.append((rwp, fitted_ins, refined))
+
+        def later_fits(at: int):
+            if at not in fitted:
+                try:
+                    fitted[at] = _shared_fits(data, starts[at][2], starts[at][1],
+                                              symbol, two_theta_limits)
+                except _FitRaised as failure:
+                    failures.append(failure)
+                    fitted[at] = None
+            return fitted[at]
+
+        start(1.0)
+        n_starts, at = 1, 0
+        fits = later_fits(0) if starts else None
+        if fits is None or not _gate_passed(fits[4]):
+            for scale in PREFIT_RESTART_SCALES:
+                if cancel is not None and bool(cancel):
+                    raise RefinementCancelled()
+                start(scale)
+            n_starts += len(PREFIT_RESTART_SCALES)
+            best_first = sorted(range(len(starts)),
+                                key=lambda k: np.nan_to_num(starts[k][0], nan=np.inf))
+            at = next((k for k in best_first if later_fits(k) is not None), None)
+            if at is None:
+                raise failures[0]
+            fits = fitted[at]
+        screen.prefit_rwp, _instrument, kept = starts[at]
+        screen.n_prefit_starts = n_starts
+        screen.cell = kept.cell
+        screen.relative_cell_change = tuple(
+            kept.cell[k] / given.cell[k] - 1.0 for k in range(3))
+    (screen.profile_rwp, ref_fit, ref_result, frozen,
+     screen.reference_rwp_net, screen.perfect_fit_rwp_net) = fits
+    return kept, ref_fit, ref_result, frozen
 
 
 def determine_extinction_symbol(data: PatternData, candidate: CellCandidate,
@@ -1300,16 +1423,28 @@ def determine_extinction_symbol(data: PatternData, candidate: CellCandidate,
 
     Past an edge the screen abstains or returns a wrong class: the synthetic
     held 600 ppm short returns ``P 1 21 1``.  The ranges are no guarantee for
-    another pattern, and nothing here checks the error of the cell it is given.
+    another pattern.  The refined ones are one fit's.  With the restart below,
+    in steps of 0.25 % (2026-12-30), they are −1.25 to +1.25 %, −1.5 to +1.5 %
+    and −1.5 to +2.25 %.
+
+    **A poor cell-free fit starts again** (WP-1910, Mike's review on PR #2674).
+    When the reference fit after it is past :data:`REFERENCE_NET_RWP_MAX`, or a
+    fit raised so that there is none to read, the cell-free fit runs again from
+    the given a, b and c times each of :data:`PREFIT_RESTART_SCALES`, and the
+    start with the lowest Rwp is screened.
+    ``ExtinctionScreen.n_prefit_starts`` counts the starts and
+    ``relative_cell_change`` says how far the screened cell is from the given
+    one.  A false minimum that fits well is never started again, and that
+    distance is then the only sign of it.  With ``refine_cell=False`` the
+    caller holds the cell and nothing starts again.
 
     **The reference fit is gated** (:data:`REFERENCE_NET_RWP_MAX`): when the
-    absence-free class's own fit leaves more than half of the net signal's
-    weighted power unexplained, every absence test would read that misfit, so
-    the screen still ranks the classes but sets ``status="unreliable"``, says
+    absence-free class's own fit is past it at the cell kept, every absence
+    test would read that misfit, so the screen still ranks the classes but
+    sets ``status="unreliable"``, says
     ``EXTINCTION_SCREEN_UNRELIABLE`` and :meth:`ExtinctionScreen.best_or_none`
-    abstains.  A cell the prefit could not bring into its basin usually lands
-    here rather than on a confident wrong class, but not always: corundum 0.7 %
-    short passes at 0.705 and returns ``R - - -``.
+    abstains.  A cell no start could bring into its basin usually lands
+    here rather than on a confident wrong class, but not always.
     ``perfect_fit_rwp_net`` beside it is what a fit leaving only the noise
     would read, and the diagnostic says from the pair whether the data are too
     weak for the bound or the reference misfits them.  The denominator is the
@@ -1335,7 +1470,7 @@ def determine_extinction_symbol(data: PatternData, candidate: CellCandidate,
 
     Cost is one or two refinements per surviving class (~0.1 s each on a
     3750-point pattern), after **two** profile fits: the cell-free Pawley
-    prefit and the shared one (a whole screen of the round-robin corundum over 3501 fitted
+    prefit and the shared one, and four more prefits where the first is poor (a whole screen of the round-robin corundum over 3501 fitted
     points took 0.3 s, numpy, warm Apple-silicon Mac, 2026-12-02, as with the Le
     Bail prefit; ``refine_cell=False`` skips the first).  Those times precede
     the class fits' closing stage (WP-1910), which makes a screen 1.4 to 4
@@ -1348,7 +1483,7 @@ def determine_extinction_symbol(data: PatternData, candidate: CellCandidate,
     from ..report.layer2 import delta_bic, hamilton_justified
     from .diagnostics import extinction_class_diagnostics, extinction_diagnostics
     from .peaks import predicted_fwhm
-    from .workflow import seed_widths, validation_plan
+    from .workflow import seed_widths
 
     # Before the try below, deliberately: that block turns a raise into an
     # EXTINCTION_SCREEN_FAILED diagnostic, which is right for a fit that would
@@ -1370,47 +1505,31 @@ def determine_extinction_symbol(data: PatternData, candidate: CellCandidate,
     ins = instrument
     if peaks is not None:
         ins, _seeded = seed_widths(ins, peaks)
-    from ..refine import Refinement
 
     # A failure *here* is about the cell, the instrument or the data — every
     # class would inherit it — so it comes back as a failed screen with a reason
     # rather than as a traceback, the same way ``validate_by_pawley`` reports a
     # candidate the physics refuses.
-    which = "reference"
+    given = candidate
     try:
-        if refine_cell:
-            which = "cell-free prefit"
-            ins, candidate, screen.prefit_rwp = _prefit(
-                data, candidate, ins, symbol, two_theta_limits, cancel)
-            screen.cell = candidate.cell
-            which = "reference"
-        pre = Refinement(structure_from_candidate(candidate, space_group=symbol),
-                         ins, history=False)
-        tt_max = float(np.max(data.tt()))
-        if two_theta_limits is not None:
-            tt_max = min(tt_max, float(two_theta_limits[1]))
-        plan = validation_plan(candidate, ins, two_theta_max=tt_max)
-        profile = pre.fit(data, mode=SCREEN_MODE, plan=plan,
-                          two_theta_limits=two_theta_limits,
-                          telemetry=False)      # the screen's own, not a run
-        screen.profile_rwp = float(profile.statistics.rwp)
-        frozen = pre.fitted_instrument
-        ref_fit, ref_result = _fit_class(candidate, data, frozen, symbol,
-                                         two_theta_limits)
+        candidate, ref_fit, ref_result, frozen = _settle_cell(
+            screen, data, given, ins, symbol, two_theta_limits, refine_cell, cancel)
     except RefinementCancelled:
-        # a stop pressed during the prefit: no class was asked, so the screen
-        # is an unasked question rather than a failure with a reason
+        # a stop pressed during a cell-free fit: no class was asked, so the
+        # screen is an unasked question rather than a failure with a reason
         screen.status = "cancelled"
         return screen
-    except Exception as exc:                          # noqa: BLE001
+    except _FitRaised as failure:
         screen.status = "failed"
         screen.diagnostics = [Diagnostic(
             level="error", code="EXTINCTION_SCREEN_FAILED",
-            message=(f"The {which} fit of the lattice group {symbol} "
-                     f"raised {type(exc).__name__}: {str(exc).rstrip('.')}, so no class could be "
-                     "screened against it."),
-            where=[f"{candidate.system} {candidate.centring}, cell "
-                   f"{tuple(round(v, 4) for v in candidate.cell)}"],
+            message=(f"The {failure.which} fit of the lattice group {symbol} "
+                     f"raised {failure.text}, so no class could be "
+                     "screened against it."
+                     + (f" The fits from the {len(PREFIT_RESTART_SCALES)} other "
+                        "cells tried raised too." if refine_cell else "")),
+            where=[f"{given.system} {given.centring}, cell "
+                   f"{tuple(round(v, 4) for v in given.cell)}"],
             suggestion=("Validate the cell first with index_pattern's "
                         "validate_by_pawley, and check that the wavelength is "
                         "not on an absorption edge."))]
@@ -1442,10 +1561,7 @@ def determine_extinction_symbol(data: PatternData, candidate: CellCandidate,
             symbol, tuple(candidate.cell), wavelength, screen.two_theta_range[1],
             screen.two_theta_range[0]).hkl)
         screen.reference_rwp = float(ref_result.statistics.rwp)
-        screen.reference_rwp_net, screen.perfect_fit_rwp_net = _reference_net_rwp(
-            ref_result)
-        if predicted and (screen.reference_rwp_net is None
-                          or not screen.reference_rwp_net <= REFERENCE_NET_RWP_MAX):
+        if predicted and not _gate_passed(screen.reference_rwp_net):
             screen.status = "unreliable"
             screen.diagnostics = extinction_diagnostics(screen)
             return screen
@@ -1479,10 +1595,7 @@ def determine_extinction_symbol(data: PatternData, candidate: CellCandidate,
 
     screen.two_theta_range = (float(tt_data.min()), float(tt_data.max()))
     screen.reference_rwp = float(ref_result.statistics.rwp)
-    screen.reference_rwp_net, screen.perfect_fit_rwp_net = _reference_net_rwp(
-        ref_result)
-    if (screen.reference_rwp_net is None
-            or not screen.reference_rwp_net <= REFERENCE_NET_RWP_MAX):
+    if not _gate_passed(screen.reference_rwp_net):
         # the classes are still ranked, so the reader sees what the screen
         # would have said; ``best_or_none`` reads the status and abstains
         screen.status = "unreliable"
@@ -1760,7 +1873,7 @@ def _row_line_labels(rows, primary, labels) -> np.ndarray:
                     dtype=np.int64)
 
 
-__all__ = ["DECISIVE_DELTA_BIC", "DENSITY_Z_TOLERANCE", "N_A_CM3_PER_A3", "REFERENCE_NET_RWP_MAX", "AbsenceClass",
+__all__ = ["DECISIVE_DELTA_BIC", "DENSITY_Z_TOLERANCE", "N_A_CM3_PER_A3", "PREFIT_RESTART_SCALES", "REFERENCE_NET_RWP_MAX", "AbsenceClass",
            "absence_classes", "admits", "compatible_groups", "content_exclusion",
            "declared_z", "density_zs", "determine_extinction_symbol", "exclusion_reasons",
            "extinction_symbol", "is_polar", "laue_classes", "line_index",

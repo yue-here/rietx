@@ -50,7 +50,9 @@ the Le Bail prefit had returned ``R - c -``.
 
 **Today's margins are the table in** ``docs/docs/reference/extinction.md``
 § The cell it is screened at, scanned 2026-12-28 on Windows x86-64 after the
-class fits took a closing stage.  The rows below stand inside its edges.
+class fits took a closing stage.  Its default column is one cell-free fit's.
+WP-1910's four more starts widen it (2026-12-30): the text under the table has
+the ranges.
 """
 
 from __future__ import annotations
@@ -153,7 +155,7 @@ def _says(screen):
 # the held cell: the margin is a few hundred ppm, and it is not symmetric
 # ----------------------------------------------------------------------
 @pytest.mark.parametrize("name,factor", [
-    ("corundum", 0.995), ("corundum", 1.002), ("corundum", 1.008),
+    ("corundum", 0.995), ("corundum", 1.002), ("corundum", 1.004),
     ("mono", 0.9996), ("mono", 1.0012), ("mono", 1.0016),
 ])
 def test_a_held_cell_inside_its_patterns_margin_returns_the_true_class(
@@ -161,6 +163,16 @@ def test_a_held_cell_inside_its_patterns_margin_returns_the_true_class(
     screen, _ = _screen(patterns, name, factor, refine_cell=False)
     best = screen.best_or_none()
     assert best is not None and TRUE[name][0] in best.space_groups, _says(screen)
+
+
+def test_a_held_cell_can_lead_with_the_true_class_and_name_none(patterns):
+    """The bound of 0.55 stands inside corundum's held range (WP-1910): at
+    +0.8 % the true class still leads, the reference reads 0.69, and nothing
+    starts again because the caller holds the cell."""
+    screen, _ = _screen(patterns, "corundum", 1.008, refine_cell=False)
+    assert screen.status == "unreliable" and screen.best_or_none() is None
+    assert screen.candidates[0].symbol == TRUE["corundum"][1], _says(screen)
+    assert screen.n_prefit_starts is None and screen.relative_cell_change is None
 
 
 @pytest.mark.parametrize("name,factor", [("mono", 0.9994)])
@@ -202,6 +214,32 @@ def test_the_default_never_returns_a_wrong_class_confidently(
     _draw(name, factor, "default", screen, fits)
     best = screen.best_or_none()
     assert best is None or TRUE[name][0] in best.space_groups, _says(screen)
+
+
+@pytest.mark.parametrize("name,factor", [
+    ("corundum", 0.993), ("corundum", 0.985),
+    # five fits of the monoclinic pattern took 14 s a case under -n auto, and the two
+    # corundum ones hold the rule in the fast tier
+    pytest.param("mono", 0.99, marks=pytest.mark.slow),
+    pytest.param("mono", 1.01, marks=pytest.mark.slow),
+])
+def test_a_poor_cell_free_fit_starts_again_and_returns_the_true_class(
+        patterns, name, factor, monkeypatch):
+    """One fit from these ended in a false minimum: on corundum it read
+    0.677-0.705 on the gate, under the 1/√2 it stood at, and the default named
+    ``R - - -`` from ``best_or_none()`` (WP-1910, found 2026-12-28).  The four
+    more starts of Mike's review on PR #2674 bring each back to the specimen's
+    cell."""
+    _data, cell, *_rest = patterns[name]
+    screen, fits = _screen(patterns, name, factor, monkeypatch)
+    _draw(name, factor, "restarted", screen, fits)
+    best = screen.best_or_none()
+    assert best is not None and TRUE[name][0] in best.space_groups, _says(screen)
+    assert screen.n_prefit_starts == 5
+    given = [v * factor for v in cell[:3]]
+    assert screen.relative_cell_change == pytest.approx(
+        [a / b - 1.0 for a, b in zip(screen.cell, given)])
+    assert screen.cell[:3] == pytest.approx(cell[:3], rel=5e-4)
 
 
 @pytest.mark.parametrize("name,factor", [

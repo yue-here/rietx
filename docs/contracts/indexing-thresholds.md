@@ -333,3 +333,11 @@ speaks against, ``low`` under 1.15 on one of these three alone, grades
 ``medium``.  ``high`` still needs zero caveats, so no cell reaches
 ``best_or_none()`` that did not before.  No threshold and no rank moves, and
 ``MIN_AGREEMENT`` stays 2.
+
+Also in 1.16 (WP-1910, by Mike's review on PR #2674).  The extinction screen's bound on its
+reference fit, ``REFERENCE_NET_RWP_MAX``, is 0.55, where it was 0.7071.  Past it, or where
+a fit raised, the cell-free fit starts again from the given a, b and c times 0.99, 0.995,
+1.005 and 1.01 (``PREFIT_RESTART_SCALES``), and the start with the lowest Rwp is screened.
+Where the first fit reads 0.55 or less, every number is unchanged.  A screen past the bound
+at its best start is ``unreliable``, as before.  With ``refine_cell=False`` nothing starts
+again and the bound still applies.
