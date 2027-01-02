@@ -1662,8 +1662,8 @@ def snap_diagnostics(sg: gemmi.SpaceGroup, sites, *, source: str,
 
     A site within ``tol`` of a special position but not on it is expanded at the
     snapped position, so its multiplicity is the special one — which is what the
-    file's own ``_atom_site_symmetry_multiplicity`` says, and what its density
-    implies.  The stored coordinate is **not** rewritten: the deviation is the
+    file's own ``_atom_site_site_symmetry_multiplicity`` says, and what its
+    density implies.  The stored coordinate is **not** rewritten: the deviation is the
     caller's number and may be real, and the fit is unharmed either way, but it
     decides how many atoms the site puts in the cell and therefore ZMV and every
     weight fraction, so it cannot be decided in silence (issue #215).

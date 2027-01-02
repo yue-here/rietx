@@ -2799,8 +2799,8 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         title="Stated multiplicity contradicts the coordinates",
         description=(
             "The file states a site multiplicity that differs from the one its "
-            "coordinates give under the stated space group. Rounding in the coordinates "
-            "does not explain the gap, and the column does not hold the order of the site "
+            "coordinates give under the stated space group. Moving the site by up to 0.001 "
+            "of a cell edge does not reach it, and the column does not hold the order of the site "
             "symmetry, which some files write there. The atom count follows the coordinates, and so do "
             "the cell contents, the density and every weight fraction. Check the space "
             "group setting and the site against the source."

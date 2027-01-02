@@ -1,6 +1,6 @@
 # WP-1933 — the CIF module beyond the structure block: the pattern block, the multi-block layout, and the validation hook
 
-Milestone: unscheduled · Status: 🔄 2026-12-29 — a cell item left out is filled from the space group or refused (PR #2499; a magCIF waits for Mike), and the GUI says so (2026-12-23); dotted (DDLm) names are read (PR #2474, 2026-12-24); two space-group symbols that contradict each other are refused where nothing settles them (#2548, PR #2614); a CIF's own operators are the group read at an origin no symbol names (2026-12-26); the rest of C-e waits on 1918's I-c; #752's label reading landed 2026-12-26 (`495130caa9`), and an unread label or an element the formula lacks is now named at read (2026-12-28); whether either is refused is Yue's; the GSAS-II CIF and the checkCIF fixture of C-g landed (2026-12-28, PR #2691), and the export guide now says how to answer checkCIF's alerts, in place of a reply template (2026-12-29)
+Milestone: unscheduled · Status: 🔄 2027-01-02 — the current multiplicity column is read (2027-01-02; in a magCIF it waits for Mike); a cell item left out is filled from the space group or refused (PR #2499; a magCIF waits for Mike), and the GUI says so (2026-12-23); dotted (DDLm) names are read (PR #2474, 2026-12-24); two space-group symbols that contradict each other are refused where nothing settles them (#2548, PR #2614); a CIF's own operators are the group read at an origin no symbol names (2026-12-26); the rest of C-e waits on 1918's I-c; #752's label reading landed 2026-12-26 (`495130caa9`), and an unread label or an element the formula lacks is now named at read (2026-12-28); whether either is refused is Yue's; the GSAS-II CIF and the checkCIF fixture of C-g landed (2026-12-28, PR #2691), and the export guide now says how to answer checkCIF's alerts, in place of a reply template (2026-12-29)
 Track: Coming from another code
 Depends on: 1319 (#756, #752)
 Priority: P2 2026-10-09 — was P3 until 1319 landed the registry, number rule and structure block it builds on; #756's later chunks, a named user waiting
@@ -157,9 +157,10 @@ in a chunk:
   Bail or Pawley CIF states no formula, Z, Mr, density or `_atom_type` loop
   (`blocks.write_structure_block(composition=)`), and its dummy site is still
   written without #756 § 2.1's `_atom_site_calc_flag dum`.
-- **C-e.** `structure_from_cif` reads a stated multiplicity only under the
-  deprecated `_atom_site_symmetry_multiplicity` (`cif.py` `_site_statements`), so
-  the `_atom_site_site_symmetry_multiplicity` the writer now emits goes unread.
+- **C-e.** `structure_from_cif` read a stated multiplicity only under the
+  deprecated `_atom_site_symmetry_multiplicity`, so the
+  `_atom_site_site_symmetry_multiplicity` the writer emits went unread. Both are read
+  since 2027-01-02.
 - **C-g.** The GSAS-II phase CIF wrote B and the deprecated
   `_symmetry_space_group_name_H-M`. It writes U and `_space_group_name_H-M_alt`
   since 2026-12-28.
@@ -261,9 +262,15 @@ and alert lists are in 1319's Context.
 - [x] C-d, the pdCIF pattern block, f′/f″ in the `_atom_type` loop and the dummy
       site's `calc_flag`, with its checkCIF re-run.
 - [ ] C-e, the multi-block layout, `structure_from_cif(block=)`, su and the current
-      multiplicity tag on read; the
+      multiplicity tag on read (the tag landed 2027-01-02); the
       reader's setting from the operator loop (landed 2026-12-26), and
       one resolver for a bare symbol.
+- [ ] For Mike: whether a magnetic CIF's `_atom_site_site_symmetry_multiplicity` is read too.
+      It is not today, so a magCIF rietx wrote can read back with a rounded site at two or
+      three times its atoms.
+- [ ] For Yue, minor: whether a CIF whose dotted multiplicity differs from its current flat one
+      is refused, as PR #2474 does for every other item. `main` reads the dotted number, and
+      that is kept.
 - [x] #752: decide how far a label is read without a type symbol, and repair at read
       with a `Diagnostic`.
       *Settled by Claude 2026-11-16 (PR #1587's decision notes), under `cif_core.dic`
@@ -345,6 +352,42 @@ the NAC + CaF₂ file reads back with its su.
 - Toby, B. H. (2006), ITC Vol. G ch. 3.3 and 4.2 — the pdCIF block layout and items.
 
 ## Handover log
+
+### 2027-01-02 — a CIF's current multiplicity column is read (ghostshift runner, branch `cif-multiplicity-read`)
+
+A CIF that states how many atoms a site has in the cell is now believed under the column name that rietx itself
+writes. Before, rietx wrote that column and did not read it. A part-occupied site printed to three decimals then
+came back with two or three times its atoms. Mike measured it in a comment on #756 (2027-01-02).
+
+- *Done.* `_site_statements` reads `_atom_site_site_symmetry_multiplicity`, then the deprecated column, then the
+  number in a Wyckoff symbol. The tag joins the `_DDLM_NAMES` row.
+- *Round trip.* 49 special positions in 8 space groups, su 0.02 (three printed decimals). `main` read back 9, 9, 9, 6
+  and 0 of 49 at the wrong multiplicity, at occupancy 0.05, 0.1, 0.3, 0.5 and 1. The branch: 0. At su 0.002 both are 0.
+  An su of 0.1 or more leaves two decimals. That is past the 1e-3 reach, and `CIF_SITE_MULTIPLICITY_DISAGREES` now says so.
+- *Reach.* 2225 distinct CIFs on this machine that state a multiplicity, a site-symmetry order or a Wyckoff symbol:
+  the 23 of the repository, COD downloads, other deposits and files rietx wrote. 933 have the current name. None
+  changed, and none was newly refused.
+- *Settled by Claude under the core dictionary and the maintainer's 1e-3 move (2026-12-24), blind-checked.*
+  (1) The current name acts as the deprecated one did. Alternative: report only.
+  (2) Where the two flat columns differ the current one is read and nothing is said, as for every other item with two
+  flat names. The dictionary says the other "should not be used". Alternatives: refuse, or a new code. A null under the
+  current name is filled from the other only where no row gives the two different numbers, since the older may hold
+  site-symmetry orders (the check's point, in the form `/code-review` gave it).
+  (3) Only the deprecated column is tested for holding orders. The check leaned to testing both, and would change its
+  pick for a file naming SHELXL with true multiplicities under the current name. `/code-review` found that case: a
+  rounded third in P 63 m c computes as 6, the file states 2, and 2 × 6 is the general 12. The true 2 then passed for an
+  order and the site kept three times its atoms. The dotted name follows the current one, so a dotted column of orders,
+  which `main` read as orders, now gives `CIF_SITE_MULTIPLICITY_DISAGREES`. One file of the 2225 has the dotted
+  name, and it reads the same.
+- *Generality judge* (the audit row's text changed, no tier did): `weak` on wording, now fixed. The row says that a
+  magnetic CIF's current column is not read. The help entry said that rounding does not explain the gap, which two
+  printed decimals do, and it now gives the 0.001 reach.
+- *Not settled.* The two questions under Tasks. Both cases keep `main`'s reading.
+- *Looked at, not built.* `_atom_site_Wyckoff_symbol` has one flat name and one dotted, and both are read. It gives a
+  multiplicity only where it holds a number: a bare letter (`e`) states one too, through the tables, and is not used.
+  `_atom_site_site_symmetry_order`, which SHELXL-2019/3 writes (`tests/data/cod_7252065.cif`), is not read under any name. It gives the same
+  number (the general multiplicity over the order), so a rounded site in such a file is still read off its position.
+- *Next.* The two questions, then C-e's `block=`. #2788 (the coordinate rounding) is Mike's.
 
 ### 2026-12-29 — the export guide says which checkCIF alerts to expect (PR #2696, ghostshift runner)
 
