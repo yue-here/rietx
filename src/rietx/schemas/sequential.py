@@ -2442,3 +2442,216 @@ class SeriesResult(Base):
                      "one thing that would have to be wrong for it to be wrong, "
                      "and that thing has been checked")
         return lines
+
+
+class TrajectoryVariable(Base):
+    """One variable of an equation fitted to a trajectory (WP-2106).
+
+    ``esd`` follows the package's convention for every refined esd,
+    √(χ²/ν · (JᵀWJ)⁻¹), so a scatter wider than the trajectory's own esds
+    widens it.  ``esd_unscaled`` is √((JᵀWJ)⁻¹) alone, the reading of a
+    caller who trusts each pattern's esd as it stands.  Neither is chosen for
+    the caller: they differ by √(χ²/ν), :attr:`TrajectoryFit.reduced_chi2`.
+    Both are ``None`` on a held variable, and on one the trajectory does not
+    move, alone or only together with another; ``esd`` is ``None`` too where
+    no degree of freedom is left.  Bérar and Lelann's factor, which a
+    pattern's own esds carry for its correlated residuals, is not applied:
+    the points are separate fits.
+
+    Attributes
+    ----------
+    name
+        The variable's name in the equation.
+    value
+        The fitted value, or the value given where the variable is held. Its unit
+        follows from the equation, the coordinate's unit and the parameter's.
+    vary
+        True where the fit moved the variable, False where it was held.
+    esd
+        The standard uncertainty, scaled by √(χ²/ν), in the unit of ``value``. ``None``
+        on a held variable, on one the points do not determine, and where no degree of
+        freedom is left.
+    esd_unscaled
+        The standard uncertainty from the points' own esds alone, in the unit of
+        ``value``. ``None`` on a held variable and on one the points do not determine.
+    at_bound
+        Always ``None``: this fit does not test whether a bound held the value.
+    """
+
+    name: str
+    value: float
+    vary: bool
+    esd: float | None = None
+    esd_unscaled: float | None = None
+    #: whether the variable's own ``min`` or ``max`` carried load at the
+    #: answer.  ``None`` on every variable for now: no test of that is made
+    #: for this fit (issue #1489, item 5), and the solver's active set, which
+    #: says only that a value is near a limit, is not one (WP-1434).  A
+    #: variable on its bound keeps marginal esds, as a refined row does
+    #: (WP-1929).
+    at_bound: bool | None = None
+
+
+class TrajectorySkip(Base):
+    """One point of a trajectory the fit left out, and why (WP-2106).
+
+    ``reason`` is ``"quarantined"`` for a pattern the chain rejected
+    (diverged, or carrying an ``error``-level code), ``"background_only"``
+    for one the chain stepped over without a failure, its fit no better than
+    the background alone, as a blank frame's is, or that of a phase that has
+    gone, or of a start too far off (:attr:`SeriesEntry.carried`),
+    ``"no_value"`` for a point whose value is not finite, and
+    ``"no_esd"`` for a point with no positive, finite esd, which has no
+    weight.  A pattern the path is absent from is no point of the trajectory,
+    so it is not listed.
+
+    Attributes
+    ----------
+    position
+        Where the point's pattern is in the ``entries`` of the chain read, from 0.
+    label
+        The label of the point's pattern.
+    reason
+        Why the point was left out: ``quarantined``, ``background_only``,
+        ``no_value`` or ``no_esd``.
+    """
+
+    position: int
+    label: str
+    reason: Literal["quarantined", "background_only", "no_value", "no_esd"]
+
+
+class TrajectoryFit(Base):
+    """An equation fitted to one parameter's trajectory (WP-2106).
+
+    Returned by :func:`rietx.fit_trajectory`.  It is a fit to the
+    **trajectory**, not to the patterns: each point's esd is conditional on
+    the rest of its own pattern's fit, and a chain's values depend on the
+    direction it walked, so :attr:`chain` names the chain read.  A joint fit
+    (:func:`rietx.refine_joint` with a ``ParametricEquation``) fits the same
+    equation to the patterns themselves.
+
+    Attributes
+    ----------
+    path
+        The path whose trajectory was fitted, as you gave it.
+    expression
+        The equation fitted, as you gave it.
+    chain
+        Which chain's trajectory was read, ``forward`` or ``backward``.
+    series_direction
+        The direction the series ran. Under ``both`` the other chain can be fitted too.
+    variables
+        One :class:`TrajectoryVariable` for each variable given, the held ones
+        included, in the order given.
+    covariance
+        The covariance matrix of the varied variables, in the order of ``variables``
+        and scaled by χ²/ν. ``None`` where no degree of freedom is left, or where the
+        points do not determine some variable.
+    chi2
+        χ² at the answer: the sum over the fitted points of ((value − fitted) / esd)².
+    dof
+        The number of points fitted less the number of varied variables.
+    reduced_chi2
+        ``chi2`` divided by ``dof``. ``None`` where ``dof`` is 0.
+    positions
+        Where each fitted point's pattern is in the ``entries`` of the chain read,
+        from 0.
+    fitted
+        The equation's value at each fitted point, in the order of ``positions`` and
+        the unit of ``path``.
+    skipped
+        One :class:`TrajectorySkip` for each point left out of the fit. Empty where
+        every point was fitted.
+    status
+        The fit status of each fitted point's pattern, in the order of ``positions``.
+        A point from a fit that stopped at its iteration limit is fitted, and reads
+        ``max_iter`` here.
+    basis_changes
+        For a ``qpa.<phase>`` path, True where the fitted points are fractions of
+        different sets of phases (:attr:`QPATrajectory.basis_changes`, over the
+        fitted points only). As there, the sets are told apart by the phases a
+        pattern's model holds and measured no fraction for, so a phase left out
+        of a pattern's model altogether is not seen. ``None`` for any other path.
+    converged
+        True where the least-squares solver met one of its convergence tests.
+    message
+        The solver's own words on why it stopped.
+    """
+
+    path: str
+    expression: str
+    #: the chain whose trajectory was read: ``"forward"`` or ``"backward"``
+    chain: Literal["forward", "backward"]
+    #: :attr:`SeriesResult.direction` of the series read; under ``"both"``
+    #: the other chain is there to fit too
+    series_direction: Literal["forward", "backward", "both"]
+    variables: list[TrajectoryVariable] = Field(default_factory=list)
+    #: over the varied variables in :attr:`variables` order, scaled as
+    #: :attr:`TrajectoryVariable.esd` is; ``None`` with no degree of freedom,
+    #: or where a direction is undetermined
+    covariance: list[list[float]] | None = None
+    #: Σ((value − fitted)/esd)² over the points fitted
+    chi2: float
+    #: points fitted minus varied variables
+    dof: int
+    #: ``chi2 / dof``; ``None`` at no degree of freedom
+    reduced_chi2: float | None = None
+    #: which entry of the chain each fitted point came from, by position
+    positions: list[int] = Field(default_factory=list)
+    #: the equation at each fitted point, aligned with :attr:`positions`
+    fitted: list[float] = Field(default_factory=list)
+    skipped: list[TrajectorySkip] = Field(default_factory=list)
+    #: each fitted point's :attr:`SeriesEntry.status`, aligned with
+    #: :attr:`positions`
+    status: list[str] = Field(default_factory=list)
+    #: for ``qpa.<phase>``, whether the fitted points are fractions of
+    #: different sets of phases; ``None`` for a path that is no fraction
+    basis_changes: bool | None = None
+    #: whether the least-squares solver met a convergence test
+    converged: bool
+    #: the solver's own account of why it stopped
+    message: str = ""
+
+    @property
+    def n_points(self) -> int:
+        """The number of points fitted."""
+        return len(self.positions)
+
+    def __str__(self) -> str:
+        """The fit as a few lines: what was read, then each variable."""
+        skipped = (f", {len(self.skipped)} left out "
+                   f"({', '.join(sorted({s.reason for s in self.skipped}))})"
+                   if self.skipped else "")
+        from .._display import _number
+
+        lines = [f"{self.path} = {self.expression}, fitted to the {self.chain} "
+                 f"chain's trajectory ({self.n_points} points{skipped})"]
+        red = "n/a" if self.reduced_chi2 is None else f"{self.reduced_chi2:.3g}"
+        lines.append(f"  χ² {self.chi2:.4g} on {self.dof} dof, χ²/ν {red}"
+                     + ("" if self.converged else f"; not converged: {self.message}"))
+        if self.basis_changes:
+            lines.append("  the points fitted are fractions of different sets of phases "
+                         "(qpa_trajectory on the chain read names what each leaves out)")
+        capped = sum(s != "converged" for s in self.status)
+        if capped:
+            lines.append(f"  {capped} of the points fitted {'is' if capped == 1 else 'are'} "
+                         "from a fit that did not converge (TrajectoryFit.status)")
+        for v in self.variables:
+            if not v.vary:
+                lines.append(f"  {v.name} = {_number(v.value)} (held)")
+                continue
+            # the parenthesis is the value's standard uncertainty, so it carries
+            # the package's (scaled) esd; the unscaled one is printed once beside
+            # it, and stands in the parenthesis only where the scaled one is absent
+            def _ok(e):
+                return e is not None and math.isfinite(e) and e > 0
+
+            su = v.esd if _ok(v.esd) else (v.esd_unscaled if _ok(v.esd_unscaled) else None)
+            shown = _number(v.value, su)
+            raw = (f" (unscaled ± {v.esd_unscaled:.1e})"
+                   if _ok(v.esd) and v.esd_unscaled is not None else
+                   "" if su is not None else " (esd n/a)")
+            lines.append(f"  {v.name} = {shown}{raw}"
+                         + (" at its bound" if v.at_bound else ""))
+        return "\n".join(lines)

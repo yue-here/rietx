@@ -124,6 +124,8 @@ _COUNT = "a count the reader does not need, since it reads the rows themselves"
 _USUAL = ("nearly every file states one and a structure has no place for it, so a "
           "note would fire on every file; the value stays on the parsed model")
 _FLAG = "a refine flag, which stays on the parsed model until a plan reads it (WP-2341)"
+_EQUATION = ("fitted to a finished series by rx.fit_trajectory, which takes it from "
+             "the parsed model; no pattern depends on it")
 _DAMPING = "a damping of the other program's steps; no pattern depends on it"
 
 # --- GSAS .EXP ----------------------------------------------------------------
@@ -284,7 +286,10 @@ def _gsas2_model(tmp_path):
             hap, size=row, mustrain=dataclasses.replace(
                 row, kind="generalized", values=(_V(0.5, False),) * 2 + (_V(1.0, False),)),
             texture=gsas2.Gsas2Texture(order=2, coefficients={"C(2,0)": 0.3}))},
-        constraints=(gsas2.Gsas2Constraint("e", "Global", ((1.0, "0::A0"),)),))
+        constraints=(gsas2.Gsas2Constraint("e", "Global", ((1.0, "0::A0"),)),),
+        sequential_equations=(gsas2.Gsas2SequentialEquation(
+            "Sequential results", "m*T", "m*T", dependent="0::a",
+            dependent_text="a", dependent_expression="a", refused="a word"),))
 
 
 def _gsas2_build(model, notes):
@@ -331,6 +336,11 @@ _GSAS2_PLANTS = {
     "Gsas2Model.constraints": (), "Gsas2Model.vary_list": ("0::A0",),
     "Gsas2Model.esds": (0.1,), "Gsas2Model.converged": False,
     "Gsas2Model.unsupported": ("something",),
+    "Gsas2Model.sequential_equations": (),
+    **{f"Gsas2SequentialEquation.{name}": {"m": "x"}
+       for name in ("variables", "names", "bindings", "dependent_bindings")},
+    "Gsas2SequentialEquation.shared": ("m",),
+    "Gsas2SequentialEquation.rewrites": ("cos",),
 }
 
 _GSAS2_FATES = {
@@ -345,6 +355,15 @@ _GSAS2_FATES = {
         "version": "the version of the program that wrote it",
         "saved_as": "where the file was saved last, which is not where it is now",
         "path": "named", "unsupported": "named",
+        "sequential_equations": _EQUATION,
+    },
+    "Gsas2SequentialEquation": {
+        **dict.fromkeys(("source", "text", "expression", "variables", "names",
+                         "bindings", "dependent", "dependent_text",
+                         "dependent_expression", "dependent_bindings", "rewrites"),
+                        _EQUATION),
+        **dict.fromkeys(("shared", "refused"),
+                        "the read of the file names it, before a structure is built"),
     },
     "Gsas2Phase": {
         # the pair is keyed on the phase's name, so another name loses its texture
