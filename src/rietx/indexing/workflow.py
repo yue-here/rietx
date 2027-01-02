@@ -82,6 +82,7 @@ from dataclasses import replace
 
 import numpy as np
 
+from ..background.select import BackgroundSelection
 from ..schemas.common import Diagnostic
 from ..schemas.indexing import CellCandidate, PawleyValidation, PeakList, ValidationMode
 from ..schemas.instrument import BackgroundChebyshev, Instrument
@@ -497,19 +498,22 @@ def _with_chebyshev_terms(instrument: Instrument, terms: int) -> Instrument:
 
 def _size_validation_background(instrument: Instrument, data: PatternData,
                                two_theta_limits: tuple[float, float] | None = None
-                               ) -> tuple[Instrument, int | None, list[Diagnostic]]:
+                               ) -> tuple[Instrument, int | None, list[Diagnostic],
+                                          BackgroundSelection | None]:
     """Give the validation fit a Chebyshev background as flexible as the data ask.
 
     What ``size_background=True`` runs (WP-2113, issue #1382).  Returns
-    ``(instrument, terms, notes)``.  The instrument is a copy whose Chebyshev
+    ``(instrument, terms, notes, selection)``.  The instrument is a copy whose Chebyshev
     background carries the number of terms
     :func:`~rietx.background.select.select_chebyshev_order` selects over
     ``two_theta_limits``, and never fewer than it declared: the declared
     coefficients are kept as starts and zeros appended.  ``terms`` is the count
     the fit will carry, recorded as ``PawleyValidation.background_terms``.
     ``notes`` says when the scan stopped at its cap
-    (``BACKGROUND_ORDER_AT_CAP``).  When the scan raises, the declared
-    background is kept, ``terms`` is ``None`` and ``notes`` carries
+    (``BACKGROUND_ORDER_AT_CAP``).  ``selection`` is the scan itself, every
+    order with its BIC and Durbin-Watson d, so the ranking travels with the
+    pick (design rule 1).  When the scan raises, the declared background is
+    kept, ``terms`` and ``selection`` are ``None`` and ``notes`` carries
     ``INDEX_VALIDATION_BACKGROUND_UNSIZED``.
 
     **What it helps with.**  Layer 0 reads every local maximum of Δ/σ ≥ 5 with
@@ -545,13 +549,12 @@ def _size_validation_background(instrument: Instrument, data: PatternData,
     except Exception as exc:                        # noqa: BLE001
         return instrument, None, [Diagnostic(
             level="info", code="INDEX_VALIDATION_BACKGROUND_UNSIZED",
-            message=(f"The order scan for the indexing validation's background "
-                     f"raised {type(exc).__name__}: {str(exc).rstrip('.')}. The "
-                     f"declared {declared}-term Chebyshev "
-                     f"background was fitted."),
+            message=(f"The indexing validation fitted the declared {declared}-term "
+                     f"Chebyshev background, because the scan that sizes it "
+                     f"raised {type(exc).__name__}: {str(exc).rstrip('.')}."),
             suggestion=("Declare the number of Chebyshev terms the validation "
                         "should fit on the instrument's background, or widen "
-                        "two_theta_limits if the range is short."))]
+                        "two_theta_limits if the range is short."))], None
     terms = max(int(selection.selected), declared)
     # with as many terms declared as the scan would give, the run without
     # size_background is the same fit, so comparing the two shows nothing
@@ -568,7 +571,7 @@ def _size_validation_background(instrument: Instrument, data: PatternData,
                      "unmatched_observed: a broad hump these terms followed may "
                      "be counted there.")))
              for d in selection.diagnostics if d.code == "BACKGROUND_ORDER_AT_CAP"]
-    return _with_chebyshev_terms(instrument, terms), terms, notes
+    return _with_chebyshev_terms(instrument, terms), terms, notes, selection
 
 
 def validate_by_pawley(candidate: CellCandidate, data: PatternData,
@@ -609,8 +612,8 @@ def validate_by_pawley(candidate: CellCandidate, data: PatternData,
     :func:`absent_reflections`.
 
     ``size_background=True`` (off by default) gives a Chebyshev background the
-    number of terms the data ask for, recorded as ``background_terms``.  It
-    keeps a band the declared terms cannot follow from being counted as
+    number of terms the data ask for, recorded as ``background_terms``, with
+    the scan that chose it in ``background_selection``.  It keeps a band the declared terms cannot follow from being counted as
     ``unmatched_observed`` lines, and it can hide a broad hump, such as an
     amorphous fraction, which then leaves no line there either
     (:func:`_size_validation_background`).  A background of another kind is
@@ -738,8 +741,9 @@ def validate_by_pawley(candidate: CellCandidate, data: PatternData,
             screen = screen_for(pattern_screen, candidate, peaks)
     sized_terms: int | None = None
     sizing_notes: list[Diagnostic] = []
+    selection = None
     if size_background:
-        ins, sized_terms, sizing_notes = _size_validation_background(
+        ins, sized_terms, sizing_notes, selection = _size_validation_background(
             ins, data, two_theta_limits)
     tt_max = float(np.max(data.tt()))
     if two_theta_limits is not None:
@@ -760,7 +764,7 @@ def validate_by_pawley(candidate: CellCandidate, data: PatternData,
         failed = PawleyValidation(
             rwp=float("inf"), gof=float("inf"), space_group=symbol,
             n_reflections=0, status="failed", mode=mode,
-            background_terms=sized_terms,
+            background_terms=sized_terms, background_selection=selection,
             diagnostics=[Diagnostic(
                 level="warning", code="INDEX_VALIDATION_FAILED",
                 message=(f"The Pawley validation of {candidate.system} "
@@ -821,7 +825,7 @@ def validate_by_pawley(candidate: CellCandidate, data: PatternData,
         predicted_but_absent_hkl=absent_hkl,
         unmatched_observed_two_theta=[round(float(v), 4) for v in unmatched],
         status=result.status, n_stages=len(result.stages),
-        mode=mode, background_terms=sized_terms,
+        mode=mode, background_terms=sized_terms, background_selection=selection,
         diagnostics=list(sizing_notes), **extra)
     return (validation, result) if with_result else validation
 
@@ -1037,8 +1041,9 @@ def index_pattern(peaks: PeakList | None = None, *,
         it apart from a wrong cell. The cost is that a broad hump, such as an
         amorphous fraction, can be followed too, and then nothing in the record
         names it. Each candidate's ``pawley.background_terms`` records the
-        count, and ``BACKGROUND_ORDER_AT_CAP`` on the run says the scan stopped
-        at its cap. It is refused where there is no validation fit or no
+        count, the run's ``background_selection`` every order the scan scored,
+        and ``BACKGROUND_ORDER_AT_CAP`` on the run says the scan stopped at its
+        cap. It is refused where there is no validation fit or no
         Chebyshev background to size.
     formula
         The search setting of that name ([search
@@ -1528,6 +1533,7 @@ def index_pattern(peaks: PeakList | None = None, *,
             prior_reports, jumped, outcome.candidates))
     checked = checked_indices(outcome.candidates, outcome.engines_run, top=top)
     validating = validate and data is not None and instrument is not None
+    selection = None
     if validating:
         progress.add(len(checked))
         # sizing reads the data, which every candidate shares, so the order
@@ -1537,7 +1543,7 @@ def index_pattern(peaks: PeakList | None = None, *,
         sizing_notes: list[Diagnostic] = []
         if size_background and checked and not (
                 run_cancel is not None and bool(run_cancel)):
-            validation_instrument, sized_terms, sizing_notes = (
+            validation_instrument, sized_terms, sizing_notes, selection = (
                 _size_validation_background(instrument, data, two_theta_limits))
         # under a declared ceiling the fits run cheapest first, by the
         # reflections each will refine, and each runs on whatever the clock
@@ -1577,9 +1583,12 @@ def index_pattern(peaks: PeakList | None = None, *,
                 progress.end(label, validation=True, status="cancelled")
                 break
             progress.end(label, validation=True, status=cand.pawley.status)
-        # a note about the fitted background needs a fit to be about
+        # a note about the fitted background needs a fit to be about, and so
+        # does the scan that sized it
         if any(outcome.candidates[i].pawley is not None for i in checked):
             outcome.diagnostics.extend(sizing_notes)
+        else:
+            selection = None
     # a fit that raised measured nothing, so a run whose every fit raised was
     # not validated
     fitted = [outcome.candidates[i].pawley.status for i in checked
@@ -1642,6 +1651,7 @@ def index_pattern(peaks: PeakList | None = None, *,
         validated=validated, wavelength=peaks.wavelength,
         n_usable_lines=len(peaks.usable()), provenance=provenance,
         preset=ran_preset, formula=formula, temperature=checked_at,
+        background_selection=selection,
         diagnostics=assumed_sigma + left_out + list(quality.diagnostics)
         + outcome.diagnostics
         + retry_diagnostics + _pair_shift_diagnostics(quality))

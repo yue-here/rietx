@@ -1549,11 +1549,6 @@ residual in σ over the forbidden windows a class's own fit fills with a neighbo
 is ``None`` where no window is filled, on a class never fitted, and in a document stored before
 the field.  An older build refuses a screen holding the key.
 
-Also in 0.64 (WP-2113): ``PawleyValidation.background_terms`` is new, the
-Chebyshev terms ``size_background=True`` chose for the validation fit, and
-``None`` when the background was fitted as declared, which is the default.  An
-older build refuses a validation carrying the key.
-
 Also in 0.64 (WP-2003): ``SeriesCodeCount.labels`` is new, the labels of the patterns a code
 fired on, in series order.  It is ``None`` in a document stored before the field.
 ``SeriesResult.to_table`` has a ``carried`` column after ``gof``, and a printed series says
@@ -1570,7 +1565,7 @@ in, and one that disagrees with ``line`` is refused. A list of more than one vec
 is refused by name for now, so a second one will need no format change. Additive
 and defaulted to ``None``; an older build refuses a document carrying the key. The
 type is provisional by declaration. Nothing about what is modulated is stored.
-Apart from the restraint fields at the end of this entry, no other field or default of
+Apart from the fields the paragraphs below name, no other field or default of
 the pydantic models differs from 1.15.0's.
 
 Also in 0.65, three changes of value or of what is accepted, with no field added.  A
@@ -1614,3 +1609,10 @@ refuses a document carrying either key.  ``termination`` keeps its words, and
 Also in 0.65 (WP-2439): ``SeriesEntry.ties_and_restraints_dropped``, each tie and restraint a
 pattern was fitted without because ``prepare`` or ``constrain`` took away what it named, or because
 symmetry sets the tied parameter there.  Empty where none was, ``None`` in a document stored before the field.  An older build refuses a series holding the key.
+
+Also in 0.65 (WP-2113): ``PawleyValidation.background_terms``, the Chebyshev terms
+``size_background=True`` chose for the validation fit, and ``background_selection``, the
+``BackgroundSelection`` scan that chose them.  The scan is on ``IndexingResult`` from
+``index_pattern``, which runs it once for every candidate, and on ``PawleyValidation`` from a
+direct ``validate_by_pawley``.  All three are additive and ``None`` by default, when the
+background was fitted as declared.  An older build refuses a document carrying any of the keys.

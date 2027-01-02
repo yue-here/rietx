@@ -33,6 +33,7 @@ import numpy as np
 from pydantic import Field, field_validator, model_validator
 
 from .._nearmiss import check_choice
+from ..background.select import BackgroundSelection
 from .common import Base, Diagnostic, Parameter, Provenance
 from .structure import Cell
 
@@ -1394,6 +1395,11 @@ class PawleyValidation(Base):
         instrument declared. ``None`` where the background was fitted as
         declared, either because sizing was not asked for or because its scan
         raised (``INDEX_VALIDATION_BACKGROUND_UNSIZED``).
+    background_selection
+        The scan that chose ``background_terms``: every order it tried, with its BIC
+        and Durbin-Watson d. ``index_pattern`` scans once for all its candidates and
+        keeps the scan on ``IndexingResult.background_selection``, so here it is
+        ``None`` after that call, and wherever ``background_terms`` is ``None``.
     """
 
     rwp: float
@@ -1489,6 +1495,13 @@ class PawleyValidation(Base):
     #: says ``BACKGROUND_ORDER_AT_CAP``, on the run from ``index_pattern`` and in
     #: ``diagnostics`` from ``validate_by_pawley``
     background_terms: int | None = None
+    #: the order scan behind :attr:`background_terms`, from a direct
+    #: ``validate_by_pawley(size_background=True)``.  ``None`` when nothing was
+    #: scanned or the scan raised, and on an ``index_pattern`` candidate, whose
+    #: run holds the one scan (:attr:`IndexingResult.background_selection`).
+    #: ``selected`` is the scan's order; the fit carries more where more were
+    #: declared
+    background_selection: BackgroundSelection | None = None
 
     @model_validator(mode="after")
     def _absent_hkl_pairs_with_its_positions(self):
@@ -2545,6 +2558,10 @@ class IndexingResult(Base):
     temperature
         The temperature in K for the atomic volumes used with ``formula``. ``None``
         without a formula.
+    background_selection
+        The scan that sized the validation fits' background, with every order it tried
+        and the scores. ``None`` unless the run was given ``size_background=True``, and
+        then also where the scan raised or no fit ran.
     thresholds_version
         The version of the rules behind the grades. Grades compare only between
         results that share it.
@@ -2618,6 +2635,12 @@ class IndexingResult(Base):
     #: ``None`` whenever :attr:`formula` is, since without a formula no
     #: temperature was read.
     temperature: float | None = None
+    #: the order scan ``size_background=True`` ran, once for every validation
+    #: fit of the call (WP-2113): each candidate's
+    #: :attr:`PawleyValidation.background_terms` is its pick, or the declared
+    #: count where that is larger.  ``None`` when nothing was scanned, when the
+    #: scan raised, and when no fit used it.
+    background_selection: BackgroundSelection | None = None
     thresholds_version: str = INDEXING_THRESHOLDS_VERSION
     diagnostics: list[Diagnostic] = Field(default_factory=list)
 

@@ -90,6 +90,9 @@ def test_the_steep_band_is_not_read_as_unmatched_lines(steep, candidate):
     assert validation.background_terms == CHEBYSHEV_MAX_ORDER
     [note] = [d for d in validation.diagnostics if d.code == "BACKGROUND_ORDER_AT_CAP"]
     assert note.level == "info" and "without size_background" in note.suggestion
+    _assert_scan(validation.background_selection)
+    again = type(validation).model_validate_json(validation.model_dump_json())
+    assert again.background_selection == validation.background_selection
     from rietx.viz import plot_validation
 
     OUT.mkdir(exist_ok=True)
@@ -105,9 +108,22 @@ def test_the_default_fits_the_declared_background(steep, candidate, monkeypatch)
     below = [t for t in validation.unmatched_observed_two_theta if t < FIRST_SI_LINE]
     assert len(below) >= 40, len(below)
     assert validation.background_terms is None and validation.diagnostics == []
+    assert validation.background_selection is None
     fitted = [p for p in result.parameters
               if p.path.startswith("instrument.background.c")]
     assert len(fitted) == len(INSTRUMENT.background.coefficients) == 4
+
+
+def _assert_scan(selection):
+    """Every order the scan scored, and the one it chose: the ranking travels
+    with the pick."""
+    assert selection.method == "chebyshev_order"
+    assert selection.selected == CHEBYSHEV_MAX_ORDER
+    orders = [s.complexity for s in selection.scores]
+    assert len(orders) > 1 and orders == sorted(set(orders))
+    best = min(selection.scores, key=lambda s: s.bic)
+    assert best.complexity == selection.selected
+    assert not selection.stopped_by_whiteness
 
 
 def _never(*args, **kwargs):
@@ -181,12 +197,19 @@ def test_index_pattern_sizes_only_when_asked(steep, monkeypatch):
     assert (direct.rwp, direct.gof, direct.unmatched_observed_two_theta) == (
         fits[0].rwp, fits[0].gof, fits[0].unmatched_observed_two_theta)
 
+    assert silent.background_selection is None
+
     asked, fits = run(size_background=True)
     assert len(scans) == 1
     assert fits and all(v.background_terms == CHEBYSHEV_MAX_ORDER for v in fits)
     assert _codes(asked.diagnostics).count("BACKGROUND_ORDER_AT_CAP") == 1
     assert asked.provenance.notes["size_background"] == "True"
     assert fits[0].unmatched_observed == 0
+    # the candidates share one scan, so its scores are on the run, once
+    _assert_scan(asked.background_selection)
+    assert all(v.background_selection is None for v in fits)
+    again = type(asked).model_validate_json(asked.model_dump_json())
+    assert again.background_selection == asked.background_selection
 
 
 def test_the_figure_refits_the_background_the_run_fitted(steep, candidate, monkeypatch):
@@ -256,6 +279,7 @@ def test_a_cancel_in_the_scan_leaves_no_note_about_a_fit(steep, monkeypatch):
     assert token and result.candidates
     assert all(c.pawley is None for c in result.candidates)
     assert "BACKGROUND_ORDER_AT_CAP" not in _codes(result.diagnostics)
+    assert result.background_selection is None
 
 
 class _Result:
@@ -305,8 +329,9 @@ def test_sizing_never_takes_fewer_terms_than_declared(steep):
     wide = INSTRUMENT.model_copy(deep=True)
     wide.background = BackgroundChebyshev.with_terms(20)
     wide.background.coefficients[0].value = 1234.0
-    kept, terms, notes = _size_validation_background(wide, steep, LIMITS)
+    kept, terms, notes, scan = _size_validation_background(wide, steep, LIMITS)
     assert kept is wide and terms == 20
+    assert scan.selected == CHEBYSHEV_MAX_ORDER     # what it chose, not what was fitted
     # the scan still stopped at its cap, and says so
     # and without the option this is the same fit, so the note does not send the
     # reader to compare the two
@@ -314,7 +339,7 @@ def test_sizing_never_takes_fewer_terms_than_declared(steep):
     assert "declared 20 terms were fitted" in notes[0].message
     assert "without size_background" not in notes[0].suggestion
 
-    sized, terms, notes = _size_validation_background(INSTRUMENT, steep, LIMITS)
+    sized, terms, notes, scan = _size_validation_background(INSTRUMENT, steep, LIMITS)
     assert _codes(notes) == ["BACKGROUND_ORDER_AT_CAP"]
     assert terms == len(sized.background.coefficients)
     assert terms > len(INSTRUMENT.background.coefficients) == 4
@@ -323,6 +348,7 @@ def test_sizing_never_takes_fewer_terms_than_declared(steep):
         warnings.simplefilter("ignore", UserWarning)
         chosen = rx.auto_background(steep, kind="chebyshev", two_theta_limits=LIMITS)
     assert terms == len(chosen.background.coefficients)
+    assert scan == chosen.selection
 
 
 def test_a_failed_scan_is_said_not_silent(steep, monkeypatch):
@@ -334,9 +360,11 @@ def test_a_failed_scan_is_said_not_silent(steep, monkeypatch):
         raise RuntimeError("scan broke")
 
     monkeypatch.setattr(select, "select_chebyshev_order", boom)
-    kept, terms, notes = _size_validation_background(INSTRUMENT, steep, LIMITS)
-    assert kept is INSTRUMENT and terms is None
+    kept, terms, notes, scan = _size_validation_background(INSTRUMENT, steep, LIMITS)
+    assert kept is INSTRUMENT and terms is None and scan is None
     [note] = notes
     assert note.code == "INDEX_VALIDATION_BACKGROUND_UNSIZED" and note.level == "info"
     assert "RuntimeError: scan broke" in note.message
-    assert f"{len(INSTRUMENT.background.coefficients)}-term" in note.message
+    # what was fitted comes before why
+    assert note.message.startswith(
+        "The indexing validation fitted the declared 4-term Chebyshev background")

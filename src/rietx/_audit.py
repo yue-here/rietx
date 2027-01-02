@@ -711,6 +711,7 @@ OTHER_RECORD_FIELDS: frozenset[str] = frozenset({
     "rietx.report.schemas.StrainAnalysis.phase_index",
     "rietx.report.schemas.StrainAnalysis.r2",
     "rietx.report.schemas.StrainAnalysis.settled",
+    "rietx.schemas.indexing.IndexingResult.background_selection",
     "rietx.schemas.indexing.IndexingResult.candidates",
     "rietx.schemas.indexing.IndexingResult.diagnostics",
     "rietx.schemas.indexing.IndexingResult.engine_stats",
@@ -728,6 +729,7 @@ OTHER_RECORD_FIELDS: frozenset[str] = frozenset({
     "rietx.schemas.indexing.IndexingResult.validated",
     "rietx.schemas.indexing.IndexingResult.wavelength",
     "rietx.schemas.indexing.PawleyValidation.absent_source",
+    "rietx.schemas.indexing.PawleyValidation.background_selection",
     "rietx.schemas.indexing.PawleyValidation.diagnostics",
     "rietx.schemas.indexing.PawleyValidation.gof",
     "rietx.schemas.indexing.PawleyValidation.mode",
@@ -7080,7 +7082,10 @@ ROWS: tuple[Row, ...] = (
                   "select_chebyshev_order picks over the fitted range, never fewer terms than "
                   "declared; the scan's numbers are tiered on their own rows "
                   "(CHEBYSHEV_MAX_ORDER, DW_STOP, PEAK_MASK_*), and a scan that stops at its cap "
-                  "says BACKGROUND_ORDER_AT_CAP. Why it is no default (#1496, synthetic, three "
+                  "says BACKGROUND_ORDER_AT_CAP. Every order the scan scored travels with the "
+                  "pick, as background_selection on the run, or on the validation from a direct "
+                  "call; that was adopted under design rule 1 (a pick returns its ranking), and "
+                  "Mike has not looked at it. Why it is no default (#1496, synthetic, three "
                   "seeds): a hump 10 deg wide and 300 counts high left 20 to 68 unmatched_observed "
                   "unsized and none sized, on every seed of three patterns, though a cell 1 % off "
                   "stood apart from the truth in 12 of 12 patterns sized against 3 of 12 unsized")),

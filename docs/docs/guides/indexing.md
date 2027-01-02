@@ -149,7 +149,9 @@ A broad line in a range of a few degrees can go the same way.
 If you are looking for either, leave the option off, or run both ways and compare the counts.
 
 `PawleyValidation.background_terms` records the number of terms.
-The field is {ref}`provisional by declaration <provisional-by-declaration>`, like the rest of indexing.
+`IndexingResult.background_selection` keeps the scan that chose it: every order tried, with its BIC and Durbin-Watson d.
+A direct `validate_by_pawley` keeps it on `PawleyValidation.background_selection`.
+The fields are {ref}`provisional by declaration <provisional-by-declaration>`, like the rest of indexing.
 The info finding `BACKGROUND_ORDER_AT_CAP` says that the choice stopped at its limit of 16.
 
 ## Test the cell with a Pawley fit

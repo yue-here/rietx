@@ -40,6 +40,7 @@ print(result)
 | `check_top` | `None` | how many of the top candidates get the expensive checks; `None` is three |
 | `two_theta_limits` | `None` | the range the validation fits run over |
 | `flag_contamination` | `True` | leaves [Kβ and tungsten lines](peaks.md#kbeta-and-tungsten-lines) out of the search |
+| `size_background` | `False` | choose the number of Chebyshev background terms of the validation fits from the data ([when it helps](../guides/indexing.md#size-the-validation-background)) |
 | `formula` | `None` | a chemical formula each candidate's implied Z is checked against ([A volume window from the formula](#a-volume-window-from-the-formula)) |
 | `temperature` | `298.0` | the measurement temperature in K, for the formula's volume |
 | `events` | `None` | an event stream, as `Refinement.fit` takes one |
@@ -47,6 +48,7 @@ print(result)
 
 `index_pattern` raises `ValueError` when it gets neither a peak list nor a `data` and `instrument` pair, for a preset it does not know, for a formula Hofmann's table cannot read (before any peak is picked), for an engine name the registry does not hold, and for a time-of-flight pattern.
 It also refuses `flag_contamination=False` beside `peaks`, which carries its own flags.
+`size_background=True` is refused with no validation fit to run, a background that is not Chebyshev, or every term held.
 
 A list too short to search, with fewer than four usable lines, is not an error.
 The answer comes back with no candidates, an empty `IndexingResult.engines_run`, and [`INDEX_DATA_INSUFFICIENT`](diagnostics-indexing.md#index_data_insufficient) from the quality report, before any budget is spent.
@@ -268,6 +270,7 @@ It has no `cell` and no `best`: the only route to one cell is `IndexingResult.be
 | `IndexingResult.preset` | the preset that set the ceiling, `"custom"` when your own `total_budget_seconds` did, or `None` on a result recorded before presets |
 | `IndexingResult.formula` | the `formula=` each candidate's `formula_units` was read against, or `None` when none was given (and on a result recorded before 1.11) |
 | `IndexingResult.temperature` | the temperature in K the volumes were read at, `None` whenever `formula` is |
+| `IndexingResult.background_selection` | under `size_background=True`, the one order scan of the run, a [`BackgroundSelection`](background.md) |
 | `IndexingResult.provenance` | the package version and time, with every search setting in `Provenance.notes` |
 | `IndexingResult.thresholds_version` | which set of gates and vocabularies produced the grades, `rietx.schemas.indexing.INDEXING_THRESHOLDS_VERSION` at the time |
 | `IndexingResult.diagnostics` | the run-level findings |
@@ -482,6 +485,8 @@ The middle one is the classic doubled-cell false positive, which is why validati
 | `PawleyValidation.n_stages` | the stages the fit ran, of the validation plan's four |
 | `PawleyValidation.diagnostics` | findings from the fit; [`INDEX_VALIDATION_FAILED`](diagnostics-indexing.md#index_validation_failed) when it raised |
 | `PawleyValidation.mode` | the decomposition the fit ran: `"pawley"` since 1.11, `"lebail"` before it or on request |
+| `PawleyValidation.background_terms` | the Chebyshev terms `size_background=True` chose, or `None` for the background as declared |
+| `PawleyValidation.background_selection` | the scan that chose them, from a direct `validate_by_pawley`; an `index_pattern` run holds it |
 
 The fit holds the cell.
 The candidate is the hypothesis under test, and letting it walk would validate a different cell from the one reported.
