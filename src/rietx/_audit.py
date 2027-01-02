@@ -14835,6 +14835,28 @@ ROWS: tuple[Row, ...] = (
                   "lab_bragg_brentano refines it and mccusker_default holds it, a B9 assumption "
                   "RefinementResult.instrument_at_defaults records (WP-2015); the bragg_brentano and flat_plate_transmission signature default "
                   "until the B14 lift")),
+    Row("rietx.schemas.instrument.NEUTRON_FWHM_DEG", "constant", tier=3, value=0.5,
+        evidence=("the width Instrument.constant_wavelength_neutron starts from when none is given, "
+                  "and the width the model keeps where no stage frees w; over 24 measured patterns of "
+                  "seven compounds from D1B, D1A, G4.1, BT-1 and HB-2A, development data, 0 of 384 "
+                  "fits lost (Rwp over 1.5 times the best any start gave the same fit) from 0.5 and "
+                  "1.0 deg, 94 from 0.032 (88 of them converged and usable), 30, 44 and 17 from 0.1, "
+                  "0.2 and 0.3, all on D1B Co3O4, and 14 from 2.0, nearly all on Ba2FeSbSe5; lines of "
+                  "0.10 deg, calculated for five compounds at D2B's take-off with assumed "
+                  "collimations: 144 of 144 fits from 0.5 end where a start on the true curve does, "
+                  "840 cell and atom values within 0.04 esd (2027-01-01, "
+                  "docs/wp/1312-neutron-followthrough.md); untested on a measured line under 0.18 "
+                  "deg; fails under a plan that holds w: sample_refine lost 25 of 48 fits of the same "
+                  "patterns from 0.5 and 13 from 0.032, and is documented for a calibrated profile; "
+                  "GSAS-II's default constant-wavelength neutron instrument is D1A, 0.31 deg at "
+                  "its narrowest, and FullProf takes the widths from the .pcr"),
+        grounds=("A starting value the fit refines, and the caller's observed width replaces it. The "
+                 "five diffractometers differ in the width of their lines, which is what the row "
+                 "depends on. It is wrong where w stays fixed. The dissenter is a refiner "
+                 "with a resolution file, who would rather be asked for the width, as GSAS-II asks; "
+                 "the maintainer was shown requiring it, a warning and no change, and chose the start "
+                 "(docs/wp/1312-neutron-followthrough.md, 2027-01-01)."),
+        approved="2027-01-01"),
     Row("rietx.schemas.instrument.PACKING_FRACTION", "constant", tier=3, value=0.6,
         evidence=("docstring: 0.3-0.6 typical for a tapped powder, 0.64 random close packing of "
                   "spheres; no measurement; GSAS-II 5.8.4's absorption calculator starts at 0.50 "
@@ -15860,12 +15882,15 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.schemas.instrument.ProfileTCHZ:w", "default", tier=3, ambiguity=1, value={"value": 0.001, "vary": None, "min": 1e-08, "max": 32400.0, "unit": "deg^2", "stderr": None},
         evidence=("TCHZ_DEFAULTS' seed 1e-3 deg^2, start-invariant for a freed width from 1e-6 "
                   "to 1.0 on LaB6 (tests/test_seed_invariance.py), a start too wide losing NAC's "
-                  "phase at w = x = 1e-2; the floor is caglioti._MIN_GAMMA_G2 and the ceiling "
+                  "phase at w = x = 1e-2; fails on constant-wavelength neutron patterns, 94 of "
+                  "384 fits lost (docs/wp/1312-neutron-followthrough.md), so Instrument.constant_wavelength_neutron starts "
+                  "at NEUTRON_FWHM_DEG instead; the floor is "
+                  "caglioti._MIN_GAMMA_G2 and the ceiling "
                   "TCHZ_CEILING_DEG squared, each tiered on its own row"),
         grounds=("``vary`` None, undecided, is the design the maintainer approved 2026-12-07 (WP-2341). "
                  "Its floor and ceiling are tier 3 on their own rows (_MIN_GAMMA_G2 under B10; "
                  "TCHZ_CEILING_DEG, the sixth round's Q7, ruled 2026-10-21); the seed is "
-                 "start-invariant on the side the default sits on. "
+                 "start-invariant on the side the default sits on, on the X-ray patterns measured. "
                  "Rulings: WP-2002, docs/wp/2002-batch/rulings.md "
                  "§ Rulings received (2026-10-19), § Sixth round's answers (2026-10-21)."),
         approved="2026-12-07"),

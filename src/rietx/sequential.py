@@ -2245,7 +2245,7 @@ def _number_in(handed_in: Structure, structure: Structure, ip: int,
               if now is not None and was.count(".") == 1}
     n = len(handed_in.phases)
     here = [i for i in range(n) if placed.get(f"phases.{i}") == f"phases.{ip}"]
-    return next(iter(here), None) if here else next(
+    return here[0] if here else next(
         (i for i in (ip, *range(n)) if i < n and f"phases.{i}" not in placed
          and handed_in.phases[i].name == structure.phases[ip].name), None)
 

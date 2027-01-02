@@ -860,7 +860,7 @@ class MagneticSolution:
         The labels of the atoms that were given a moment.
     n_residual_peaks
         How many peaks the data show above the nuclear fit, by more than 5 times their
-        σ. This and the next three are also 0 where ``k`` was given and where
+        σ. This and the next three are ``None`` where ``k`` was given and where
         ``k_route`` is ``no satellite arm``, since nothing was then counted.
     n_on_nuclear_lines
         How many of them sit on a calculated line. A nuclear misfit and a k = 0
@@ -926,10 +926,10 @@ class MagneticSolution:
     k_reason: str
     k_candidates: tuple[tuple[str, int, int], ...]
     sites: tuple[str, ...]
-    n_residual_peaks: int
-    n_on_nuclear_lines: int
-    n_on_forbidden_lattice_points: int
-    n_unexplained: int
+    n_residual_peaks: int | None
+    n_on_nuclear_lines: int | None
+    n_on_forbidden_lattice_points: int | None
+    n_unexplained: int | None
     trials: tuple[MagneticTrial, ...]
     tied: tuple[int, ...]
     tie_width: float
@@ -999,10 +999,12 @@ class MagneticSolution:
             f"  k           : {'—' if self.k is None else '(' + ', '.join(self.k) + ')'}"
             f"   [{self.k_route}]",
             f"  because     : {self.k_reason}",
-            f"  residual    : {self.n_residual_peaks} peaks — "
-            f"{self.n_on_nuclear_lines} on a nuclear line, "
-            f"{self.n_on_forbidden_lattice_points} on a forbidden lattice point, "
-            f"{self.n_unexplained} unexplained",
+            "  residual    : " + (
+                "peaks not counted" if self.n_residual_peaks is None else
+                f"{self.n_residual_peaks} peaks — "
+                f"{self.n_on_nuclear_lines} on a nuclear line, "
+                f"{self.n_on_forbidden_lattice_points} on a forbidden lattice point, "
+                f"{self.n_unexplained} unexplained"),
             f"  criterion   : {self.criterion}",
             f"  verdict     : {self.verdict.upper()} — {self.reason}",
         ]
@@ -3672,10 +3674,10 @@ def solve_magnetic(refinement, data, *, phase: int = 0,
     k_candidates = tuple(
         (c.vector, int(c.matched), int(c.n_satellites))
         for c in (evidence.candidates[:top_k] if evidence is not None else ()))
-    counts = (int(evidence.n_residual_peaks) if evidence else 0,
-              int(evidence.excess_on_nuclear_lines) if evidence else 0,
-              int(evidence.excess_on_absent_lattice_lines) if evidence else 0,
-              int(evidence.n_unexplained) if evidence else 0)
+    # nothing is counted without the arm, and a 0 would read as a clean pattern
+    counts = (None,) * 4 if evidence is None else (
+        int(evidence.n_residual_peaks), int(evidence.excess_on_nuclear_lines),
+        int(evidence.excess_on_absent_lattice_lines), int(evidence.n_unexplained))
     # The satellite step's own (matched, worst_offset_deg) for each ranked
     # k, keyed by the same Fraction tuple ``ks`` uses — ``None`` for a route
     # with no such scoring (a given k=, or the forbidden-lattice-point k = 0
