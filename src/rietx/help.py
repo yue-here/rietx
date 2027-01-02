@@ -6819,10 +6819,8 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         description=(
             "You freed the wavelength, and it moved from its declared value by the "
             "amount shown. The shift measures the calibration error of the monochromator "
-            "against what the message names: each cell you fixed, every cell where none "
-            "was free, or the cell another histogram's held wavelength pins. An error in a "
-            "fixed cell goes one for one into the wavelength and every cell refined beside "
-            "it, outside every esd. A shift inside its own esd measured "
+            "against the cells the message names. An error in a fixed cell passes one for "
+            "one into the wavelength, outside every esd. A shift inside its own esd measured "
             "nothing. A shift beyond the beamline's known drift more likely points at a "
             "modelling error, such as an unmodelled harmonic or a zero shift traded "
             "against the wavelength. Compare it with the calibration history before you "
@@ -6864,11 +6862,9 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
     "WAVELENGTH_UNDECIDED": HelpEntry(
         title="The wavelength was refined beside an undecided value",
         description=(
-            "Something beside the wavelength stayed put, and nobody vouches for its value: "
-            "a cell, another pattern's wavelength, or a parameter one stage refined and a "
-            "later one fixed. The wavelength took on its error, which the esd leaves out. "
-            "The value may be right. Free what the message names in the "
-            "wavelength's stage, or fix it at a value you know, and refit."
+            "A value nobody vouches for stayed fixed beside the wavelength: a cell, another "
+            "wavelength, or a parameter an earlier stage refined. The wavelength took on "
+            "any error in it, outside its esd. Free what the message names, or fix it at a known value."
         ),
     ),
     "XRDML_ATTENUATOR_APPLIED": HelpEntry(
@@ -8484,12 +8480,10 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
     "StageResult.blocked_by_hold": HelpEntry(
         title="Blocked by a hold",
         description=(
-            "Paths this stage's `turn_on` matched and did not free, because the "
-            "parameter is fixed (`vary=False` on the model, or `Refinement.set_vary` "
-            "with `False`). A fix outranks a plan's pattern and lasts until a later "
-            "`set_vary` changes it. It feeds `HOLD_BLOCKED_PLAN`. "
-            "It also lists a coordinate held to fix a floating origin, and a wavelength "
-            "that something beside it kept fixed (`WAVELENGTH_NOT_FREED`)."
+            "Paths this stage's `turn_on` matched and did not free: one you fixed "
+            "(`vary=False`, or `set_vary` with `False`), until a later "
+            "`set_vary`; a floating origin's held coordinate; or a wavelength kept fixed "
+            "(`WAVELENGTH_NOT_FREED`). It feeds `HOLD_BLOCKED_PLAN`."
         ),
     ),
     "StageResult.fixed": HelpEntry(
