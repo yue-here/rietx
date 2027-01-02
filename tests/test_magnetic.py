@@ -1031,6 +1031,16 @@ def _mnf2(moment=(0.0, 0.0, 4.6), *, vary=True, biso=0.0,
         magnetic_symmetry=None if moment is None else bns)
 
 
+def _neutron():
+    """Lines of 0.03 deg, which the patterns here are computed at and fitted
+    with: a moment's findings depend on how far the lines overlap."""
+    import rietx as rx
+
+    instrument = rx.Instrument.constant_wavelength_neutron(LAMBDA_CW)
+    instrument.profile.w.value = 1e-3
+    return instrument
+
+
 def _grid(lo=10.0, hi=140.0, step=0.05):
     return np.arange(lo, hi, step)
 
@@ -1041,7 +1051,7 @@ def _compiled(phase, *, neutron=True, mode="rietveld", y=None):
     from rietx.params.vector import ParameterTable
 
     structure = rx.Structure(phases=[phase])
-    instrument = (rx.Instrument.constant_wavelength_neutron(LAMBDA_CW) if neutron
+    instrument = (_neutron() if neutron
                   else rx.Instrument.bragg_brentano())
     tt = _grid()
     pattern = rx.PatternData(
@@ -1590,7 +1600,7 @@ def test_a_seeded_moment_refines_back_to_the_moment_that_made_the_pattern():
 
     start = _mnf2(moment=(0.0, 0.0, 1.0), biso=0.4)
     structure = rx.Structure(phases=[start])
-    instrument = rx.Instrument.constant_wavelength_neutron(LAMBDA_CW)
+    instrument = _neutron()
     data = rx.PatternData(two_theta=_grid().tolist(), intensity=y.tolist())
     ref = rx.Refinement(structure, instrument)
     result = ref.fit(data, plan=rx.RefinementPlan(stages=[
@@ -1673,7 +1683,7 @@ def _fit(truth_phase, start_phase, *, background=20.0, stages=None,
     model, _t, values, *_ = _compiled(truth_phase)
     y = np.asarray(model.evaluate(values), dtype=np.float64) + background
     structure = rx.Structure(phases=[start_phase])
-    instrument = rx.Instrument.constant_wavelength_neutron(LAMBDA_CW)
+    instrument = _neutron()
     data = rx.PatternData(two_theta=_grid().tolist(), intensity=y.tolist())
     ref = rx.Refinement(structure, instrument, solver=solver or DEFAULT_SOLVER)
     # declared, not inherited: off by default since WP-2222.  The truth is
@@ -1744,7 +1754,7 @@ def test_a_moment_the_phase_hold_took_stays_held_with_its_phase():
     invisible = _cubic_phase((2.0, 0.5, 0.5)).model_copy(
         update={"scale": Parameter(value=1e-10, min=0.0)})
     ref = rx.Refinement(rx.Structure(phases=[nuclear, invisible]),
-                        rx.Instrument.constant_wavelength_neutron(LAMBDA_CW))
+                        _neutron())
     result = ref.fit(
         rx.PatternData(two_theta=_grid().tolist(), intensity=y.tolist()),
         plan=rx.RefinementPlan(stages=[
@@ -2002,7 +2012,7 @@ def test_an_azimuth_the_caller_holds_is_never_turned():
     for name in ("crystalaxis_x", "crystalaxis_y", "crystalaxis_z"):
         getattr(start.atoms[0].moment, name).vary = None
     stated = rx.Refinement(rx.Structure(phases=[start.model_copy(deep=True)]),
-                           rx.Instrument.constant_wavelength_neutron(LAMBDA_CW),
+                           _neutron(),
                            history=False)
     azimuth = next(r.value for r in stated.parameters() if r.path == f"{base}.dof2")
     ref, result = _fit(_rhombohedral((1.5, 2.0, 3.0)), start, stages=[
@@ -2065,7 +2075,7 @@ def test_a_flat_rotation_the_caller_left_free_is_no_symmetry_direction(
         model, _t, values, *_ = _compiled(_rhombohedral(truth))
         y = np.asarray(model.evaluate(values), dtype=np.float64) + 20.0
         ref = rx.Refinement(rx.Structure(phases=[start]),
-                            rx.Instrument.constant_wavelength_neutron(LAMBDA_CW))
+                            _neutron())
         ref.hold(f"{base}.dof2")
         result = ref.fit(rx.PatternData(two_theta=_grid().tolist(),
                                         intensity=y.tolist()),
@@ -2150,7 +2160,7 @@ def test_the_flat_rotation_guard_needs_the_hold_to_have_acted(monkeypatch):
     model, _t, values, *_ = _compiled(_rhombohedral((1.5, 2.0, 3.0)))
     y = np.asarray(model.evaluate(values), dtype=np.float64) + 20.0
     ref = rx.Refinement(rx.Structure(phases=[_rhombohedral((3.0, 0.2, 0.2))]),
-                        rx.Instrument.constant_wavelength_neutron(LAMBDA_CW))
+                        _neutron())
     stated = next(r.value for r in ref.parameters() if r.path == f"{base}.dof2")
     ref.add_variable("phi", stated, vary=True)
     ref.tie(f"{base}.dof2", "vars.phi")
@@ -2187,7 +2197,7 @@ def test_a_variable_driving_an_angle_does_not_hide_the_flat_rotation(dof, name):
     model, _t, values, *_ = _compiled(_rhombohedral(truth))
     y = np.asarray(model.evaluate(values), dtype=np.float64) + 20.0
     ref = rx.Refinement(rx.Structure(phases=[_rhombohedral((3.0, 0.2, 0.2))]),
-                        rx.Instrument.constant_wavelength_neutron(LAMBDA_CW),
+                        _neutron(),
                         solver=DEFAULT_SOLVER)
     stated = next(r.value for r in ref.parameters() if r.path == f"{base}.{dof}")
     ref.add_variable(name, stated, vary=True)
@@ -2223,7 +2233,7 @@ def _rh_tied(truth, ties, free):
     model, _t, values, *_ = _compiled(_rhombohedral(truth))
     y = np.asarray(model.evaluate(values), dtype=np.float64) + 20.0
     ref = rx.Refinement(rx.Structure(phases=[_rhombohedral((3.0, 0.2, 0.2))]),
-                        rx.Instrument.constant_wavelength_neutron(LAMBDA_CW))
+                        _neutron())
     for path, source, kwargs in ties:
         stated = {r.path: r.value for r in ref.parameters()}
         name = source.removeprefix("vars.")
@@ -2378,7 +2388,7 @@ def test_one_column_driving_both_angles_spans_one_direction(columns, fires):
     phase = _rhombohedral((2.0, -2.0, 0.0))
     model, *_ = _compiled(phase)
     ref = rx.Refinement(rx.Structure(phases=[phase]),
-                        rx.Instrument.constant_wavelength_neutron(LAMBDA_CW))
+                        _neutron())
     stated = {r.path: r.value for r in ref.parameters()}
     cols = [f"{base}.dof1", f"{base}.dof2"]
     if columns == "one":
@@ -2613,8 +2623,8 @@ def test_the_capability_flag_is_derived_from_the_fields():
     # and #1075's ``RefinementResult.magnetic_width_rungs`` rides in that
     # same 0.64,
     # and WP-2420's ``Phase.modulation`` bumps it to 0.65, the first change
-    # after 1.15.0 shipped 0.64; WP-2435's restraint symmetry codes ride in
-    # the same 0.65.
+    # after 1.15.0 shipped 0.64; WP-2435's restraint symmetry codes and
+    # #1059's two members of ``IndexCaveat`` ride in the same 0.65.
     assert caps.schema_version == "0.65"
 
 

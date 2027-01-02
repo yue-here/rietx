@@ -65,7 +65,7 @@ The options:
   prints one or finds a phase by it;
 - `Structure` refuses or warns of a repeated name.
 
-PR #2685 (WP-2429, open) matches phases by name, so a repeat costs more once it lands.
+WP-2429 (PR #2685) matches phases by name, so a repeat costs more since.
 
 ## Non-goals
 

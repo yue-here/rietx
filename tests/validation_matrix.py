@@ -716,10 +716,10 @@ CLAIMS: tuple[Claim, ...] = (
                   "calibrated on this pattern.  The two modes are held to "
                   "each other by the smaller of their two esds",
         measured="Pawley a = 4.156882(11) A, +1.02e-4 A = +24.6 ppm, Rwp "
-                 "7.90 %; Le Bail 4.156885(11) A, +1.05e-4 A = +25.2 ppm, "
-                 "Rwp 7.96 %; both outside the certificate's 19 ppm by about "
-                 "6 ppm, and 2.4e-6 A apart, 0.21 of either esd.  Zero held "
-                 "at 0.0, displacement -0.0793/-0.0794 mm against the CIF's "
+                 "7.90 %; Le Bail 4.156890(11) A, +1.09e-4 A = +26.3 ppm, "
+                 "Rwp 7.85 %; both outside the certificate's 19 ppm by 6 to "
+                 "7 ppm, and 7.2e-6 A apart, 0.67 of the smaller esd.  Zero held "
+                 "at 0.0, displacement -0.0793/-0.0799 mm against the CIF's "
                  "-0.07877.  [dev] venv, win32 x86-64",
         features=("lebail_pawley",),
         domain="one phase (LaB6), one laboratory instrument (Cu Ka doublet, "
@@ -735,12 +735,14 @@ CLAIMS: tuple[Claim, ...] = (
         "leave the band the true-lambda arm sits in",
         reference="d = lambda/(2 sin theta) with the zero held: lambda and "
                   "the cell are one product, so the scaled fit is an exact "
-                  "reparameterisation of the unscaled one.  The bar on the "
-                  "ratio is 1e-9, on Rwp 1e-5 relative, since Le Bail's "
-                  "iterated intensities are path dependent",
+                  "reparameterisation of the unscaled one.  Pawley's bar on "
+                  "the ratio is 1e-9 and on Rwp 1e-5 relative.  Le Bail's are "
+                  "0.2 esd of the cell and 3e-4, since its iterated "
+                  "intensities are path dependent",
         measured="Pawley +124.6 and -75.4 ppm, the ratio off the scale "
-                 "factor by 4e-14 and Rwp by 1e-12; Le Bail +125.2 and "
-                 "-74.8 ppm, ratio 5e-11, Rwp 4e-7.  [dev] venv, win32 x86-64",
+                 "factor by 2e-13 and Rwp by 1e-13; Le Bail +126.3 and "
+                 "-73.7 ppm, ratio 6e-8 (0.02 esd), Rwp 4e-5.  [dev] venv, "
+                 "win32 x86-64",
     ),
     # ---- SRM 676a's cell on another corundum: drift, no accuracy --------
     Claim(
@@ -1952,7 +1954,7 @@ CLAIMS: tuple[Claim, ...] = (
         "srm676a", ("characterisation", "ceiling"),
         "a raw lab corundum pattern is picked and indexed end to end, the "
         "corundum lattice is ranked first with the right centring, and the "
-        "gate still refuses to promote it -- naming four reasons, all real",
+        "gate still refuses to promote it to high, and names why",
         reference="NIST SRM 676a a = 4.759355(80), c = 12.99231(15) A (k = 2), "
                   "certified for another specimen: this pattern is not 676a, "
                   "so the 150 ppm bar on both axes is a regression bar on the "
@@ -1963,9 +1965,10 @@ CLAIMS: tuple[Claim, ...] = (
                   "was dichotomy's duplicate-leaf hash skipping the leaf that "
                   "held the certificate's c (WP-1026, _box_key)",
         measured="ranked first, trigonal R, a +89 ppm and c +60 ppm, 44 of 46 "
-                  "lines, chi2_red 0.55.  Confidence low on three caveats: "
-                  "engines_disagree, predicted_but_absent (11 -- the R-3c "
-                  "c-glide, not an oversized cell) and fom_panel_disagrees.  "
+                  "lines, chi2_red 0.55.  Confidence medium since #1059 "
+                  "(low before), capped by engines_disagree and "
+                  "fom_panel_disagrees; the 11 absences are the R-3c c-glide's, "
+                  "counted and not a caveat.  "
                   "best_or_none() returns None.  WP-1038 cleared two of the "
                   "former four: the shift is now MEASURED before the search "
                   "from harmonic reflection pairs (-0.0641 deg, against an "
@@ -2012,7 +2015,7 @@ CLAIMS: tuple[Claim, ...] = (
                   "DECLARED shape is what moves the cell.  Three routes to one "
                   "systematic, none told the answer: -0.0641 from pairs "
                   "pre-search, -0.0749 from the post-candidate fit, -0.065 "
-                  "measured against the certificate.  Still low, on caveats "
+                  "measured against the certificate.  Still not high, on caveats "
                   "that have nothing to do with the shift.  1.9.0 read -0.0749 "
                   "+/- 0.0187 deg, a +110 -> -114 and c +57 -> -109 ppm, c/a "
                   "-54 -> +5, M20 23.7 -> 160.0, F_N 16.6 -> 114.9 and Le Bail "
@@ -2160,8 +2163,8 @@ CLAIMS: tuple[Claim, ...] = (
         measured="cubic P ranked first, a -127 ppm against the CIF's "
                  "4.156780 A; predicted_but_absent 0 of 30 and "
                  "predicted_seen_fraction 1.000 against corundum's 0.58.  "
-                 "Still low, but the caveat list has been shrinking by "
-                 "evidence and is now ONE: fom_panel_disagrees.  WP-1038 "
+                 "Medium since #1059 (low before), and the caveat list has been "
+                 "shrinking by evidence and is now ONE: fom_panel_disagrees.  WP-1038 "
                  "cleared shift_allowance_assumed (this pattern's +0.0345 deg "
                  "is measured from harmonic pairs before the search), and "
                  "WP-1039 cleared engines_disagree -- trial_error was not "
@@ -2239,12 +2242,12 @@ CLAIMS: tuple[Claim, ...] = (
                  "MORE, before the peak list lost its duplicate copies) -- "
                  "while predicted_seen_fraction reads 0.86 against 0.43, the "
                  "exact 1/2 an exact supercell must give (no c x 3 cell is "
-                 "in the list any more; it read 0.32).  Still low on "
+                 "in the list any more; it read 0.32).  It was low on "
                  "predicted_but_absent (1 of 28, the 6_3 screw); "
                  "indexed_fraction_low, 0.89 of the lines, cleared with "
                  "WP-1969, which reads the 0.98 of the intensity, and the "
                  "line count under the bar is now the capping "
-                 "indexed_lines_low, so the grade is still low; "
+                 "indexed_lines_low, so the grade is medium since #1059; "
                  "best_or_none() returns None.  RANK RE-MEASURED 2026-09-22 "
                  "(WP-1442): an a x 2 supercell had taken the rank on one extra "
                  "panel line, 34 against 33, and WP-1446 measured that the peak "
@@ -2265,39 +2268,30 @@ CLAIMS: tuple[Claim, ...] = (
     ),
     Claim(
         "test_acceptance_indexing",
-        "test_magnetites_correct_cell_is_ranked_first_and_graded_below_its_rival",
+        "test_magnetites_correct_cell_is_ranked_and_graded_above_its_rival",
         "qarr", ("characterisation",),
-        "the panel ranks the cubic F truth first and the GATE grades it below "
-        "its own primitive rival -- a measured inversion, not a tolerance",
+        "the panel ranks the cubic F truth first and the gate grades it above "
+        "its own primitive rival, whose own fit misses most of its absent lines",
         reference="A literature cell (F d -3 m, a = 8.3941 A), so 1e-3 and no "
-                  "ppm claim.  The inversion is referenced to nothing external: "
-                  "it is asserted structurally, as the presence of "
-                  "predicted_but_absent on the correct cell and its ABSENCE on "
-                  "the wrong one -- and since WP-1043 the mechanism is "
-                  "regenerated, not quoted",
+                  "ppm claim.  The rival's Le Bail fit is held to its own Pawley "
+                  "fit's Rwp and to the true cell's Pawley background, and its "
+                  "own absence count to the line screen's, each regenerated "
+                  "in the row",
         measured="cubic F first at -334 ppm, its P description of identical "
                  "axes second; predicted_seen_fraction 0.46 against 0.19 and "
                  "n_indexed identical at 17 of 17, so the reversed member is "
-                 "the whole separation.  The detector then fires on the truth "
-                 "and not on the rival: F d -3 m's d-glide refutes the CORRECT "
-                 "cell (3 of 52) while P's Le Bail fit predicts 163 reflections "
-                 "on a 17-line pattern and reports ZERO absent.  The grade no "
-                 "longer inverts: both are low, P held there by "
-                 "supercell_refuted and engines_disagree (it was medium "
-                 "before WP-1449 and WP-1510 refuted the P description as an "
-                 "index-2 superlattice, and the list lost six lines).  "
-                 "WP-1043 measured "
-                 "why: the detector's inputs are the candidate's to buy -- "
-                 "the rival's own fit drives the co-refined background "
-                 "NEGATIVE (mean -7.3 counts, -5.8 on 1.9.0; no physical floor in the "
-                 "validation plan), so net clears 3 sigma at 99.6 % of "
-                 "channels and nothing can read absent; with the truth's "
-                 "background under the same positions 8-14 absences return, "
-                 "while swapping widths alone (inflated 2-3x in both fits) "
-                 "restores none.  Rwp 0.21 against 0.65 (0.72 on 1.9.0) is the same corrupted "
-                 "fit seen by a different instrument, so it stays surfaced "
-                 "and never ranked on.  best_or_none() returns None either "
-                 "way.  The 99.6 % was measured on 1.9.0 and not re-run",
+                 "the whole separation.  The line screen finds 54 of the rival's "
+                 "92 lines absent and 13 of the truth's 38, where the rival's own "
+                 "fit finds 3 of 163 under Pawley and Le Bail alike.  The truth "
+                 "is medium since #1059, and P is low by supercell_refuted (an "
+                 "index-2 superlattice, WP-1449 and WP-1510).  Rwp 0.174 for the "
+                 "rival and 0.181 for the truth under Pawley, 0.186 and 0.182 "
+                 "under Le Bail.  Mean background of the rival: 13.1 counts under "
+                 "Pawley and 7.8 under Le Bail, the truth's 15.2.  Until #1552 the "
+                 "Le Bail extraction dropped the counts below the background, "
+                 "and the rival read -7.3 counts, Rwp 0.61 and ZERO of 163 "
+                 "absent, which WP-1043 took for what a wrong cell buys.  "
+                 "best_or_none() returns None either way",
         features=("indexing",),
     ),
     Claim(
@@ -2502,7 +2496,8 @@ CLAIMS: tuple[Claim, ...] = (
         measured="a -217 ppm, c -185 ppm; ALL 27 usable lines indexed; M20 910; "
                  "both engines.  predicted_but_absent = 4 (the 6_3 screw and "
                  "c-glide of P 6_3 m c, invisible to the lattice hexagonal P), "
-                 "so graded low and best_or_none() is None",
+                 "which no longer costs a grade; medium since #1059 (low before) on "
+                 "fom_panel_disagrees alone, so best_or_none() is None",
         features=("indexing",),
     ),
     Claim(
@@ -2521,7 +2516,8 @@ CLAIMS: tuple[Claim, ...] = (
                  "lines; the P twin indexes 45 too and loses on "
                  "predicted_seen_fraction 0.53 against 0.27.  "
                  "predicted_but_absent = 7 (4_1 screw and glides on top of the "
-                 "centring); low, best_or_none() None.  1.9.0 read 45 of 56, "
+                 "centring); medium since #1059 (low before), best_or_none() None.  "
+                 "1.9.0 read 45 of 56, "
                  "the P twin 44, and 6 absent: the peak picker's changes "
                  "before #1050 took one line from the usable list, and "
                  "WP-2002's width twin hold moved the Le Bail check",
@@ -2555,8 +2551,8 @@ CLAIMS: tuple[Claim, ...] = (
                  "superlattice of the I cell, and 1 of its 187 added lines no "
                  "extinction could remove sits on an observed line at "
                  "p0 = 0.030 (p = 1.0), so P now sits below I with "
-                 "supercell_refuted.  No aggregate of the panel was needed.  Still low / best_or_none() "
-                 "None on engines_disagree.  This row has now turned over "
+                 "supercell_refuted.  No aggregate of the panel was needed.  I is medium "
+                 "since #1059 (low before) and P low; best_or_none() None.  This row has now turned over "
                  "TWICE -- 'cannot be indexed' died in WP-1040, 'only svd can' "
                  "in WP-1041, where trial_error turned out to have reached the "
                  "cell all along and discarded it: its dedup key was scale-"
@@ -2622,7 +2618,8 @@ CLAIMS: tuple[Claim, ...] = (
                   "lines.  What refuses them is M20 an order below anything "
                   "publishable (de Wolff's own guidance is M20 > 10; the "
                   "bethanechol synchrotron set reaches 197 in this same file)",
-        measured="12 candidates, all low, M20 3.1-4.7, none validated, "
+        measured="12 candidates, none high: 10 medium and 2 low since #1059 (all low "
+                 "before), M20 of the first three 4.6-4.8, none validated, "
                  "best_or_none() None; systems_searched reported and "
                  "search_complete False on two of the four, so the null is not "
                  "dressed up as an exhausted domain",

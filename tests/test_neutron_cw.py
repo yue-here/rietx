@@ -564,6 +564,91 @@ def test_the_seed_leaves_the_lorentzian_terms_alone():
     assert seeded.profile.w.value != default.profile.w.value
 
 
+def test_left_out_the_width_is_half_a_degree_and_none_is_refused():
+    """The start the maintainer chose on 2027-01-01 (WP-1312): 0.5 deg."""
+    left_out = rx.Instrument.constant_wavelength_neutron(1.5406)
+    assert left_out == rx.Instrument.constant_wavelength_neutron(1.5406, fwhm_deg=0.5)
+    with pytest.raises(ValueError, match="fwhm_deg=None"):
+        rx.Instrument.constant_wavelength_neutron(1.5406, fwhm_deg=None)
+
+
+def _sharp_corundum():
+    """Corundum at 1.594 A with 0.10 deg lines: U, V, W from the collimator
+    formula of Caglioti, Paoletti & Ricci (1958) for a take-off of 135 deg and
+    fine collimation, scaled so the narrowest line is 0.100 deg."""
+    def made(z_al, x_o, biso):
+        P = rx.Parameter
+        return rx.Structure(phases=[rx.Phase(
+            name="Al2O3", space_group="R -3 c :H",
+            cell=rx.Cell(a=P(value=4.7589), b=P(value=4.7589), c=P(value=12.9929),
+                         alpha=P(value=90.0), beta=P(value=90.0), gamma=P(value=120.0)),
+            atoms=[rx.Atom(label="Al", species="Al", x=P(value=0.0), y=P(value=0.0),
+                           z=P(value=z_al), biso=P(value=biso)),
+                   rx.Atom(label="O", species="O", x=P(value=x_o), y=P(value=0.0),
+                           z=P(value=0.25), biso=P(value=biso))])])
+    truth, start = made(0.35216, 0.30642, 0.3), made(0.3530, 0.3050, 0.6)
+    inst = rx.Instrument.constant_wavelength_neutron(1.594)
+    for name, value in dict(u=4.706e-3, v=-1.7042e-2, w=2.54286e-2).items():
+        getattr(inst.profile, name).value = value
+    tt = np.arange(5.0, 160.0, 0.05)
+    truth.phases[0].scale.value = 5e3 / rx.Refinement(truth, inst).predict(tt).max()
+    counts = np.random.default_rng(3).poisson(rx.Refinement(truth, inst).predict(tt) + 50.0)
+    return rx.PatternData(two_theta=tt, intensity=counts.astype(float)), start, 1.594, 0.1, None
+
+
+def _broad_co3o4():
+    """Co3O4 on ILL D1B, whose narrowest line is 0.57 deg (tests/data/README.md)."""
+    P = rx.Parameter
+    start = rx.Structure(phases=[rx.Phase(
+        name="Co3O4", space_group="F d -3 m:2",
+        cell=rx.Cell(**dict.fromkeys(("a", "b", "c"), P(value=8.084)),
+                     **dict.fromkeys(("alpha", "beta", "gamma"), P(value=90.0))),
+        atoms=[rx.Atom(label=label, species=label.rstrip("12"), x=P(value=x), y=P(value=x),
+                       z=P(value=x), biso=P(value=0.5))
+               for label, x in (("Co1", 0.125), ("Co2", 0.5), ("O", 0.2634))])])
+    data = rx.read_pattern(DATA / "d1b_co3o4_quench" / "1173q-300K.dat")
+    return data, start, 2.52, 1.2, (15.0, 128.0)
+
+
+@pytest.mark.parametrize("case", [_sharp_corundum, _broad_co3o4])
+def test_the_start_with_no_width_finds_sharp_and_broad_lines(case):
+    """With no ``fwhm_deg`` the fit ends where a start near the observed width
+    does, on lines five times narrower than the start and on lines up to four
+    times wider.  From the 0.032 deg start of before 2027-01-01 the broad
+    pattern is lost."""
+    data, start, wavelength, observed, limits = case()
+    ends = []
+    for kwargs in ({}, {"fwhm_deg": observed}):
+        inst = rx.Instrument.constant_wavelength_neutron(wavelength, **kwargs)
+        inst.background = rx.auto_background(data, two_theta_limits=limits).background
+        ref = rx.Refinement(start.model_copy(deep=True), inst, history=False)
+        ends.append(ref.fit(data, plan="mccusker_default", two_theta_limits=limits))
+    left_out, declared = ends
+    assert left_out.statistics.rwp == pytest.approx(declared.statistics.rwp, rel=1e-3)
+    a, b = (next(p for p in r.parameters if p.path == "phases.0.cell.a") for r in ends)
+    assert abs(a.value - b.value) < 0.1 * b.stderr
+
+
+
+def test_a_candidate_check_reads_the_width_nobody_declared_off_the_peaks():
+    """The indexing check keeps a declared width that is near the picked lines'
+    and measures one that is not (``seed_widths``). The 0.5 deg start is near a
+    0.2 deg line and was never declared, and a check that freezes the profile
+    would hold it: on the true cell of CeO2 that read GoF 5, against 1."""
+    from rietx.indexing.workflow import seed_widths
+
+    made = rx.Instrument.constant_wavelength_neutron(1.594, fwhm_deg=0.2)
+    tt = np.arange(20.0, 120.0, 0.05)
+    counts = rx.Refinement(rx.Structure(phases=[corundum()]), made).predict(tt)
+    data = rx.PatternData(two_theta=tt, intensity=1e3 * counts / counts.max() + 20.0)
+    bare = rx.Instrument.constant_wavelength_neutron(1.594)
+    peaks = rx.pick_peaks(data, bare)
+    seeded, moved = seed_widths(bare, peaks)
+    assert moved and seeded.profile.w.value ** 0.5 == pytest.approx(0.2, rel=0.1)
+    near = rx.Instrument.constant_wavelength_neutron(1.594, fwhm_deg=0.3)
+    assert seed_widths(near, peaks) == (near, False)
+
+
 def _seeded_width(inst: rx.Instrument, fwhm_deg: float) -> rx.Instrument:
     """Same profile on both instruments, so only the amplitude differs.
 

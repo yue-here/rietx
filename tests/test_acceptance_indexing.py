@@ -378,7 +378,7 @@ def brucite_index():
 
 @pytest.fixture(scope="module")
 def magnetite_index():
-    """Cubic **F**, and the pair that grades backwards. ~12 s."""
+    """Cubic **F**, and the pair that graded backwards until #1059. ~12 s."""
     return _index_qarr_phase("magnetite", ("cubic",), filename="magnetit.prn")
 
 
@@ -1101,12 +1101,12 @@ def test_a_lab_corundum_pattern_indexes_and_is_graded_honestly(corundum_index):
     (p = 0.0027).  A supported supercell now ranks directly above its parent,
     the mirror of WP-1449's rule, and the certified cell is first again.
 
-    ``low`` remains the honest grade, on three caveats that each name something
-    real: only one engine found it (``engines_disagree``); the Le Bail fit sees 12
-    reflections the *lattice* R-3m allows where the pattern has no intensity,
-    which is the R-3c c-glide and not an oversized cell (``predicted_but_absent``
-    cannot tell those apart — WP-1025's extinction screen is what can); and the
-    panel's members do not agree on the ranking (``fom_panel_disagrees``).
+    ``medium`` is the grade since #1059: nothing has been found against the cell,
+    and two caveats cap it.  Some engine did not find it (``engines_disagree``),
+    and the panel's members do not agree on the ranking (``fom_panel_disagrees``,
+    which refuted until then and held this row at ``low``).  The reflections the
+    *lattice* R-3m allows where the pattern has no intensity are the R-3c
+    c-glide's and not an oversized cell's, so they are counted and cap nothing.
     """
     res, a_cert, c_cert = corundum_index
 
@@ -1145,7 +1145,7 @@ def test_a_lab_corundum_pattern_indexes_and_is_graded_honestly(corundum_index):
     assert "indexed_fraction_low" not in best.confidence_caveats
 
     # the gate still refuses to promote it, and every caveat names something real
-    assert best.confidence == "low"
+    assert best.confidence == "medium"
     assert "engines_disagree" in best.confidence_caveats
     # the c-glide shows in the screen's count and never in the caveat (C3):
     # every one of its absences is cancellable, and the window holds no
@@ -1237,7 +1237,7 @@ def test_declaring_the_shift_template_is_what_recovers_the_certificate(
         assert c.fom_value("indexed_fraction") >= 0.9
         assert "indexed_fraction_low" not in c.confidence_caveats
     # still not promoted, on caveats that have nothing to do with the shift
-    assert after.confidence == "low"
+    assert after.confidence == "medium"
     assert "shift_allowance_assumed" not in after.confidence_caveats
     assert res.best_or_none() is None
 
@@ -1360,8 +1360,8 @@ def test_a_hexagonal_lab_pattern_recovers_its_lattice(zincite_index):
     Kihara & Donnay's cell, **all 27 usable lines indexed**, M₂₀ = 910, and both
     engines agree.
 
-    It is graded ``low`` anyway, on caveats that each name something real,
-    and the second is the point of this row.  ``predicted_but_absent`` counts
+    It is graded ``medium`` anyway (``low`` until #1059 made the panel's
+    disagreement cap).  ``predicted_but_absent``, the point of this row, counts
     the 6₃ screw (00l absent for l odd) and the c-glide of P6₃mc, neither of
     which the *lattice* hexagonal P knows about — the extinction blind spot
     again, measured on a third space group.  With LaB₆ (no absences, 0) and
@@ -1389,7 +1389,7 @@ def test_a_hexagonal_lab_pattern_recovers_its_lattice(zincite_index):
     assert best.pawley is not None and best.pawley.predicted_but_absent > 0
     assert best.pawley.predicted_but_absent_uncancellable_in_window == 0
     assert "predicted_but_absent" not in best.confidence_caveats
-    assert best.confidence == "low"
+    assert best.confidence == "medium"
     assert res.best_or_none() is None
 
 
@@ -1450,7 +1450,7 @@ def test_a_centred_tetragonal_lattice_is_recovered_with_its_centring(zircon_inde
 
     # I 4_1/a m d has screw axes and glides on top of its centring
     assert best.pawley is not None and best.pawley.predicted_but_absent > 0
-    assert best.confidence == "low"
+    assert best.confidence == "medium"
     assert res.best_or_none() is None
 
 
@@ -1534,7 +1534,7 @@ def test_the_supercells_that_used_to_outrank_brucite_now_sit_below_it(
         assert (best.fom_value("predicted_seen_fraction")
                 > 1.5 * cell.fom_value("predicted_seen_fraction"))
 
-    assert best.confidence == "low"
+    assert best.confidence == "medium"
     assert res.best_or_none() is None
 
     # the rank, which reads the order and so waits for a finished search
@@ -1563,57 +1563,37 @@ def _brucite_truth(res):
 
 @pytest.mark.slow
 @pytest.mark.xdist_group("indexing-acceptance-magnetite")
-def test_magnetites_correct_cell_is_ranked_first_and_graded_below_its_rival(
+def test_magnetites_correct_cell_is_ranked_and_graded_above_its_rival(
         magnetite_index):
     """WP-1026's other recorded failure — and the ranking is right where the
-    **detector** is backwards (the grade was too, until WP-1449 and WP-1510).
+    **detector** was backwards (the grade was too, until WP-1449 and WP-1510
+    made both cells low, and it is the right way round since #1059).
 
     Re-measured, the cubic **F** truth is ranked first at −334 ppm and the
     primitive description of the identical metric is second, which is the panel
     working: ``predicted_seen_fraction`` reads 0.46 against 0.19, since three
     quarters of what a P cell predicts on an F lattice is not there.
 
-    **The detector then reads them the wrong way round, and the mechanism is one
-    this package already documents at half strength.**  CLAUDE.md says to read a
-    ``predicted_but_absent`` firing as "this cell predicts lines the pattern
-    lacks" and never as "this cell is too big", because a *space-group*
-    extinction refutes a correct cell — F d -3 m's d-glide does exactly that
-    here, 3 of 52.  What is new is the other half: the P rival's Le Bail fit
-    predicts **163** reflections on a 17-line pattern and reports **zero**
-    absent, because a Le Bail extraction with seven free intensities per observed
-    line can put intensity wherever it is asked to.  So the detector fires on the
-    truth and is silent on the rival.  The rival used to end **medium** where the
-    truth is **low**; since WP-1449 and WP-1510 refute it as an index-2
-    superlattice it ends **low** too (``supercell_refuted``), so on the 1.7.0
-    tree the inversion is in the detector and no longer in the grade.
+    **A candidate's own fit cannot count its absences**, which is why the count
+    is the line screen's (C3).  The P rival predicts **163** reflections on a
+    17-line pattern.  The screen, which reads the picker's envelope at the peak
+    list's widths, finds 54 of its 92 merged lines absent, 30 of them
+    uncancellable.  A count taken from the rival's own fit finds **3**, under
+    Le Bail and under Pawley alike.  The truth reads 13 of 38, and 11 of those
+    an extinction such as F d -3 m's d-glide could cancel.  The grade reads the
+    pair the right way round too: the rival ends **low** (``supercell_refuted``,
+    an index-2 superlattice, since WP-1449 and WP-1510) and the truth **medium**
+    (since #1059).
 
-    **Measured (WP-1043): the detector's inputs are the candidate's to buy,
-    and the background is the one it buys.**  The validation frees the
-    background with no physical floor, and the rival's own fit drives it
-    **negative** — mean −5.8 counts on a pattern whose 5th percentile is 9 — so
-    net-above-background clears 3σ at 99.6 % of channels and nothing can read
-    absent.  The decomposition is a 2×2 swap: with the *truth's* background
-    under the rival's positions the absences return (8 of 163 at the fit's
-    widths, 14 at the peak list's measured 0.54°, both fits also inflating
-    their width terms 2-3× against a bound), while swapping widths alone
-    restores none — the background dominates, and the sign is the finding:
-    the WP guessed "a raised background", but a raised background makes
-    *more* absences, not fewer.  The formerly unexplained Rwp separation
-    (0.22 against 0.71) is the same fact seen by a different instrument — the
-    corrupted fit that blinds the detector is the fit Rwp reads — which is
-    why surfacing Rwp to a reader is honest while wiring an Rwp ratio into
-    the gate stays ruled out (WP-1020: a Le Bail Rwp rewards flexibility).
-    And a repaired detector would read **14 of 163** here, not "most of 163":
-    on a lab pattern this flat-poor the count separates the pair without
-    slamming it, a bound worth knowing before anyone redesigns the detector
-    around this row.
-
-    **Since C3 the count is the line screen's, and the inversion is gone.**
-    Against the picker's envelope at the peak list's widths the rival reads
-    its absences (the record measured 54 of 92 merged lines, 28 of them
-    uncancellable) where its own fit read 0; the truth's d-glide absences are
-    counted but cancellable.  The bought background is still what the
-    rival's fit does, regenerated below, and it no longer blinds anything.
+    **The rival's Le Bail background, and what it once read** (WP-1043, #1552).
+    It was below zero at 94 % of channels, mean −7.3 counts, with Rwp 0.61, and
+    its own fit then read 0 of 163 absent.  This row took that for what a wrong
+    cell buys.  Most of it was the extraction, which dropped every count below
+    the background.  With those counts kept the same fit reads mean **+7.8** and
+    Rwp **0.186**, beside 0.174 for its Pawley fit.  The true cell's background
+    is the reference: 15.2 under Pawley, 14.0 under Le Bail.  So the rival still
+    takes about 7 counts, and from 75 to 125° 2θ it still lies near −5, on data
+    whose lowest stretches are about 10.
 
     The gate still abstains, so nothing wrong is returned.
     """
@@ -1656,49 +1636,52 @@ def test_magnetites_correct_cell_is_ranked_first_and_graded_below_its_rival(
     assert rival.pawley.n_reflections > 3 * best.pawley.n_reflections
     # the rival indexes every line the truth does, so a converged fit of it
     # is at least as good (WP-2011: 0.174 against 0.180).  One Le Bail pass
-    # read 0.65 against 0.21, and this row pinned that stall as a separation
+    # read 0.65 against 0.21 while its extraction dropped the counts below the
+    # background (#1552), and this row pinned that as a separation
     assert rival.pawley.mode == best.pawley.mode == "pawley"
     assert rival.pawley.rwp < 1.05 * best.pawley.rwp, (
         rival.pawley.rwp, best.pawley.rwp)
 
-    # the mechanism, regenerated rather than quoted (WP-1043): fit the rival
-    # by one Le Bail pass of the validation plan and read the background it
-    # bought, then the shipped Pawley validation's
+    # the mechanism, regenerated rather than quoted (WP-1043): the validation
+    # without a peak list counts absences on the candidate's own fit, and that
+    # count misses what the screen finds, whichever method fits it
     from rietx.indexing.pick import pick_peaks
-    from rietx.indexing.workflow import (
-        seed_widths,
-        structure_from_candidate,
-        validate_by_pawley,
-        validation_plan,
-    )
-    from rietx.refine import Refinement
+    from rietx.indexing.workflow import seed_widths, validate_by_pawley
     data, ins = _qarr("magnetit.prn")
     peaks = pick_peaks(data, ins)
     seeded, _ = seed_widths(ins, peaks)
-    lebail_fit = Refinement(structure_from_candidate(rival), seeded,
-                            history=False).fit(
-        data, mode="lebail", telemetry=False,
-        plan=validation_plan(rival, seeded,
-                             two_theta_max=float(np.max(data.tt()))))
-    bkg = np.asarray(lebail_fit.y_background)
-    net = np.asarray(lebail_fit.y_obs) - bkg
-    assert bkg.mean() < 0.0, (
-        f"the bought input: the rival's co-refined Le Bail background should "
-        f"sit below zero (measured mean −7.3 counts), got {bkg.mean():.1f}")
-    assert np.mean(net > 3.0 * np.asarray(lebail_fit.sigma)) > 0.99, (
-        "with a negative background every channel reads as net intensity, "
-        "and a detector asking 'is there nothing here' can never fire")
+    own, lebail_fit = validate_by_pawley(rival, data, seeded, mode="lebail",
+                                         with_result=True)
+    own_pawley = validate_by_pawley(rival, data, seeded)
+    for count in (own, own_pawley):
+        assert count.absent_source == "fitted_background"
+        assert (count.predicted_but_absent
+                < rival.pawley.predicted_but_absent / 5), (
+            f"{count.mode}: the rival's own fit reads "
+            f"{count.predicted_but_absent} absent (measured 3)")
+
+    # the two methods fit the rival alike since #1552.  While the extraction
+    # dropped the counts below the background, Le Bail's Rwp was 3.5 times
+    # Pawley's and its mean background −7.3 counts
+    assert own.rwp < 1.15 * rival.pawley.rwp, (own.rwp, rival.pawley.rwp)
     _val, rival_fit = validate_by_pawley(rival, data, ins, peaks=peaks,
                                          with_result=True)
-    assert np.mean(rival_fit.y_background) > 0.0, (
-        "the Pawley fit buys no background (measured mean +13.8 counts)")
+    _, true_fit = validate_by_pawley(best, data, ins, peaks=peaks,
+                                     with_result=True)
+    true_mean = float(np.mean(true_fit.y_background))
+    for fit, measured in ((lebail_fit, 7.8), (rival_fit, 13.1)):
+        mean = float(np.mean(fit.y_background))
+        assert 0.0 < mean < true_mean, (
+            f"the {fit.mode} background of the rival has mean {mean:.1f} counts "
+            f"(measured {measured}), the true cell's {true_mean:.1f} "
+            "(measured 15.2)")
     # the count asks neither fit: the same call's screen count is the one on
     # the candidate
     assert _val.predicted_but_absent == rival.pawley.predicted_but_absent
 
     # nothing wrong is returned either way
     assert res.best_or_none() is None
-    assert rival.confidence != "high" and best.confidence != "high"
+    assert (best.confidence, rival.confidence) == ("medium", "low")
 
 
 @pytest.mark.slow
@@ -1737,9 +1720,8 @@ def test_short_wavelength_data_is_indexed_by_the_engines_that_enumerate_nothing(
     expected.  *A recorded no-go inherits the defects of the run that produced it.*
 
     **The gate is untouched by any of this, which is the half that matters.**
-    ``dichotomy`` ran and found nothing, so ``engines_disagree`` still stands, the
-    cells are ``low``, ``best_or_none()`` is still
-    ``None``.  A capability gain that quietly relaxed the confidence rule
+    ``dichotomy`` ran and found nothing, so ``engines_disagree`` still stands, no
+    cell is ``high`` and ``best_or_none()`` is still ``None``.  A capability gain that quietly relaxed the confidence rule
     would be worth less than nothing.
     """
     peaks, res = nac_index
@@ -1842,7 +1824,8 @@ def test_short_wavelength_data_is_indexed_by_the_engines_that_enumerate_nothing(
 
     # …and it is still not promoted, on caveats that name why
     best = res.candidates[0]
-    assert all(c.confidence == "low" for c in res.candidates)
+    assert p_cell.confidence == "low"
+    assert not any(c.confidence == "high" for c in res.candidates)
     assert "engines_disagree" in best.confidence_caveats
     assert res.best_or_none() is None
     codes = {d.code for d in res.diagnostics}
@@ -2042,11 +2025,13 @@ def test_an_unidentified_pattern_stays_unidentified(hl2_index):
     assert peaks.source == "positions"
     assert all("sigma_assumed" in p.flags for p in peaks.peaks)
 
-    # the verdict
+    # the verdict.  ``medium`` says that nothing has been found against a cell,
+    # and here nobody could look: no pattern came with the list (#1059)
     assert res.best_or_none() is None
     assert not res.validated
     for cand in res.candidates:
-        assert cand.confidence == "low", (cand.system, cand.confidence)
+        assert cand.confidence != "high", (cand.system, cand.confidence)
+        assert "not_validated" in cand.confidence_caveats
 
     # and it is refused on merit, not on coverage — the leaders index almost
     # everything and are still nowhere near a credible figure of merit
@@ -2130,7 +2115,8 @@ def test_a_certified_cubic_cell_is_recovered_with_no_extinction_caveat(lab6_inde
     # it**.  Note what did *not* follow: on a cubic-only search the run promotes to
     # ``high``, and here it does not, because a four-system search leaves
     # ``fom_panel_disagrees`` behind.  Agreement was necessary, not sufficient.
-    assert best.confidence == "low"
+    # That caveat caps since #1059, so the grade is ``medium`` and not ``low``.
+    assert best.confidence == "medium"
     assert set(best.confidence_caveats) == {"fom_panel_disagrees"}, (
         f"the caveat list moved: {sorted(best.confidence_caveats)}")
     # …and in WP-1040 the third engine joined them, which is why this is quoted

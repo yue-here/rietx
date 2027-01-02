@@ -60,7 +60,7 @@ A backend whose optional dependency is missing raises `ImportError` with the ins
 | `"lebail"` | extracted from the data between solves | the same fit from a cell and widths already close, for a comparison with a program that uses Le Bail |
 
 For a fit with no structure, start with `"pawley"`.
-A Le Bail fit needs a cell and peak widths near the answer, and it ends at a higher Rwp than Pawley on the same pattern ([Le Bail against Pawley](le-bail.md#le-bail-against-pawley)).
+A Le Bail fit needs a cell and peak widths near the answer, and more starts are lost than with Pawley ([Le Bail against Pawley](le-bail.md#le-bail-against-pawley)).
 
 Le Bail and Pawley fix every atom parameter, every phase scale and every texture coefficient, because the data do not constrain them in those modes.
 The emission-line weights and a wavelength refine in both modes: the doublet's ratio is a shape the per-reflection intensities cannot absorb.
@@ -259,7 +259,7 @@ Any other stage's stop is in `StageResult.status` and the printed summary alone,
 - `Stage.strain_seed` puts a freed Stephens block on a small isotropic microstrain, in ppm of ΔM/M, and has two jobs. It starts an all-zero block: those coefficients can go negative, so `Stage.seed` does not reach them, and at zero the square root in their width law has unbounded slope. And under the default LM driver it is where a block that starts the stage outside the positivity cone is moved, since LM holds the cone only from a start inside it. A stage that names no `strain_seed` moves such a block to 1000 ppm. `StageResult.strain_start_moved` records the move.
 
 `Stage.lebail_cycles` caps the Le Bail cycles run before and after each solve, and `Stage.lebail_tol` ends them early ([the stop](../theory/forward-model.md#le-bail-mode)).
-At `0.0` exactly `lebail_cycles` plain cycles run.
+At `0.0` exactly `lebail_cycles` cycles of an older rule run, which drops the counts below the background.
 `StageResult.lebail_cycles_run` and `StageResult.lebail_settled` record what ran. A cut in the last stage warns `LEBAIL_CYCLES_AT_CAP`.
 `Stage.restraint_weight_scale` weights the restraints against the data for the stage ([How to restrain a bond length or an angle](../guides/restrain.md)).
 `Stage.window_slack_deg` replaces each window's default margin. `StageResult.window_refit_loss` marks a re-solve.
@@ -341,6 +341,7 @@ for stage in result.stages:
 | `StageResult.ftol` | the tolerance it ran at; `None` is the solver default |
 | `StageResult.shift_over_esd_tol` | the shift test it ran, as a fraction of each esd; `None` when it ran none ([The shift test](stopping.md#the-shift-test)) |
 | `StageResult.shift_over_esd` | the largest shift over its esd the shift test last read, the number it compared with `shift_over_esd_tol`; `None` when it ran none |
+| `StageResult.predicted_chi2_reduction` | how much further that same step was predicted to lower χ², as a fraction of χ²; `None` when it ran no shift test, or in a result from before 1.16 ([The shift test](stopping.md#the-shift-test)) |
 | `StageResult.n_constraint_truncations` | steps the `lm` driver held on a linear inequality |
 | `StageResult.n_degenerate_cell_probes` | trial cells the residual refused for zero or negative volume |
 | `StageResult.n_lapack_fallbacks` | LAPACK calls repeated with a second driver after the first failed to converge, the same answer by another route |

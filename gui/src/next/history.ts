@@ -187,12 +187,14 @@ export function isBehind(id: string, head: string | null, byId: ReadonlyMap<stri
   return false;
 }
 
-/** A step's curve over the Pattern graph, as Compare draws it. */
+/** A step's curve over the Pattern and Peaks graphs, as Compare draws it. */
 export interface Overlay {
   id: string;
   label: string;
   tt: Float64Array;
   y: Float64Array;
+  /** the background in `y` */
+  bkg: Float64Array;
   /** the observed pattern less `y`, in esd */
   delta: Float64Array;
 }
@@ -204,5 +206,6 @@ export async function overlay(node: HistoryNode): Promise<Overlay> {
   return { id: node.id, label: nodeName(node),
            tt: Float64Array.from(packed.arrays.two_theta),
            y: Float64Array.from(packed.arrays.y_calc),
+           bkg: Float64Array.from(packed.arrays.y_background),
            delta: Float64Array.from(packed.arrays.delta) };
 }

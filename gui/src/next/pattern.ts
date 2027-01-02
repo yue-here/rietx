@@ -731,8 +731,8 @@ export class PatternChart {
   }
 }
 
-/** Another fit's curve on its own channels, with its difference in esd. */
-export interface Drawn { tt: Float64Array; y: Float64Array; delta: Float64Array }
+/** Another fit's curve on its own channels, with its background and its difference in esd. */
+export interface Drawn { tt: Float64Array; y: Float64Array; bkg: Float64Array; delta: Float64Array }
 
 /** A curve on its own 2θ channels over the main pane, at a width and a dash in
  *  CSS pixels; the pen lifts outside the view and where the log scale cannot
