@@ -26,13 +26,13 @@ from ..history.tree import CALL_NOTE
 from .attached import (
     MADE_BY_NOTE,
     PERSON,
-    PROPOSAL_ANSWER_NOTE,
     PROPOSAL_REASON_NOTE,
     PROPOSED_FROM_NOTE,
     PROPOSED_METHODS_NOTE,
     PROPOSED_NOTE,
     PROPOSED_SETTINGS_NOTE,
     PROPOSED_TITLE_NOTE,
+    proposal_answer,
 )
 
 if TYPE_CHECKING:
@@ -168,17 +168,22 @@ class AgentDesk:
     def unread(self) -> list[dict]:
         return self.sent[self.n_read:]
 
-    def wait_begins(self) -> None:
+    def wait_begins(self, *, keep_title: bool = False) -> None:
         self._waits += 1
-        self.title, self._thinking = None, False
+        self.title, self._thinking = self.title if keep_title else None, False
         self.since = time.time()
 
-    def wait_ends(self, *, heard: bool) -> list[dict]:
-        """What the agent takes away, which is thereby read."""
+    def wait_ends(self, *, heard: bool, waited: bool = True) -> list[dict]:
+        """What the agent takes away, which is thereby read.
+
+        ``waited`` is false for one that asked and did not wait.  It may not ask
+        again, so the window must not say that it is waiting.
+        """
         self._waits -= 1
         if not heard:
             return []
-        self._waited = time.monotonic()
+        if waited:
+            self._waited = time.monotonic()
         taken, self.n_read = self.unread(), len(self.sent)
         if taken:
             self._thinking, self.since = True, time.time()
@@ -378,8 +383,8 @@ def _turn(tree, kind: str, who: str | None, nodes: list, mine: set[str],
         notes = last.notes
         out.update(title=notes.get(PROPOSED_TITLE_NOTE), why=notes[PROPOSED_NOTE],
                    settings=settings, methods=_json_note(last, PROPOSED_METHODS_NOTE),
-                   n_phases=len(last.state.structure.phases), answer=notes.get(PROPOSAL_ANSWER_NOTE),
-                   reason=notes.get(PROPOSAL_REASON_NOTE))
+                   n_phases=len(last.state.structure.phases), answer=proposal_answer(notes),
+                   reason=notes.get(PROPOSAL_REASON_NOTE) or None)
     return out
 
 

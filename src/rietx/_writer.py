@@ -51,6 +51,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import IO, Any, Literal
 
+from ._machine import is_here, machine_id
+
 #: The claim, in the project's folder.  Not part of the project: it is absent
 #: from a project nobody is writing, and a copy of it claims nothing.
 WRITER_FILE = "writer.lock"
@@ -81,6 +83,7 @@ class Writer:
     #: :data:`WINDOW`, or the script's file name; ``""`` for an interactive one
     program: str
     pid: int
+    #: the computer's name; this one's own name now, if it had another then
     host: str
     user: str
     #: seconds since the epoch, when the claim was made
@@ -278,9 +281,11 @@ def _other(root: Path, found: tuple[dict[str, Any], str] | None) -> Writer | Non
                for c in _held.values()):
             return None
     pid, host = int(data["pid"]), str(data.get("host", ""))
+    if here := is_here(host, data.get("machine")):
+        host = socket.gethostname()
     if lock == "held":
         state = "running"
-    elif host != socket.gethostname():
+    elif not here:
         state = "unknown"
     elif lock == "free" and data.get("locked"):
         return None              # it held the lock for its life, and is gone
@@ -367,7 +372,7 @@ def _publish(claim: Claim) -> None:
             pass
         fh.write(json.dumps({
             "program": claim.program, "pid": claim.pid,
-            "host": socket.gethostname(), "user": _user(), "since": claim.since,
+            "host": socket.gethostname(), "machine": machine_id(), "user": _user(), "since": claim.since,
             "project": _key(claim.root), "token": claim.token, "url": claim.url,
             "locked": locked}).encode("utf-8"))
         fh.flush()

@@ -360,6 +360,7 @@ NOT_WALKED: dict[str, str] = {
     "_display.py": "the widths of printed displays, which read fields and compute nothing",
     "_http.py": ("how long the local servers wait for a client to close, nginx's two defaults, and "
                  "how many connections may wait, Werkzeug's: none reaches a fit"),
+    "_machine.py": "which computer wrote a record: an id and a name, and no number",
     "_writer.py": ("who is writing a project: a lock file and a process id, with no number "
                    "that reaches a fit"),
     "_filename.py": ("the file systems' own rules for a name (Microsoft's list; 255 bytes, less "
@@ -378,7 +379,8 @@ NOT_WALKED: dict[str, str] = {
     "examples.py": "the shipped example projects",
     "features.py": "the feature registry: names, help keys and Theory headings",
     "gui": ("beyond its import pre-fill and its symmetry edit gates: the server and 3D "
-            "viewer's ports, payload caps and drawing tolerances"),
+            "viewer's ports, payload caps and drawing tolerances, and how long an add-on's call "
+            "waits and how many names its answer lists"),
     "help.py": "the explanation text, and OPT_IN's declarations, which embed "
                "no threshold",
     "history": "the history tree's storage, and its event summary's printed row count and read chunk",

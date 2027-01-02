@@ -160,6 +160,47 @@ def test_an_offer_turned_down_can_be_accepted_after_all(window, left):  # noqa: 
         expect(page.locator(".history")).not_to_contain_text(re.compile("declined|you left it"))
 
 
+@pytest.mark.parametrize("left", [False, True])
+def test_an_offer_made_again_waits_in_the_views_with_its_new_words(window, left):  # noqa: F811
+    """The agent offers a step the person declined or left, under its own id (WP-2404)."""
+    session, state, page = window
+    live = attach(state_dir=state)
+    copy = live.copy_project()
+    _edit(copy, 0.002)
+    out = live.propose(copy, "it moves the low-angle peaks", title="A zero shift")
+    _tab(page)
+    if left:
+        _button(page, "A zero shift", "Accept").click()
+        _button(page, "A zero shift", "Go back…").click()
+        _say_why(page, "Go back", "only looking")
+    else:
+        _button(page, "A zero shift", "Decline…").click()
+        _say_why(page, "Decline", "not now")
+    expect(_row(page, "A zero shift")).to_contain_text("you left it" if left else "declined")
+    again = attach(state_dir=state).propose(copy, "as you asked", title="The zero shift, again")
+    assert again.node == out.node and again.status == "waiting"
+    row = _row(page, "The zero shift, again")
+    # a click opens the row on its reason, and a change of view keeps it open
+    row.get_by_role("button", name="The zero shift, again").click()
+    for view in ("Timeline", "Graph"):
+        _view(page, view)
+        expect(row).to_have_count(1)
+        expect(row).to_contain_text("waiting")
+        expect(page.locator(".feed")).to_contain_text("as you asked")
+        for name in ("Accept", "Decline…"):
+            expect(_button(page, "The zero shift, again", name)).to_be_visible()
+        # nothing is left of the first offer or of its answer
+        expect(page.locator(".history")).not_to_contain_text(
+            re.compile("declined|you left it|A zero shift|low-angle|not now|only looking"))
+    expect(page.locator(".feed .fold")).to_have_count(0)
+    _view(page, "Table")
+    expect(page.locator(f'[data-node="{out.node}"]')).to_contain_text("waiting")
+    _view(page, "Graph")
+    _button(page, "The zero shift, again", "Accept").click()
+    expect(_button(page, "The zero shift, again", "Go back…")).to_be_visible()
+    assert session.project.history.head == out.node
+
+
 # -- the heavy history ------------------------------------------------------------
 
 @pytest.fixture
@@ -258,6 +299,25 @@ def test_an_offer_in_a_fold_is_accepted_and_nothing_on_screen_goes(heavy):
     fold.click()
     expect(_row(page, title)).to_have_count(0)
     expect(fold).to_contain_text("3 other tries from here, 10 steps")
+
+
+def test_an_offer_made_again_comes_out_of_its_fold(heavy, tmp_path):
+    session, steps, page = heavy
+    _tab(page)
+    _view(page, "Graph")
+    title, tip = "Free the crystallite size", steps["tails"][-1]
+    expect(_row(page, title)).to_have_count(0)
+    live = attach(state_dir=tmp_path / "state")
+    out = live.propose(live.copy_project(), "as you asked", title=title, node=tip)
+    assert (out.node, out.status) == (tip, "waiting")
+    expect(_row(page, title)).to_contain_text("waiting")
+    # the way to it is drawn, and the tries beside it stay folded
+    drawn = page.locator(".feed > [data-turn]").evaluate_all("els => els.map((e) => e.dataset.tip)")
+    assert tip in drawn
+    expect(page.locator(".fold .pick").first).to_contain_text("other tr")
+    _button(page, title, "Accept").click()
+    expect(_button(page, title, "Go back…")).to_be_visible()
+    assert session.project.history.head == tip
 
 
 def test_an_open_row_stays_open_and_in_sight_in_every_view(heavy):

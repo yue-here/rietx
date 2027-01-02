@@ -153,7 +153,7 @@ export const HELD_WORDS: Record<string, string> = {
   running: "Your fit was running.",
   unapplied: "You have unapplied edits.",
   moved: "You have gone on since.",
-  declined: "It builds on one you left.",
+  declined: "You left this offer, or one it builds on.",
   unread: "It had not read what you sent.",
 };
 

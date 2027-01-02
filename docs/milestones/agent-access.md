@@ -135,10 +135,9 @@ and for a fit that began before a window was open.
 **The Claude Desktop user.** Claude's own sandbox runs on Anthropic's servers and cannot reach
 a server on the person's machine ([Cowork safety](https://claude.com/docs/cowork/safety.md), read
 2026-12-19). The extension runs on that machine. Nothing pushes into a Desktop chat, so Claude
-learns of a note when it next calls a tool. One choice is open until piece 6 is built, and it
-is the maintainer's. The extension presses a few buttons in the window, as he allowed. Or it
-runs Python through the app's own interpreter, as Blender's connector does inside Blender.
-The second is wider than what he allowed.
+learns of a note when it next calls a tool, and every tool brings it (WP-2404). The extension presses five buttons in the window and
+runs no code Claude writes (ruled 2026-12-23: "build a, and let me try it"). The choice was between
+that and Python through the app's own interpreter, as Blender's connector does inside Blender.
 
 **The explorer** is [WP-2438](../wp/2438-the-project-bar.md), built 2026-12-31. It is a list of projects, each with the agent's copies and
 its live runs under it, and its files one click down.
@@ -177,7 +176,7 @@ What the trial found beyond his rulings:
 | A fit the agent tried and did not offer drew live and then left nothing | The agent closes a try with a title, and the feed keeps a row "no proposal". A finished or stopped fit leaves a row too |
 | In auto mode a proposal lands with its reason folded away, and he asked why | A proposal that lands by itself opens with its reason showing |
 | A note sent at full zoom carried the whole pattern as its range | It carries no range |
-| A decline with no reason gives the agent nothing to act on | The skill says to stop and wait |
+| A decline with no reason gives the agent nothing to act on | The agent offers nothing more until the person writes, in a note or in its chat. They may have gone back only to look at their own fit. Asked for that fit, the agent offers it again and the same step waits (WP-2404, his trial of 2026-12-23) |
 | While the agent fits it cannot wait on the window, so the line says nobody is listening | The line needs a third state |
 | At full scale the proposal's curve covers the data and the last fit | Open, and his to judge |
 | Console and Report stay in the bottom panel in the prototype | They stay there. He moved History out of it on 2026-12-23: "I think the history panel should be moved out of console and into the right panel". The same day he chose one History tab for the steps and the agent's work, as a list, a graph or a table (WP-2417) |

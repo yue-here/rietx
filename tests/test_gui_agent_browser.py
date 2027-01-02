@@ -424,6 +424,45 @@ def test_a_note_is_sent_read_and_answered_with_a_title(window):
     expect(page.locator(".feed [data-note] .words")).to_have_text(["Is this one phase?", "And here?"])
 
 
+def test_the_line_over_a_claude_in_the_desktop_app(window, monkeypatch):
+    """Its turn ends with its answer, and nothing wakes it.  So the line never says
+    that it is waiting or working then, and each tool takes the note (WP-2404)."""
+    from rietx._about import STATE_DIR_ENV
+    from rietx.gui import addon
+
+    session, state, page = window
+    monkeypatch.setenv(STATE_DIR_ENV, str(state))
+    tools, idle = addon.Tools(), "Agent checks notes when you message it"
+
+    def call(name, **args):
+        out = tools.call(name, args)
+        assert not out["isError"], out["content"]
+        return out["content"][-1].get("text", "")
+
+    _fit_on_screen(session, page)
+    _tab(page)
+    call("app_look")
+    doing, box = page.locator(".atop .doing"), page.get_by_label("Note to the agent")
+    expect(doing).to_have_text(idle)
+    marks = page.locator(".feed [data-note] .state")
+    for k, name in enumerate(("app_picture", "app_read_text", "app_look")):
+        box.click()
+        page.keyboard.type(f"note {k}")
+        page.keyboard.press("Enter")
+        expect(marks).to_have_text(["read"] * k + ["sent"])
+        expect(doing).to_have_text(idle)
+        assert f"note {k}" in call(name)
+        expect(marks).to_have_text(["read"] * (k + 1))
+        expect(doing).to_have_text("Agent has read your note")
+    # shorter than the seconds for which a script that waits counts as waiting
+    call("app_try", title="As it stands")
+    expect(doing).to_have_text(idle, timeout=2500)
+    # what the status bar says it sees is what it is told
+    seen = page.locator("footer").get_by_text("Agent sees:")
+    expect(seen).to_contain_text("Pattern graph")
+    assert "On their screen: the pattern graph." in tools.call("app_look", {})["content"][0]["text"]
+
+
 def test_the_agents_fit_is_drawn_as_it_goes_and_stop_ends_it(window, monkeypatch):
     from rietx import RefinementCancelled
 

@@ -31,7 +31,7 @@ from .. import _writer, runs
 from .._about import PROJECT_SUFFIX
 from ..project import EXPORTS_DIR, HISTORY_FILE, LIVE_DIR, PROJECT_JSON
 from . import series_store
-from .attached import PROPOSAL_ANSWER_NOTE, PROPOSED_NOTE
+from .attached import PROPOSED_NOTE, proposal_answer
 from .runreader import RunReader
 
 
@@ -56,7 +56,7 @@ def waiting(order: Collection[str], parents: Mapping[str, Collection[str]],
     # one the person already stands on or past was taken outside this window
     mine = line(head)
     open_ = [k for k in order if PROPOSED_NOTE in notes[k]
-             and PROPOSAL_ANSWER_NOTE not in notes[k] and k not in mine]
+             and not proposal_answer(notes[k]) and k not in mine]
     # a proposal another one goes on from is part of that one
     behind = {k for tip in open_ for k in line(tip) if k != tip}
     return open_, [k for k in open_ if k not in behind]
