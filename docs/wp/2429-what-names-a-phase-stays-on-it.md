@@ -146,6 +146,32 @@ Yue approved the widening and the refusals on 2026-12-31, which covers 1, 2 and 
 
 ## Handover log
 
+- **2027-01-02** — a merge of two history branches no longer records a model that the next call refuses. One branch
+  makes a phase cubic, the other changes its `b`. `Refinement.merge` now raises a `ValueError` that names both steps and
+  gives the reason. The refinement and its history file stay exactly as they were. The same check covers a displacement
+  tensor the site symmetry forbids. A value past the preferred side's limit raised before too, but with `prefer="theirs"` the
+  history had already moved to the other step. A merge that worked before gives the same model, warnings and step.
+
+  *Settled by Claude* under CLAUDE.md § Invariants (WP-1035): a whole-model swap is checked by building its table, and
+  `edit` already refuses this way. The merged model is built on a copy first, so nothing has to be undone. Alternative: repair
+  the model, by dropping `b` or lowering the symmetry. That is the caller's choice, so the message gives two ways on: prefer
+  the other side, or set the wanted values on this one.
+
+  *What the refusal costs.* One branch raises the symmetry and the other refines its cell lengths: that merge stops each
+  time the lengths differ by more than the table's 1e-5. It never gave a usable model before.
+
+  *The siblings*, each run on such a step. `cherry_pick` and `replay` raise before anything is recorded. `branch` and
+  `checkout` go to a step as it was recorded, and the next call raises. The GUI has no merge. None of them makes such
+  a step, so none is changed. A history file that holds one still opens: loading sets `b` to `a` and says so
+  (`HISTORY_CELL_TIE_CORRECTED`, WP-2150). One difference stays: a forbidden tensor in such a step is accepted after a
+  checkout, since a checkout takes a recorded tensor as a fit's answer (`keep_landed_tensors`, WP-2418).
+
+  *Measured* (Windows 11, `[dev]`, Python 3.12, no jax). Fast suite: 30200 passed, 668 skipped, 31 xfailed, none failed.
+  One test was replaced by six, and all six fail on `1e7892a2dd`. `tests.reader_output`: unchanged. `/code-review high`:
+  no findings. The slow suite was not run.
+
+  *Next.* Nothing in this WP.
+
 - **2027-01-02** — a merge of two history branches now also names a value that a tie takes back. One branch ties a
   parameter to another, the other branch changes its value, and the merge prefers the first. The value was written onto
   the tied parameter, and the next call wrote the tie's over it. The Python warning of 2027-01-01 now names the path.
