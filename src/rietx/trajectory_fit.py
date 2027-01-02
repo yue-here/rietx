@@ -108,10 +108,11 @@ def fit_trajectory(series: SeriesResult, path: str, expression: str,
     variable, fewer usable points than free variables, a pattern with no
     value for a coordinate the expression uses, an equation that is not finite
     at its start, does not change with a free variable there, or whose
-    derivative stops being finite on the way.  A misspelt ``path`` raises
+    derivative stops being finite on the way.  A misspelt parameter path raises
     :meth:`SeriesResult.resolve_trajectory`'s ``KeyError``, which names the
-    nearest path.  A ``qpa.<phase>`` that names no phase, and a parameter no
-    pattern refined, raise ``ValueError``.  A malformed expression raises
+    nearest path where there is one.  A ``qpa.<phase>`` or ``magnetic.<site>``
+    that names none, and a parameter no pattern refined, raise ``ValueError``.
+    A malformed expression raises
     :class:`~rietx.params.expression.ExpressionError`.
     """
     if not isinstance(series, SeriesResult):

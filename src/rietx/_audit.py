@@ -6770,8 +6770,11 @@ ROWS: tuple[Row, ...] = (
                   "blank frame that entry converges with no error code and a finite cell esd "
                   "under Pawley (the maintainer's review of #1491, 2027-01-01; "
                   "tests/test_sequential.py pins the case). Development data, synthetic. "
-                  "Dissenter: none named; the WP-2106 judge's open case is an error-level "
-                  "code about one phase that leaves another phase's point sound"),
+                  "Case against: a series fitted on a single phase's scale as that phase "
+                  "disappears wants its near-zero frames, and they read background_only; a "
+                  "right phase over a background held badly off reads so too (SeriesEntry."
+                  "carried). The WP-2106 judge's open case is an error-level code about one "
+                  "phase that leaves another phase's point sound"),
         grounds=("Whether a frame is no better than its background is rietx's own test, so "
                  "the act is not arithmetic. It is the act of SeriesEntry.carried: a fit "
                  "that found no phase holds no value a fitted equation should read. The "
@@ -12173,7 +12176,8 @@ ROWS: tuple[Row, ...] = (
         approved="2026-11-09"),
     Row("rietx.optimize.least_squares.XTOL", "constant", tier=3, value=1e-12,
         evidence=("a tolerance defaulted inside opt-in solver='trf' (default 'lm', "
-                  "DEFAULT_SOLVER), four orders under SciPy's own 1e-8; WP-1109 tried 1e-8: "
+                  "DEFAULT_SOLVER), and both stops of fit_trajectory's solve (WP-2106), on "
+                  "every call; four orders under SciPy's own 1e-8; WP-1109 tried 1e-8: "
                   "1.22-1.27x faster on cpd-1a, 1.04x slower on cpd-2, and corundum's strain "
                   "anisotropy past test_acceptance_stephens's bar (3.64 against < 2.0); "
                   "the synthetic case that reaches it (2026-12-24, tests/test_solver_seam.py "

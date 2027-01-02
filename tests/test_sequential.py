@@ -2158,6 +2158,9 @@ def test_a_blank_frame_is_no_point_of_a_fitted_equation(thermal_patterns, mode):
                      "k": rx.Parameter(value=1e-6, vary=True)})
     assert [(s.position, s.reason) for s in fit.skipped] == [(3, "background_only")]
     assert 3 not in fit.positions
+    if mode == "pawley":  # the blank's cell has an esd, so only this keeps it out
+        row = next(p for p in series[3].parameters if p.path == "phases.0.cell.a")
+        assert row.stderr > 0.0
 
 
 def test_a_rung_that_clears_the_error_is_kept_and_seeds(thermal_patterns):

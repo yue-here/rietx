@@ -2498,8 +2498,9 @@ class TrajectorySkip(Base):
     ``reason`` is ``"quarantined"`` for a pattern the chain rejected
     (diverged, or carrying an ``error``-level code), ``"background_only"``
     for one the chain stepped over without a failure, its fit no better than
-    the background alone, as a blank frame's is
-    (:attr:`SeriesEntry.carried`), ``"no_value"`` for a point whose value is not finite, and
+    the background alone, as a blank frame's is, or that of a phase that has
+    gone, or of a start too far off (:attr:`SeriesEntry.carried`),
+    ``"no_value"`` for a point whose value is not finite, and
     ``"no_esd"`` for a point with no positive, finite esd, which has no
     weight.  A pattern the path is absent from is no point of the trajectory,
     so it is not listed.
@@ -2569,7 +2570,9 @@ class TrajectoryFit(Base):
     basis_changes
         For a ``qpa.<phase>`` path, True where the fitted points are fractions of
         different sets of phases (:attr:`QPATrajectory.basis_changes`, over the
-        fitted points only). ``None`` for any other path.
+        fitted points only). As there, the sets are told apart by the phases a
+        pattern's model holds and measured no fraction for, so a phase left out
+        of a pattern's model altogether is not seen. ``None`` for any other path.
     converged
         True where the least-squares solver met one of its convergence tests.
     message
@@ -2629,7 +2632,7 @@ class TrajectoryFit(Base):
                      + ("" if self.converged else f"; not converged: {self.message}"))
         if self.basis_changes:
             lines.append("  the points fitted are fractions of different sets of phases "
-                         "(SeriesResult.qpa_trajectory names what each leaves out)")
+                         "(qpa_trajectory on the chain read names what each leaves out)")
         capped = sum(s != "converged" for s in self.status)
         if capped:
             lines.append(f"  {capped} of the points fitted {'is' if capped == 1 else 'are'} "

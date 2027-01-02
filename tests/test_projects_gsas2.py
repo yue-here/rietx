@@ -2182,4 +2182,4 @@ def test_the_manual_says_which_equations_gsas2_fits_together():
     assert "GSAS-II fits all of one item's equations at once" in switching
     reference = (docs / "reference" / "foreign-models.md").read_text(encoding="utf-8")
     assert "another equation of the same item also fits" not in reference
-
+    assert "also holds, where one of the two fits it" in reference

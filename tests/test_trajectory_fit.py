@@ -479,8 +479,8 @@ def _qpa_series(unmeasured: dict[int, list[str]], *, blank: int | None = None):
     for k, entry in enumerate(series.entries):
         entry.qpa = QuantitativePhaseAnalysis(
             phases=[PhaseQuantity(name="A", weight_fraction=0.5 + 0.01 * k,
-                                  weight_fraction_stderr=0.002, z=1.0,
-                                  molar_mass=1.0, cell_volume=1.0)],
+                                  weight_fraction_stderr=0.002, scale=1e-4,
+                                  cell_mass=1.0, cell_volume=1.0, zmv=1.0)],
             unmeasured_phases=unmeasured.get(k, []))
         if k == blank:
             entry.carried = False
@@ -518,8 +518,14 @@ def test_the_docstring_names_the_errors_an_unfitted_path_raises():
     """A misspelt path raises ``KeyError``; a fraction of no phase, and a
     parameter no pattern refined, raise ``ValueError`` (the two tests above)."""
     doc = " ".join(rx.fit_trajectory.__doc__.split())
-    assert ("A ``qpa.<phase>`` that names no phase, and a parameter no pattern "
-            "refined, raise ``ValueError``") in doc
+    assert ("A ``qpa.<phase>`` or ``magnetic.<site>`` that names none, and a "
+            "parameter no pattern refined, raise ``ValueError``") in doc
+
+
+def test_a_moment_site_that_does_not_exist_raises_valueerror():
+    with pytest.raises(ValueError, match="magnetic site 'Fe9'"):
+        rx.fit_trajectory(_series(), "magnetic.Fe9", "a0 + k*x",
+                          {"a0": _free(1.0), "k": _free(0.0)})
 
 
 def test_a_flat_start_is_not_called_a_fit_that_cannot_move_it():

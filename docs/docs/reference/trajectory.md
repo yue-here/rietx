@@ -13,9 +13,10 @@ Without it the series axis, `SeriesResult.x`, is the one coordinate, and the exp
 `path` is any name `SeriesResult.resolve_trajectory` takes, `qpa.<phase>` included.
 A step path (`SeriesResult.relative_paths`) is refused, since its values are displacements from where each fit began, and so is an angle path (`SeriesResult.angle_paths` and `SeriesResult.dihedral_paths`), whose values wrap at a turn.
 The values of a `qpa.<phase>` trajectory run from 0 to 100, not 0 to 1, so an equation written for a fraction needs a factor of 100.
-Where the phases the patterns measured change among the fitted points, those points are fractions of different sets of phases.
+Where a phase in the model gets a fraction in some of the fitted points and none in others, those points are fractions of different sets of phases.
 The fit is still made, and `TrajectoryFit.basis_changes` is `True` and `print(fit)` says so.
 It is [`QPATrajectory.basis_changes`](series.md) read over the fitted points only, and `None` for a path that is no fraction.
+Like it, it does not see a phase left out of a pattern's model altogether, as a `prepare=` hook can do.
 
 Under `direction="both"` you name the chain: `chain="forward"`, or `chain="backward"` for `SeriesResult.backward`.
 The gap between the two is path dependence, which `SeriesResult.direction_gaps` reports and nothing resolves, so the fit does not pick one.
@@ -23,7 +24,8 @@ A one-way series has only the chain it ran, and asking for the other raises.
 
 Some points are left out, and `TrajectoryFit.skipped` names each as a `TrajectorySkip`, with `TrajectorySkip.position`, `TrajectorySkip.label` and `TrajectorySkip.reason`.
 The reason `"quarantined"` is a pattern the chain [quarantined](series.md#quarantine), which joins no median either.
-The reason `"background_only"` is a pattern the chain stepped over without calling it a failure, since no attempt fitted it better than its background alone (`SeriesEntry.carried` is `False`). A blank frame is one.
+The reason `"background_only"` is a pattern the chain stepped over without calling it a failure, since no attempt fitted it better than its background alone (`SeriesEntry.carried` is `False`). A blank frame is one, and so is a frame whose only phase has gone, or whose start is too far off.
+A pattern that has no value for the path is no point of the trajectory, so it is not listed. On a blank frame a Rietveld fit can hold the cell, which then has no row there.
 The reason `"no_value"` is a point whose value is not finite, and `"no_esd"` a point with no positive, finite esd, which has no weight.
 On `magnetic.<site>` the esd is withheld where the moment is not supported, so those points are left out as `"no_esd"`; the moment's own parameter path keeps each one that was refined.
 A pattern whose fit stopped at its iteration limit is not quarantined, and its point is fitted like any other.
