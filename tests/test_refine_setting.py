@@ -175,7 +175,11 @@ def test_a_wavelength_set_to_refine_beside_a_refined_cell_is_refused_before_stag
     ref.instrument.source.lines[0].wavelength.vary = True
     with pytest.raises(ValueError, match="cannot both be free") as info:
         ref.fit(data, plan="mccusker_default", telemetry=False)
-    assert "instrument.source.lines.0.wavelength" in str(info.value)
+    said = str(info.value)
+    # the fault, then the fix: a status bar shows the start of it
+    assert said.startswith("instrument.source.lines.0.wavelength and phases.0.cell.a cannot both be "
+                           "free. If the cell is a standard's known cell, fix it (vary=False). ")
+    assert len(said) < 320
     assert ref._head_id is None
 
 
@@ -792,6 +796,31 @@ def test_a_fixed_biso_stays_fixed_as_a_tensor_and_a_plan_does_not_free_it(data):
     assert ref.structure.phases[0].atoms[1].aniso.values() == pytest.approx(before, abs=1e-15)
     assert f"{B}.adp.0" in result.stages[0].blocked_by_hold
     assert ref.structure.phases[0].atoms[0].biso.value != 0.5            # La's, which nobody fixed, refined
+
+
+@pytest.mark.parametrize("setting, tensor, after", [(True, None, None), (None, None, None), (False, False, False)])
+def test_the_printed_tensor_recipe_keeps_a_fix_and_makes_none(setting, tensor, after):
+    """``help.OPT_IN``'s line, run in an edit.  It wrote ``vary = False`` whatever the Biso's setting was,
+    so a Biso nobody had fixed came back fixed when the tensor was switched off."""
+    from rietx.help import OPT_IN
+
+    ref = _ref()
+    ref.set_vary(f"{B}.biso", setting)
+    s = ref.structure.model_copy(deep=True)
+    phase = s.phases[0]
+    recipe = next(row.declaration for row in OPT_IN if "AnisoU" in row.declaration)
+    exec(recipe, {"math": math, "AnisoU": AnisoU, "phase": phase, "atom": phase.atoms[1]})
+    ref.edit(structure=s)
+    assert {r.vary for r in ref.parameters() if r.path.startswith(f"{B}.adp.")} == {tensor}
+    _switched(ref, False)
+    assert ref.structure.phases[0].atoms[1].biso.vary is after
+
+
+def test_the_refusal_of_a_tensor_beside_a_refined_biso_asks_for_no_fix():
+    atom = _ref().structure.phases[0].atoms[1].model_copy(deep=True)
+    atom.biso.vary = True
+    with pytest.raises(ValueError, match=r"set biso\.vary=None"):
+        atom.aniso = AnisoU.isotropic(0.01, _ref().structure.phases[0].cell)
 
 
 def test_a_fixed_tensor_stays_fixed_as_a_biso():

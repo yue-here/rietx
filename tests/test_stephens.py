@@ -14,6 +14,7 @@ The isotropic limit gets its own test: M² lies in the allowed subspace for
 
 from __future__ import annotations
 
+import math
 from pathlib import Path
 
 import numpy as np
@@ -257,6 +258,18 @@ def test_dofs_and_ties_follow_the_laue_basis():
     for name in S_NAMES:
         e = next(e for e in t.entries if e.path == f"phases.0.microstrain.{name}")
         assert (e.tie is not None) or (e.locked and e.value == 0.0)
+
+
+@pytest.mark.parametrize("ppm", [-1000.0, math.nan, math.inf])
+def test_a_number_that_is_no_strain_is_refused_by_name(ppm):
+    """-1000 built the block of 1000, since the coefficients go as its square."""
+    with pytest.raises(ValueError, match=r"^microstrain=.* in ppm, such as 1000"):
+        StephensStrain.isotropic(ppm, make_cell(CELLS[1]))
+
+
+def test_a_zero_strain_builds_the_zero_block():
+    """A legal state, which ``Stage.strain_seed`` lifts before a fit."""
+    assert set(StephensStrain.isotropic(0.0, make_cell(CELLS[1])).values()) == {0.0}
 
 
 def test_decode_round_trips_the_isotropic_coefficients():

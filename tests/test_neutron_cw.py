@@ -154,13 +154,13 @@ def test_a_published_d1b_caglioti_model_constructs_through_coarse():
     again = ProfileTCHZ.model_validate_json(profile.model_dump_json())
     assert again == profile
     # U has no chosen floor or ceiling; past the 2θ axis it still refuses,
-    # by the Parameter's own message
+    # naming the width
     assert ProfileTCHZ.coarse(u=-0.6).u.value == -0.6
     assert ProfileTCHZ.coarse(u=9.0).u.value == 9.0
     with pytest.raises(ValueError, match="outside bounds"):
         ProfileTCHZ.coarse(u=-TCHZ_CEILING_DEG ** 2 - 1.0)
     # X keeps its floor: at θ → 0 it is the whole Lorentzian width
-    with pytest.raises(ValueError, match="outside bounds"):
+    with pytest.raises(ValueError, match=r"x=-0\.01 lies outside bounds \[0, 180\] deg"):
         ProfileTCHZ.coarse(x=-0.01)
 
 
@@ -570,6 +570,19 @@ def test_left_out_the_width_is_half_a_degree_and_none_is_refused():
     assert left_out == rx.Instrument.constant_wavelength_neutron(1.5406, fwhm_deg=0.5)
     with pytest.raises(ValueError, match="fwhm_deg=None"):
         rx.Instrument.constant_wavelength_neutron(1.5406, fwhm_deg=None)
+
+
+@pytest.mark.parametrize("width", [0, 0.0, -0.3, math.nan, math.inf, -math.inf, 1e-5, 200.0, 1e200])
+def test_a_number_that_is_no_width_is_refused_by_name(width):
+    """A negative width was accepted as its own magnitude, since ``w`` is its square."""
+    with pytest.raises(ValueError, match=r"^fwhm_deg=.* pass the width you observe"):
+        rx.Instrument.constant_wavelength_neutron(1.5406, fwhm_deg=width)
+
+
+@pytest.mark.parametrize("width", [1e-4, 0.3, 180.0])
+def test_every_width_the_profile_holds_still_seeds_its_square(width):
+    seeded = rx.Instrument.constant_wavelength_neutron(1.5406, fwhm_deg=width)
+    assert seeded.profile.w.value == width ** 2
 
 
 def _sharp_corundum():
