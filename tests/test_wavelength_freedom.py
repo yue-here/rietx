@@ -2195,7 +2195,7 @@ def test_a_wavelength_set_to_refine_is_refused_before_the_fit(cu_mixture, case):
     text = str(said.value)
     assert f"{WL} cannot be free here.  " in text      # after the caller's own sentence
     assert text.index(says) < text.index("Beside a cell you fixed")
-    assert text.index("Or fix λ: set its vary to None or False.") < text.index("is set to refine")
+    assert text.index("Beside a cell you fixed") < text.index("Or fix λ: set its vary to None")
     assert ref.history is None or len(ref.history.order) <= 1      # nothing ran
     assert ref.structure.phases[1].cell.a.value == st.phases[1].cell.a.value
 

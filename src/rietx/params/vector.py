@@ -4274,10 +4274,11 @@ class ParameterTable:
                "a certified standard is for, and how a wavelength is calibrated: "
                "one fixed cell pins the scale for the other phases, each free or "
                "fixed by you too), or fix λ.  ")
-        # the fix first: an absent standard's is in the notes
+        # the fix first, with the calls the notes give (an absent standard's
+        # is only there), then the reason
         return (
-            f"{beside}. {fix or notes}No phase in the pattern has its whole "
-            f"cell fixed by you, and {why}.  {notes if fix else ''}"
+            f"{beside}. {fix}{notes}No phase in the pattern has its whole "
+            f"cell fixed by you, and {why}.  "
             "Across several patterns of one specimen sharing a cell, N − 1 "
             "wavelengths are measurable: rietx.refine_joint")
 
