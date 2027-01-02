@@ -16,6 +16,7 @@ import dataclasses as _dataclasses
 import importlib as _importlib
 import importlib.util as _importlib_util
 import inspect as _inspect
+import math as _math
 import os as _os
 import re as _re
 import shutil as _shutil
@@ -41,6 +42,7 @@ from rietx.crystallography.magnetic.form_factor import (
 )
 from rietx.crystallography.magnetic.moments import MOMENT_DIRECTION_SUPPORT
 from rietx.crystallography.representation.distortion import DISTORTION_SEED
+from rietx.crystallography.representation.subgroups import MAX_TABLE_BYTES
 from rietx.crystallography.scattering import _itc_handover
 from rietx.crystallography.superspace import (
     ITC_C_EXCEPTIONS,
@@ -294,6 +296,9 @@ MYST_SUBSTITUTIONS = {
     # read, and that test's level (WP-1929)
     "MOMENT_DIRECTION_SUPPORT": f"{MOMENT_DIRECTION_SUPPORT:.0e}",
     "DISTORTION_SEED": f"{DISTORTION_SEED:g}",
+    # in_cell's size limit, and the largest |G/L0| whose two int32 tables fit it
+    "SUBGROUP_TABLE_GIB": f"{MAX_TABLE_BYTES / 2**30:g}",
+    "SUBGROUP_MAX_ORDER": f"{_math.isqrt(MAX_TABLE_BYTES // 8):,}".replace(",", " "),
     "STATIONARY_ANGLE_LEVEL": STATIONARY_ANGLE_LEVEL,
     # the magnetic form factor's ranges (#1806 review, item 5): where Brown's
     # fitted ranges end, the blend onto the computed tail, and the computed
