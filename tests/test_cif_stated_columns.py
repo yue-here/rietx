@@ -93,7 +93,7 @@ def test_a_stated_multiplicity_puts_a_rounded_site_on_its_position(tmp_path, tag
 @pytest.mark.parametrize("current, old, multiplicity", [
     ("6", "12", 6), ("12", "6", 12),      # two numbers: the current name's
     ("6", "1", 6),                        # an order under the old name
-    ("?", "6", 12),                       # never one column filled from the other
+    ("?", "6", 6),                        # a null is filled from the other
 ])
 @pytest.mark.parametrize("first", [MULT, CURRENT])
 def test_the_current_name_is_read_before_the_deprecated_one(
@@ -113,6 +113,29 @@ def test_a_current_column_of_nulls_leaves_the_deprecated_one_to_be_read(tmp_path
     phase, _ = _read(tmp_path, _cif([FE, O_ROUNDED], {
         CURRENT: ["?", "."], MULT: ["4", "6"], "_atom_site_occupancy": ["1", "0.3"]}))
     assert _multiplicity(phase, "O1") == 6
+
+
+def test_a_null_is_not_filled_from_a_column_that_disagrees(tmp_path):
+    """Fe states 4 in one column and its order 3 in the other, so the 2 beside
+    O1's null is an order too."""
+    phase, _ = _read(tmp_path, _cif([FE, O_ROUNDED], {
+        CURRENT: ["4", "?"], MULT: ["3", "2"], "_atom_site_occupancy": ["1", "0.3"]}))
+    assert _multiplicity(phase, "O1") == 12
+
+
+@pytest.mark.parametrize("group, stated, name", [
+    ("P 63 m c", "2", "SHELXL-97"), ("P 3", "1", "another program")])
+def test_a_multiplicity_under_the_current_name_is_never_read_as_an_order(
+        tmp_path, group, stated, name):
+    """A rounded third computes as 6 of the 12 operations of P 63 m c, and 2 x 6 is
+    12, so the true 2 passed for an order and the site kept three times its atoms."""
+    text = CELL.replace("R -3 c :R", group).replace("55.300", "90", 2).replace(
+        "55.300", "120") + f"_computing_structure_refinement '{name}'\n"
+    row = "O1 O 0.333 0.667 0.2 0.3 " + stated + "\n"
+    head = "loop_\n" + "\n".join(f"_atom_site_{k}" for k in (
+        "label", "type_symbol", "fract_x", "fract_y", "fract_z", "occupancy")) + "\n"
+    phase, _ = _read(tmp_path, text + head + CURRENT + "\n" + row)
+    assert _multiplicity(phase, "O1") == int(stated)
 
 
 @pytest.mark.parametrize("dotted, current, multiplicity", [

@@ -359,8 +359,8 @@ A CIF that states how many atoms a site has in the cell is now believed under th
 writes. Before, rietx wrote that column and did not read it. A part-occupied site printed to three decimals then
 came back with two or three times its atoms. Mike measured it in a comment on #756 (2027-01-02).
 
-- *Done.* `_site_statements` reads `_atom_site_site_symmetry_multiplicity`, then the deprecated column where the
-  first states nothing, then the number in a Wyckoff symbol. The tag joins the `_DDLM_NAMES` row.
+- *Done.* `_site_statements` reads `_atom_site_site_symmetry_multiplicity`, then the deprecated column, then the
+  number in a Wyckoff symbol. The tag joins the `_DDLM_NAMES` row.
 - *Round trip.* 49 special positions in 8 space groups, su 0.02 (three printed decimals). `main` read back 9, 9, 9, 6
   and 0 of 49 at the wrong multiplicity, at occupancy 0.05, 0.1, 0.3, 0.5 and 1. The branch: 0. At su 0.002 both are 0.
   An su of 0.1 or more leaves two decimals. That is past the 1e-3 reach, and `CIF_SITE_MULTIPLICITY_DISAGREES` now says so.
@@ -368,10 +368,20 @@ came back with two or three times its atoms. Mike measured it in a comment on #7
   the 23 of the repository, COD downloads, other deposits and files rietx wrote. 933 have the current name. None
   changed, and none was newly refused.
 - *Settled by Claude under the core dictionary and the maintainer's 1e-3 move (2026-12-24), blind-checked.*
-  (1) The current name acts as the deprecated one did. Alternative: report only. (2) Where both flat columns differ
-  the current one is read and nothing is said, as for every other item with two flat names. The dictionary says the
-  other "should not be used". Alternatives: refuse, or a new code. The check added that a column is never filled from
-  the other, since the older may hold site-symmetry orders. (3) The test for a column of orders still covers every name.
+  (1) The current name acts as the deprecated one did. Alternative: report only.
+  (2) Where the two flat columns differ the current one is read and nothing is said, as for every other item with two
+  flat names. The dictionary says the other "should not be used". Alternatives: refuse, or a new code. A null under the
+  current name is filled from the other only where no row gives the two different numbers, since the older may hold
+  site-symmetry orders (the check's point, in the form `/code-review` gave it).
+  (3) Only the deprecated column is tested for holding orders. The check leaned to testing both, and would change its
+  pick for a file naming SHELXL with true multiplicities under the current name. `/code-review` found that case: a
+  rounded third in P 63 m c computes as 6, the file states 2, and 2 × 6 is the general 12. The true 2 then passed for an
+  order and the site kept three times its atoms. The dotted name follows the current one, so a dotted column of orders,
+  which `main` read as orders, now gives `CIF_SITE_MULTIPLICITY_DISAGREES`. One file of the 2225 has the dotted
+  name, and it reads the same.
+- *Generality judge* (the audit row's text changed, no tier did): `weak` on wording, now fixed. The row says that a
+  magnetic CIF's current column is not read. The help entry said that rounding does not explain the gap, which two
+  printed decimals do, and it now gives the 0.001 reach.
 - *Not settled.* The two questions under Tasks. Both cases keep `main`'s reading.
 - *Looked at, not built.* `_atom_site_Wyckoff_symbol` has one flat name and one dotted, and both are read. It gives a
   multiplicity only where it holds a number: a bare letter (`e`) states one too, through the tables, and is not used.

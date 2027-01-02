@@ -142,11 +142,11 @@ A site further off, but within 1e-4 of a special position, has its orbit expande
 The 1e-4 bounds each operation's displacement R·x + t − x, so on a mirror, which moves the site by twice its offset, the reach is 5e-5.
 Its multiplicity is the special one, and [`SITE_SNAPPED_TO_SPECIAL_POSITION`](diagnostics-structures.md#site_snapped_to_special_position) names the site, the shift and the multiplicity.
 The stored coordinates are unchanged and the fit is unaffected, with one exception.
-Where the file states the multiplicity (`_atom_site_site_symmetry_multiplicity`, its deprecated name `_atom_site_symmetry_multiplicity` where the first column is absent or empty, or the number in `_atom_site_Wyckoff_symbol`) and the site is within 1e-3 of the position that multiplicity names, the reader moves the site onto it.
+Where the file states the multiplicity (`_atom_site_site_symmetry_multiplicity`, its deprecated name `_atom_site_symmetry_multiplicity` where the first states none, or the number in `_atom_site_Wyckoff_symbol`) and the site is within 1e-3 of the position that multiplicity names, the reader moves the site onto it.
 The forward model would otherwise put twice the atoms in the cell, and the same code names the move.
 A stated multiplicity the site cannot reach, or one larger than the coordinates give, moves nothing and reports [`CIF_SITE_MULTIPLICITY_DISAGREES`](diagnostics-structures.md#cif_site_multiplicity_disagrees).
 Many files, those SHELXL-97 wrote among them, put the order of the site symmetry in the deprecated column, 1 for a general position.
-A multiplicity column is read as orders where every stated number fits as one, and either a general position states 1 or the file names SHELXL as the program that wrote it.
+That column is read as orders where every stated number fits as one, and either a general position states 1 or the file names SHELXL as the program that wrote it.
 Each number then gives its multiplicity, that of the general position divided by the order.
 In a magnetic CIF the reader does not use `_atom_site_site_symmetry_multiplicity`.
 

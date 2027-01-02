@@ -3304,14 +3304,15 @@ def _site_statements(block) -> dict[str, dict]:
     ``small.sites`` holds ``u_iso = 0`` and ``occ = 1`` for a column the file
     does not carry and for one that states them, so "stated zero" and "absent"
     are not told apart there.  Returns ``{label: {"iso": bool, "occ": bool, "occ_su": float,
-    "multiplicity": int | None, "wyckoff": bool, "printed": tuple | None}}`` read from the block
-    itself; a null (``.`` or ``?``) is not a statement.  The multiplicity comes
-    from ``_atom_site_site_symmetry_multiplicity``, or from its older name
-    ``_atom_site_symmetry_multiplicity`` where that column states nothing: the
-    core dictionary deprecates the older one because programs disagreed about
-    what it holds, so the two are never mixed in one file.  Else it is the
-    number leading a ``_atom_site_Wyckoff_symbol`` (``6e``), and ``wyckoff``
-    says so.  ``printed`` is the three fractional
+    "multiplicity": int | None, "may_be_order": bool, "printed": tuple | None}}`` read from the
+    block itself; a null (``.`` or ``?``) is not a statement.  The multiplicity comes
+    from ``_atom_site_site_symmetry_multiplicity``, else from its older name
+    ``_atom_site_symmetry_multiplicity``, else it is the number leading a
+    ``_atom_site_Wyckoff_symbol`` (``6e``).  The core dictionary deprecates the
+    older name because programs disagreed about what it holds, so
+    ``may_be_order`` marks a number read from it, and a null under the current
+    name is filled from it only where no row gives the two different numbers.
+    ``printed`` is the three fractional
     coordinates as the file prints them, esd dropped, which is what
     :func:`_within_printed_rounding` reads the file's precision from; ``None``
     where any of the three is not a plain decimal.
@@ -3321,22 +3322,26 @@ def _site_statements(block) -> dict[str, dict]:
         "?site_symmetry_multiplicity", "?symmetry_multiplicity", "?Wyckoff_symbol",
         "?fract_x", "?fract_y", "?fract_z"])
     out: dict[str, dict] = {}
-    current = any(not gemmi.cif.is_null(v) for v in block.find_values(_MULTIPLICITY_TAG))
-    for row in table:
+
+    def number(row, k):
+        if not row.has(k) or gemmi.cif.is_null(row[k]):
+            return None
+        digits = re.match(r"\d+", gemmi.cif.as_string(row[k]).strip())
+        return int(digits.group()) if digits else None
+
+    both = [(number(row, 4), number(row, 5)) for row in table]
+    fill = all(new is None or old in (None, new) for new, old in both)
+    for row, (new, old) in zip(table, both, strict=True):
         def stated(k):
             return row.has(k) and not gemmi.cif.is_null(row[k])
-        multiplicity, wyckoff = None, False
-        for k in (4 if current else 5, 6):
-            if multiplicity is None and stated(k):
-                digits = re.match(r"\d+", gemmi.cif.as_string(row[k]).strip())
-                multiplicity = int(digits.group()) if digits else None
-                wyckoff = k == 6 and multiplicity is not None
+        older = new is None and fill and old is not None
+        multiplicity = old if older else new if new is not None else number(row, 6)
         printed = tuple(_printed_decimal(gemmi.cif.as_string(row[k]))
                         if stated(k) else None for k in (7, 8, 9))
         out.setdefault(gemmi.cif.as_string(row[0]), {
             "iso": stated(1) or stated(2), "occ": stated(3),
             "occ_su": _printed_su(row[3]) if stated(3) else 0.0,
-            "multiplicity": multiplicity, "wyckoff": wyckoff,
+            "multiplicity": multiplicity, "may_be_order": older,
             "printed": None if None in printed else printed})
     return out
 
@@ -3581,8 +3586,10 @@ def _states_site_symmetry_orders(sg, atoms: list[Atom], stated: dict[str, dict],
     states 1, which no multiplicity of a general position is, or the file names
     SHELXL as its writer (``shelxl``).  With neither, a file of special sites only
     could mean either: P 4/n read at its other origin swaps its 2- and 4-fold
-    sites, and 2 × 4 is the general 8.  A number read off a Wyckoff symbol is
-    always a multiplicity.
+    sites, and 2 × 4 is the general 8.  Only the deprecated name is asked: a number
+    under the current one, or off a Wyckoff symbol, is a multiplicity.  A site on
+    2b of P 63 m c, printed 0.333, 0.667, computes as 6, and 2 × 6 is the general
+    12, so its true 2 would pass for an order.
     """
     general = len(sg.operations())
     if general == 1:
@@ -3598,7 +3605,7 @@ def _states_site_symmetry_orders(sg, atoms: list[Atom], stated: dict[str, dict],
             have = site_orbit(sg, xyz).multiplicity
         except ValueError:
             continue
-        if row.get("wyckoff"):
+        if not row.get("may_be_order"):
             return False
         if want * have != general:
             try:
