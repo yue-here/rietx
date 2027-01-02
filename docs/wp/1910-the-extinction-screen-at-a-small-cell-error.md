@@ -364,7 +364,8 @@ and is not proposed here. No code is ported.
       session builds it.
 - [x] Mike's decision on the default's wrong class on corundum, found 2026-12-28.
       Handed the cell 0.675-0.725 % or 1.5 % too short, the default returned
-      `R - - -` from `best_or_none()`. *Decided 2026-12-29 (PR #2674) and built:
+      `R - - -` from `best_or_none()`. *Advised by the review made for Mike (PR #2674) and built, with
+      Mike's own yes still owed:
       the cell-free fit starts again from four more cells when its reference fit
       reads past 0.55, and the screen names no class when the best still does.*
 - [ ] Mike's date on two audit rows. `REFERENCE_NET_RWP_MAX` at 0.55 carries the
@@ -421,6 +422,17 @@ are out of its reach.
 
 ## Handover log
 
+- **2027-01-02** (ghostshift runner, branch `wp1910-screen-restarts`, PR #2730) — Mike's side corrected its counts on the 22
+  held-out patterns, and the texts here follow. No code changed.
+  - *The correction.* The review had also counted as another class the answers that name the right class from a kept cell 0.5 %
+    or more off. By class alone, from 1.75 to 3 % off the restart gives 45/0/53 (right / wrong / none) against 22/2/74. From 0.3
+    to 0.75 % off one fit gave 65/0/19. In 11 of the 270 right answers the kept cell is 1.3 to 4.8 % off, and only
+    `relative_cell_change` shows it. The counts on the 38 patterns stand, and so do this branch's own.
+  - *The window of 0.55* is in its audit row: 0.526 to 0.585, one pattern on each edge. Starts further off than ±1 % were not tried.
+  - *Gates* (Windows, `[dev]`, main at `6bb2e6cab4` merged). Fast suite: @FAST@. `lint` is red at the audit step until 0.55
+    has a date.
+  - *Next:* unchanged, Mike's two dates.
+
 - **2026-12-30** (ghostshift runner, branch `wp1910-screen-restarts`) — The extinction screen no longer trusts one
   fit of the cell. When that fit is poor it tries four more start cells and keeps the best, and it names no
   class when the best is still poor. From cells 0.3 to 0.75 % off, eight of the repository's patterns now give the
@@ -440,7 +452,7 @@ are out of its reach.
     | main | 16/0/0 | 40/1/7 | 16/3/13 | 4/0/12 |
     | this branch | 16/0/0 | 48/0/0 | 29/0/3 | 10/0/6 |
 
-    Mike's counts, 64 of 84 before and 84 of 84 after on 22 held-out patterns, are the review's. That set is not named
+    Mike's counts, 65 of 84 before and 84 of 84 after on 22 held-out patterns, are the review's. That set is not named
     there, so it was not rerun. The other five patterns get no class at the exact cell; their exact-cell class leads
     30 of 30 times from 0.3 to 0.75 % off, against 28.
   - *One axis off alone*, by 0.5 or 0.75 % (corundum, xpert alumina, brucite and the synthetic): 32/2/2 on main,

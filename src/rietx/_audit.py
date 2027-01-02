@@ -9178,11 +9178,13 @@ ROWS: tuple[Row, ...] = (
                   "runs). Four wrong corundum fits stop at 0.602 there. On 22 others 0.6 let a "
                   "false minimum through that 0.55 stops, so those 22 check the restart and "
                   "helped to choose 0.55. From cells 0.3-0.75 % off they gave right/wrong/none "
-                  "84/0/0 at either bound, against 64/1/19 with one fit at 0.7071. Rerun "
+                  "84/0/0 at either bound, against 65/0/19 with one fit at 0.7071. Rerun "
                   "2026-12-30 on eight patterns of the repository (corundum and xpert alumina, "
                   "LaB6 at Cu and 11-BM, NAC, fluorite, brucite, synthetic P 21/c): 48/0/0 "
-                  "against 40/1/7. The thin side: right cells that get a class read up to 0.526, "
-                  "0.024 under it, so a right cell with a poorer peak shape would lose its "
+                  "against 40/1/7. The window is 0.526 to 0.585, with one pattern on each edge: "
+                  "the highest exact cell with a class, and the false minimum that 0.6 lets "
+                  "through. Restart cells further off than +/-1 % were not tried. The thin side "
+                  "is the lower, 0.024 under the bound, so a right cell with a poorer peak shape would lose its "
                   "class, and the screen would say so. So would one beside an unmodelled phase "
                   "with three tenths of the net power (0.55 squared; it was half), after five "
                   "fits, and no such pattern was counted. Weak data (S < 2.3 N) read past it by "
@@ -9191,7 +9193,7 @@ ROWS: tuple[Row, ...] = (
                   "+0.4 %, where it passed to +0.85 %. No bound separates a false minimum that "
                   "fits well: they read down to 0.28. All development data."),
         grounds=("0.7071 was kept on both grounds, ruled 2026-10-21 (PR #939), and that is the "
-                 "date below. 0.55 is Mike's review on PR #2674 (2026-12-29), and its own date "
+                 "date below. 0.55 is from the review made for Mike on PR #2674, and its own date "
                  "is owed by Mike, so CI's audit-delta step fails until this row carries it."),
         approved="2026-10-21"),
     Row("rietx.indexing.extinction.PREFIT_RESTART_SCALES", "constant", tier=3,
@@ -9203,14 +9205,17 @@ ROWS: tuple[Row, ...] = (
                   "and c scaled together: 48/0/0 against 40/1/7 with one fit from 0.3-0.75 % "
                   "off, 29/0/3 against 16/3/13 from 1-1.5 %. With one axis alone 0.5 or 0.75 % off "
                   "(corundum, xpert alumina, brucite, synthetic P 21/c): 35/0/1 against 32/2/2. "
-                  "A wrong set costs time, a class withheld, or a wrong class from a false "
-                  "minimum that passes the bound: from 1.75-3 % off, on 14 patterns of Mike's "
-                  "review, 37/8/53 against 15/9/74. Cost: 15 s more at the median and 108 s at "
+                  "From 1.75-3 % off, on 14 patterns of Mike's review: 45/0/53 against 22/2/74. "
+                  "On 8 of those 45 the kept cell is 1.3 to 4.8 % off, as on 3 from 0.85-1.5 %, "
+                  "and only relative_cell_change shows it. A wrong set costs time, a class "
+                  "withheld, or a wrong class from a false minimum that passes the bound: on the "
+                  "38 patterns that chose the rule, 5 of 377 starts from 0.85-3 % off, against 11 "
+                  "with one fit. Starts further off than +/-1 % were not tried. Cost: 15 s more at the median and 108 s at "
                   "most on the repository's, 18 minutes on the review's slowest. No other set "
                   "was compared. refine_cell=False declines it with the whole cell-free fit, and "
                   "no switch declines it alone. ExtinctionScreen.n_prefit_starts records it and "
                   "relative_cell_change how far the kept cell moved."),
-        grounds=("The starts are those of Mike's review on PR #2674 (2026-12-29), and the date is "
+        grounds=("The starts are those of the review made for Mike on PR #2674, and the date is "
                  "theirs to give with the bound's. The generality judge read the row as weak on "
                  "2026-12-30 and left it to Mike.")),
     Row("rietx.indexing.extinction._AXES", "constant", tier=1,
