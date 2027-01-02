@@ -1133,7 +1133,7 @@ def _two_copy_child() -> rx.Phase:
                               magnitude=4.0).phase
 
 
-def _project_with_drifted_copies(tmp_path):
+def _project_with_drifted_copies(tmp_path, drifted: bool = True):
     """A project whose history head holds the two copies with different B, as a
     fit that frees one of them leaves them."""
     from rietx.project import Project
@@ -1146,7 +1146,8 @@ def _project_with_drifted_copies(tmp_path):
         tmp_path / "proj", pattern=xy, structure=rx.Structure(phases=[phase]),
         instrument=rx.Instrument.constant_wavelength_neutron(1.0))
     second = [a.label for a in phase.atoms if a.moment is not None][1]
-    project.refinement.set_values({f"phases.0.atoms.{second}.biso": 0.5})
+    if drifted:
+        project.refinement.set_values({f"phases.0.atoms.{second}.biso": 0.5})
     project.save()
     return project
 
@@ -1181,6 +1182,25 @@ def test_an_edit_states_a_bare_ion_on_copies_a_fit_moved_apart(tmp_path):
     ref.edit(structure=stated)
     result = ref.fit(opened.data, plan=_SCALE_ONLY, telemetry=False)
     assert "MAGNETIC_P1_MISMATCH" not in _codes(result.diagnostics)
+
+
+def test_an_edit_that_moves_the_copies_apart_itself_is_still_refused(tmp_path):
+    """Copies the edit moves apart are the caller's statement, not refined
+    state, so stating the bare ion does not carry them past the group check."""
+    from rietx.project import Project
+
+    _project_with_drifted_copies(tmp_path, drifted=False)
+    for path in (tmp_path / "proj").rglob("*.json*"):
+        text = path.read_text(encoding="utf-8")
+        path.write_text(re.sub(r'("ion":\s*)"Mn2\+"', r'\1"Mn"', text), encoding="utf-8")
+    ref = Project.open(tmp_path / "proj").refinement
+    stated = ref.structure.model_copy(deep=True)
+    moments = [atom for atom in stated.phases[0].atoms if atom.moment is not None]
+    for atom in moments:
+        atom.moment.ion = "Mn2+"
+    moments[1].biso.value = 0.5
+    with pytest.raises(ValueError, match="refused rather than recorded"):
+        ref.edit(structure=stated)
 
 
 def test_a_phase_the_comparison_skips_is_not_reported_as_checked(low_cap):

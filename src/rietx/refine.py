@@ -4208,7 +4208,7 @@ def _still_a_statement(structure: Structure) -> Structure:
     supercell child's copies) move apart once a fit frees one of them.  Such a
     phase is not a statement, and refined state is never re-judged
     (:func:`~rietx.crystallography.magnetic.scattering.check_group_is_structure_symmetry`).
-    For the two paths that judge a model a fit may have moved."""
+    For the paths that judge a model a fit may have moved."""
     def holds(phase) -> bool:
         try:
             check_group_is_structure_symmetry(phase)
@@ -6129,7 +6129,12 @@ class Refinement:
             # an edit states it, and then the edited one is the statement.
             if structure is not None and any(
                     s._unstated_moment_ions() for s in self._magnetic_statement):
-                stated = _still_a_statement(candidate)
+                # A phase a fit had already moved out of its group is refined
+                # state; one this edit moves out is judged
+                held = {ph.name for ph in _still_a_statement(self.structure).phases}
+                moved = {ph.name for ph in self.structure.phases} - held
+                stated = candidate.model_copy(update={"phases": [
+                    ph for ph in candidate.phases if ph.name not in moved]})
                 _judge_magnetic_groups(stated)
                 self._magnetic_statement = _magnetic_statement([stated])
                 self._magnetic_checked_to = None
