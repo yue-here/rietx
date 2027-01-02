@@ -372,6 +372,16 @@ class SeriesEntry(Base):
     #: ``SequentialRefinement._chain`` through
     #: ``Refinement._held_shift_over_esd``.
     held_shift_over_esd: dict[str, float | None] | None = None
+    #: Each tie and restraint this pattern's kept fit ran without, because
+    #: ``prepare`` or ``constrain`` took away what it named, in the words of the
+    #: Python warning that says so (WP-2439): ``"the tie
+    #: instrument.background.c3 = 1·instrument.background.c1"``.  A tie is named
+    #: as declared.  A tie whose target symmetry fixes or ties on this pattern
+    #: is here too, a coordinate on a special position among them.  One the
+    #: caller's own ``constrain`` took off with ``untie`` is not here.  Empty
+    #: where none was dropped; ``None`` in a document written before the field.
+    #: Written by ``SequentialRefinement._chain``.
+    ties_and_restraints_dropped: list[str] | None = None
     #: This pattern's own dot-path for each path of the entry that the series
     #: numbering names differently, keyed by the series path (WP-1991).  Every
     #: path of the entry reads the series numbering

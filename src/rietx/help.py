@@ -387,7 +387,8 @@ PARAMETER_HELP: dict[str, HelpEntry] = {
             "low-angle peaks lean toward low 2θ. Refine it on a standard, with "
             "`axial_hl` held at the slit's ratio or tied to this one: swapping the two "
             "gives the same pattern. Refined from zero (or "
-            "from a positive lower bound it sits on), it starts at 0.02, or at 0.01 "
+            "from a positive lower bound it sits on), it starts at 0.02, at 0.015 "
+            "when `axial_hl` is tied to it, or at 0.01 "
             "when `axial_hl` already sits at 0.02, where the fit can see which way to "
             "move it (see `axial_hl`), or lower where that tail would be longer than the "
             "low-angle peaks are wide. `Refinement.suggest` scores it from that start "
@@ -6963,7 +6964,8 @@ STAGE_FIELD_HELP: dict[str, HelpEntry] = {
             "The most cycles of intensity partitioning that run before and after each "
             "solve in `lebail` mode. A Newton iteration of the partition counts as one "
             "cycle. The partition stops earlier once it meets `lebail_tol`, and at a "
-            "tolerance of 0 it runs exactly this many plain cycles. The setting is "
+            "tolerance of 0 it runs exactly this many cycles of the older rule that "
+            "`lebail_tol` describes. The setting is "
             "ignored in `pawley` mode, where the solve refines every intensity from a "
             "flat start, and in `rietveld` mode, where the intensities come from the "
             "structure."
@@ -6981,8 +6983,9 @@ STAGE_FIELD_HELP: dict[str, HelpEntry] = {
             "the pattern. Newton converges quadratically, so the intensities are then "
             "at their fixed point to about the square of this share. Plain cycles start "
             "the partition until one moves 1e-3, so a share of 1e-3 or more stops it "
-            "on a plain cycle, short of the fixed point. 0 switches the solve off, so "
-            "the partition runs exactly `lebail_cycles` plain cycles."
+            "on a plain cycle, short of the fixed point. 0 switches the solve off. "
+            "The partition then runs exactly `lebail_cycles` cycles of an older rule, which "
+            "drops the counts below the background, so intensities read high at low counts."
         ),
         default="1e-7",
         typical="leave as it is",
@@ -8235,6 +8238,16 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
         ),
         anchor="theory/convergence.html#the-stop-on-the-last-stage",
     ),
+    "StageResult.predicted_chi2_reduction": HelpEntry(
+        title="Predicted reduction in χ²",
+        description=(
+            "How far the last step the shift test read was predicted to lower χ², "
+            "as a fraction of χ². Over `predicted_chi2_reduction_tol`, 0.01 by default, "
+            "the test does not stop a stage. `None` means no shift test ran, or a "
+            "result from before 1.16."
+        ),
+        anchor="theory/convergence.html#the-stop-on-the-last-stage",
+    ),
     "StageResult.window_area_tol": HelpEntry(
         title="Profile window fraction",
         description=(
@@ -8326,8 +8339,9 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
             "`exhausted_fp64` when it met its own convergence test. It writes "
             "`slow_descent` when the cost was still falling, but so slowly that "
             "another 300 evaluations would have moved the parameters by less than "
-            "one esd. It writes `shift_over_esd` when no free parameter's undamped "
-            "shift reached the stage's `shift_over_esd_tol` of its esd. All three "
+            "one esd. It writes `shift_over_esd` when every free parameter's undamped "
+            "shift was under `shift_over_esd_tol` of its esd and the step's predicted "
+            "fall in cost was within `predicted_chi2_reduction_tol`. All three "
             "have `status` `converged`, and `STAGE_SLOW_DESCENT` names "
             "a stage stopped the slow way. It writes `max_nfev`, with `status` "
             "`max_iter`, when the budget ran out. `solver=\"trf\"` writes "
@@ -8354,7 +8368,7 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
             "How many trial cells this stage's residual refused as degenerate, with "
             "zero or negative volume, pushing the solver back rather than failing. The "
             "cell parameters carry no bounds of their own, so an underdetermined cell "
-            "can reach one often. Zero means this stage never did."
+            "can reach one often."
         ),
     ),
     "StageResult.n_lapack_fallbacks": HelpEntry(
@@ -8363,7 +8377,7 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
             "How many matrix decompositions this stage repeated with LAPACK's "
             "QR-iteration driver because the default driver stopped without "
             "converging (`optimize.lapack`). The answer is the one a converging build "
-            "computes. Zero means none needed it."
+            "computes."
         ),
     ),
     "StageResult.held": HelpEntry(
@@ -8485,9 +8499,9 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
         title="Rows lifted before solving",
         description=(
             "Each row this stage moved before solving, with the value it started at. An "
-            "axial ratio the stage newly frees at zero starts at 0.02 (`axial_sl`) or 0.01 "
-            "(`axial_hl`, or a tied pair), or lower where that tail would be longer than "
-            "the low-angle peaks are wide. A freed row sitting on a floor starts at the "
+            "axial ratio the stage newly frees at zero starts at 0.02 (`axial_sl`), 0.01 "
+            "(`axial_hl`) or 0.015 (a tied pair), or lower where that tail would be longer "
+            "than the low-angle peaks are wide. A freed row sitting on a floor starts at the "
             "stage's `seed`, and an all-zero "
             "Stephens block is put on its isotropic ray by `strain_seed`, as is a block "
             "moved there because it started outside its cone (`strain_start_moved`). An "
@@ -8853,6 +8867,16 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
             "threshold is applied. `None` where nothing was held; a path reads `None` "
             "where no fit could free it, the data cannot see it, or the measurement "
             "itself failed."
+        ),
+    ),
+    "SeriesEntry.ties_and_restraints_dropped": HelpEntry(
+        title="Ties and restraints dropped",
+        description=(
+            "Each tie and restraint this pattern was fitted without, because `prepare` or "
+            "`constrain` removed the background term, atom or phase it named, or because "
+            "symmetry fixes or ties the tied parameter on this pattern. Its values come from "
+            "another model than its neighbours', so read this list before comparing them. "
+            "Empty where none was dropped. `None` in a series saved before the field."
         ),
     ),
     "SeriesEntry.pattern_paths": HelpEntry(

@@ -231,6 +231,14 @@ bit for bit. The before-and-after pairs are committed and looked at.
 
 ## Handover log
 
+### 2027-01-02 — a browser test that failed on a Windows PC
+
+`test_refused_occlusion_maps_are_said_and_asked_for_again` failed there in about one run in three, at its first assert. The page is
+not at fault. Ticking the box draws the scene again, and a redraw rounds a few pixels the other way: 2 to 105 pixels of 400 000, by
+1 level of 255. The same happens with no refusal planted, when the box is ticked and unticked. The test compared two screenshots byte for byte. It now
+allows 2 levels. The occlusion moves 47 000 pixels by up to 65 levels, and with the refusal taken out of the test it
+fails at that assert.
+
 ### 2027-01-01 — the last two answers recorded, and `main` merged in
 
 Both questions of 2026-12-23 are answered, so no look question is open. No code changed here.

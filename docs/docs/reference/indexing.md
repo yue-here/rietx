@@ -490,14 +490,14 @@ When the declared instrument's widths disagree with the picked lines', `W` start
 `freeze_profile=True` drops the two width stages and keeps the profile at the peak list's measured width, shared by every candidate, so a wrong cell cannot broaden a neighbour to cover a line it does not explain.
 The fit is single-phase, since a candidate is one lattice.
 The fit is Pawley unless `mode="lebail"` asks for Le Bail.
-One Le Bail pass re-extracts the intensities only between solves, and on the true cells of nine real patterns it left a width on its lower bound for corundum and zircon and up to four times as many observed lines unmatched.
+One Le Bail pass re-extracts the intensities only between solves, and on the true cells of nine real patterns it left a width on its lower bound for four of them, and up to four times as many observed lines unmatched.
 A Pawley fit refines the intensities in the same solve.
 
 The test runs on the checked candidates only: the top `check_top`, plus every candidate every engine found, since those are the only ones the gate could promote.
 A candidate outside that set, or one whose fit the clock stopped, keeps `pawley = None`.
 
 The absent count is not this fit's.
-A cell that needs intensity under many reflections can buy it from its own background: on a laboratory magnetite pattern the wrong primitive description drove its co-refined background below zero and read nothing absent of 163.
+A background fitted a few counts too low reads as intensity under every predicted line: on a laboratory magnetite pattern the wrong primitive description's own fit finds 3 of its 163 reflections absent, where the screen finds 54 of 92 lines.
 So the count is a line screen's, computed from inputs the candidate cannot change: the peak list's positions, widths and shapes, the picker's background envelope, and the package's own overlap rule.
 A predicted line is absent when it is resolved from every picked line, the peak-list model is quiet there, and nothing stands above the envelope at the measured width.
 

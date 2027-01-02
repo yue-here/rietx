@@ -716,10 +716,10 @@ CLAIMS: tuple[Claim, ...] = (
                   "calibrated on this pattern.  The two modes are held to "
                   "each other by the smaller of their two esds",
         measured="Pawley a = 4.156882(11) A, +1.02e-4 A = +24.6 ppm, Rwp "
-                 "7.90 %; Le Bail 4.156885(11) A, +1.05e-4 A = +25.2 ppm, "
-                 "Rwp 7.96 %; both outside the certificate's 19 ppm by about "
-                 "6 ppm, and 2.4e-6 A apart, 0.21 of either esd.  Zero held "
-                 "at 0.0, displacement -0.0793/-0.0794 mm against the CIF's "
+                 "7.90 %; Le Bail 4.156890(11) A, +1.09e-4 A = +26.3 ppm, "
+                 "Rwp 7.85 %; both outside the certificate's 19 ppm by 6 to "
+                 "7 ppm, and 7.2e-6 A apart, 0.67 of the smaller esd.  Zero held "
+                 "at 0.0, displacement -0.0793/-0.0799 mm against the CIF's "
                  "-0.07877.  [dev] venv, win32 x86-64",
         features=("lebail_pawley",),
         domain="one phase (LaB6), one laboratory instrument (Cu Ka doublet, "
@@ -735,12 +735,14 @@ CLAIMS: tuple[Claim, ...] = (
         "leave the band the true-lambda arm sits in",
         reference="d = lambda/(2 sin theta) with the zero held: lambda and "
                   "the cell are one product, so the scaled fit is an exact "
-                  "reparameterisation of the unscaled one.  The bar on the "
-                  "ratio is 1e-9, on Rwp 1e-5 relative, since Le Bail's "
-                  "iterated intensities are path dependent",
+                  "reparameterisation of the unscaled one.  Pawley's bar on "
+                  "the ratio is 1e-9 and on Rwp 1e-5 relative.  Le Bail's are "
+                  "0.2 esd of the cell and 3e-4, since its iterated "
+                  "intensities are path dependent",
         measured="Pawley +124.6 and -75.4 ppm, the ratio off the scale "
-                 "factor by 4e-14 and Rwp by 1e-12; Le Bail +125.2 and "
-                 "-74.8 ppm, ratio 5e-11, Rwp 4e-7.  [dev] venv, win32 x86-64",
+                 "factor by 2e-13 and Rwp by 1e-13; Le Bail +126.3 and "
+                 "-73.7 ppm, ratio 6e-8 (0.02 esd), Rwp 4e-5.  [dev] venv, "
+                 "win32 x86-64",
     ),
     # ---- SRM 676a's cell on another corundum: drift, no accuracy --------
     Claim(
@@ -2269,36 +2271,27 @@ CLAIMS: tuple[Claim, ...] = (
         "test_magnetites_correct_cell_is_ranked_and_graded_above_its_rival",
         "qarr", ("characterisation",),
         "the panel ranks the cubic F truth first and the gate grades it above "
-        "its own primitive rival, whose own fit reports no absent line",
+        "its own primitive rival, whose own fit misses most of its absent lines",
         reference="A literature cell (F d -3 m, a = 8.3941 A), so 1e-3 and no "
-                  "ppm claim.  The detector's inversion is referenced to nothing external: "
-                  "it is asserted structurally, as the presence of "
-                  "predicted_but_absent on the correct cell and its ABSENCE on "
-                  "the wrong one -- and since WP-1043 the mechanism is "
-                  "regenerated, not quoted",
+                  "ppm claim.  The rival's Le Bail fit is held to its own Pawley "
+                  "fit's Rwp and to the true cell's Pawley background, and its "
+                  "own absence count to the line screen's, each regenerated "
+                  "in the row",
         measured="cubic F first at -334 ppm, its P description of identical "
                  "axes second; predicted_seen_fraction 0.46 against 0.19 and "
                  "n_indexed identical at 17 of 17, so the reversed member is "
-                 "the whole separation.  The detector then fires on the truth "
-                 "and not on the rival: F d -3 m's d-glide refutes the CORRECT "
-                 "cell (3 of 52) while P's Le Bail fit predicts 163 reflections "
-                 "on a 17-line pattern and reports ZERO absent.  The grade no "
-                 "longer inverts: the truth is medium since #1059, and P is low "
-                 "by supercell_refuted (it was medium, over a truth graded low, "
-                 "before WP-1449 and WP-1510 refuted the P description as an "
-                 "index-2 superlattice, and the list lost six lines).  "
-                 "WP-1043 measured "
-                 "why: the detector's inputs are the candidate's to buy -- "
-                 "the rival's own fit drives the co-refined background "
-                 "NEGATIVE (mean -7.3 counts, -5.8 on 1.9.0; no physical floor in the "
-                 "validation plan), so net clears 3 sigma at 99.6 % of "
-                 "channels and nothing can read absent; with the truth's "
-                 "background under the same positions 8-14 absences return, "
-                 "while swapping widths alone (inflated 2-3x in both fits) "
-                 "restores none.  Rwp 0.21 against 0.65 (0.72 on 1.9.0) is the same corrupted "
-                 "fit seen by a different instrument, so it stays surfaced "
-                 "and never ranked on.  best_or_none() returns None either "
-                 "way.  The 99.6 % was measured on 1.9.0 and not re-run",
+                 "the whole separation.  The line screen finds 54 of the rival's "
+                 "92 lines absent and 13 of the truth's 38, where the rival's own "
+                 "fit finds 3 of 163 under Pawley and Le Bail alike.  The truth "
+                 "is medium since #1059, and P is low by supercell_refuted (an "
+                 "index-2 superlattice, WP-1449 and WP-1510).  Rwp 0.174 for the "
+                 "rival and 0.181 for the truth under Pawley, 0.186 and 0.182 "
+                 "under Le Bail.  Mean background of the rival: 13.1 counts under "
+                 "Pawley and 7.8 under Le Bail, the truth's 15.2.  Until #1552 the "
+                 "Le Bail extraction dropped the counts below the background, "
+                 "and the rival read -7.3 counts, Rwp 0.61 and ZERO of 163 "
+                 "absent, which WP-1043 took for what a wrong cell buys.  "
+                 "best_or_none() returns None either way",
         features=("indexing",),
     ),
     Claim(

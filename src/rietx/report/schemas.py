@@ -142,7 +142,8 @@ STRAIN_WIDTH_SIGMA = 3.0
 #: wanted to 0.5 %, half a unit of the second decimal at 1.  The prediction can
 #: read low, so it is asked for a fifth of that.  *(Chosen: WP-2004, 2026-12-23
 #: — over 504 partitions of up to 4 003 reflections, run on to their settled
-#: value, the ratio stopped at most 0.44 % off; at 0.002 it stopped 0.53 % off.)*
+#: value, the ratio stopped at most 0.44 % off; at 0.002 it stopped 0.53 % off.
+#: Traced again on 13 after #1552, 2027-01-01: 0.20 % and 0.26 %.)*
 LEBAIL_GAP_TOL = 1e-3
 
 #: a fit worse than this is "immature": Layer 1 abstains from parameter-level
@@ -577,27 +578,28 @@ class LeBailGap(Base):
     :meth:`~rietx.model.forward.CompiledModel.lebail_update` until this Rwp
     settles: it predicts a further fall under ``LEBAIL_GAP_TOL`` of itself, and
     ``ratio`` was then at most 0.44 % off its settled value on the 504
-    partitions traced (2026-12-23).  The cap is a Le Bail
+    partitions traced (2026-12-23), and at most 0.20 % low on 13 traced again
+    after #1552 (2027-01-01).  The cap is a Le Bail
     stage's (``Stage.lebail_cycles``), and θ is frozen at the
     converged values — background, cell, zero, profile all held; only the
     per-hkl intensities move, seeded flat.
     No refinement runs, so this is the cheapest description the *positions
     and profile* alone support, not a Le Bail fit (a fit would also relax
-    the background and cell).  The partition is not a noise-floor estimator
-    either: its ``max(y_obs − bkg, 0)`` clip and profile-share weighting
-    leave it above a converged least-squares fit (measured 2026-12-23: 0.0174
-    against a converged Rwp of 0.0137 on clean LaB₆ data), which is why
-    ``ratio`` — not ``rwp_lebail`` — is the statistic.
+    the background and cell).  Each partition maximises the Poisson likelihood,
+    so its Rwp can end a little above a least-squares fit's, and
+    ``ratio`` — not ``rwp_lebail`` — is the statistic.  At the true model of clean
+    LaB₆ data it is 1.001.  Until #1552 it was 0.79, because the partition dropped
+    the counts below the background.
 
     **Reading it.**  ``ratio`` ≫ 1 means the partition, free to reassign
     every intensity, removes most of the misfit: every line is indexed and
     the profile is right — the *intensity model* (structure, contents,
     occupancies) is what is wrong, and phase ID is safe at any absolute Rwp.
     Measured on the LaB₆ pore-proxy fixture (guest scatterer in the data
-    only): 2.82 (2026-12-23), against ≤ 1.00 on every position/profile
-    control — a wrong cell or zero displaces the partition's peaks
-    identically, so the gap stays flat and cannot be confused with position
-    error.  ``ratio`` ≲ 1
+    only): 2.86 (2027-01-01), against 1.14 with a 0.05° zero shift, 1.04 with the
+    cell 200 ppm off and 1.00 with a 0.05° shift on broad peaks — a wrong cell or zero
+    displaces the partition's peaks identically, so free intensities recover
+    little of a position error.  ``ratio`` near 1
     says intensities are not where the remaining misfit lives — it never
     says the fit is good (both Rwp may be terrible together).
     """

@@ -41,7 +41,7 @@ caveat in the refuting set drops a cell to `low`, the rest cap at `medium`, and 
 deliberately separates nothing. **Every reversed question is asked of inputs a candidate
 cannot buy, at the measured resolution** (C3, #916, `screen.py`: peak list + picker's
 envelope + the one overlap rule, after the common shift the forward matches imply) —
-never the candidate's own Le Bail fit (a wrong cell's fit buys its absences away,
+never the candidate's own fit (a wrong cell's reads 3 absent where the screen reads 54,
 WP-1043) and never the search window (it reads a resolved split as *supported*,
 WP-1956). The oversized cell is **capped** by
 the line screen (`predicted_but_absent`, the windowed uncancellable count) and
@@ -49,7 +49,7 @@ the line screen (`predicted_but_absent`, the windowed uncancellable count) and
 since one Le Bail pass stalls (WP-2011) — stays **mandatory for the forward direction**
 (`unmatched_observed`, Rwp for a reader; `freeze_profile` is off, measured in
 `validation_plan`). A dip below the curve at a tick **cannot** serve (a phantom costs it
-~nothing, so it fires on the truth about as often as on a doubled cell; `workflow.py`'s
+~nothing, so it is silent on the truth and on a doubled cell alike; `workflow.py`'s
 docstring), nor `unmatched_observed` as a caveat (its level is the *specimen's*, so
 comparative only, WP-1041). **The validation fit holds
 the cell**, freeing exactly one peak-position parameter from the candidate's own shift
