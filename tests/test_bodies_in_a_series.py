@@ -1430,7 +1430,8 @@ def test_a_dummy_z_matrix_line_keeps_its_fitted_value():
     # one that puts a new dummy for the second: nothing goes by place
     dump = declared.model_dump()
     dump["phases"][0]["rigid_bodies"][1]["zmatrix"].append(
-        ZLine(atom=None, b=0, c=1, r=value(0.9), angle=value(80.0)).model_dump())
+        ZLine(atom=None, b=0, c=1, d=2, r=value(0.9), angle=value(80.0),
+              dihedral=value(60.0)).model_dump())
     there, _ = value_moves(declared, Structure.model_validate(dump), handed_over(declared))
     assert [there[f"{base}.{k}"] for k in (1, 2)] == [f"{base}.1", f"{base}.2"]
     was, handed = declared.model_copy(deep=True), handed_over(declared)
