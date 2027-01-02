@@ -557,7 +557,8 @@ def _size_validation_background(instrument: Instrument, data: PatternData,
                         "two_theta_limits if the range is short."))], None
     terms = max(int(selection.selected), declared)
     # with as many terms declared as the scan would give, the run without
-    # size_background is the same fit, so comparing the two shows nothing
+    # size_background is the same fit, so comparing the two shows nothing; fewer
+    # declared with it still on are the scan's order again, so both must change
     kept = terms == declared
     notes = [d.model_copy(update=dict(
                  message=("The scan that sizes the indexing validation's "
@@ -566,7 +567,8 @@ def _size_validation_background(instrument: Instrument, data: PatternData,
                              if kept else "") + ": " + d.message),
                  suggestion=(
                      "To see whether these terms follow a broad hump, declare "
-                     "fewer and compare unmatched_observed." if kept else
+                     "fewer and leave size_background out, then compare "
+                     "unmatched_observed." if kept else
                      "Run again without size_background and compare "
                      "unmatched_observed: a broad hump these terms followed may "
                      "be counted there.")))
@@ -774,7 +776,7 @@ def validate_by_pawley(candidate: CellCandidate, data: PatternData,
                 suggestion=("Read the error first. If every candidate fails "
                             "alike, check what the fits share: the "
                             "pattern, two_theta_limits and the "
-                            "instrument."))] + sizing_notes)
+                            "instrument."))])
         return (failed, None) if with_result else failed
 
     rows = [r for r in ref.reflection_table() if r.line == 0]
@@ -1583,11 +1585,12 @@ def index_pattern(peaks: PeakList | None = None, *,
                 progress.end(label, validation=True, status="cancelled")
                 break
             progress.end(label, validation=True, status=cand.pawley.status)
-        # a note about the fitted background needs a fit to be about, and so
-        # does the scan that sized it
-        if any(outcome.candidates[i].pawley is not None for i in checked):
+        # a note about the fitted background needs a fit that ran to be about;
+        # the scan stays with the counts it gave, on a failed fit too
+        checks = [outcome.candidates[i].pawley for i in checked]
+        if any(p is not None and p.status != "failed" for p in checks):
             outcome.diagnostics.extend(sizing_notes)
-        else:
+        if all(p is None for p in checks):
             selection = None
     # a fit that raised measured nothing, so a run whose every fit raised was
     # not validated

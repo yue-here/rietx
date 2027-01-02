@@ -18616,7 +18616,7 @@ ROWS: tuple[Row, ...] = (
     Row("rietx.indexing.workflow._size_validation_background.suggestion", "suggestion",
         tier=1, ambiguity=3, value=1,
         evidence=("arithmetic: names the comparison that shows what the terms followed, the "
-                  "same call without size_background, or fewer declared terms where the "
+                  "same call without size_background, with fewer terms declared too where the "
                   "declared count was fitted; whether it is a hump or background the pattern "
                   "cannot say, and it says neither. It travels on the "
                   "BACKGROUND_ORDER_AT_CAP note the scan returned (WP-2113)")),

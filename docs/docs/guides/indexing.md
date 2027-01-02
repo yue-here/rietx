@@ -148,6 +148,10 @@ On three synthetic patterns, a hump 10° wide left 20 to 68 unmatched lines with
 A broad line in a range of a few degrees can go the same way.
 If you are looking for either, leave the option off, or run both ways and compare the counts.
 
+It can also stop early on a sharp rise at the start of the range, such as air scatter: the scan takes most of the rise for a peak and leaves it out, and no message says so.
+On a synthetic silicon with such a rise it chose 10 or 11 terms and left 3 to 57 unmatched lines on the correct cell, where 16 declared terms left two or none.
+If unmatched lines crowd the start of the range, declare more terms or raise the lower limit of `two_theta_limits`.
+
 `PawleyValidation.background_terms` records the number of terms.
 `IndexingResult.background_selection` keeps the scan that chose it: every order tried, with its BIC and Durbin-Watson d.
 A direct `validate_by_pawley` keeps it on `PawleyValidation.background_selection`.

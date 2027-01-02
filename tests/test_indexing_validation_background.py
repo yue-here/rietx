@@ -112,6 +112,11 @@ def test_the_default_fits_the_declared_background(steep, candidate, monkeypatch)
     fitted = [p for p in result.parameters
               if p.path.startswith("instrument.background.c")]
     assert len(fitted) == len(INSTRUMENT.background.coefficients) == 4
+    from rietx.viz import plot_validation
+
+    OUT.mkdir(exist_ok=True)
+    plot_validation(validation, result,
+                    path=str(OUT / "indexing_silicon_steep_validation_declared.png"))
 
 
 def _assert_scan(selection):
@@ -252,6 +257,11 @@ def test_a_held_term_does_not_hold_the_added_ones(steep, candidate):
                if p.path.startswith("instrument.background.c")]
     assert validation.background_terms == CHEBYSHEV_MAX_ORDER
     assert len(refined) == CHEBYSHEV_MAX_ORDER - 1
+    from rietx.viz import plot_validation
+
+    OUT.mkdir(exist_ok=True)
+    plot_validation(validation, result,
+                    path=str(OUT / "indexing_silicon_steep_validation_held_term.png"))
 
     held = INSTRUMENT.model_copy(deep=True)
     for p in held.background.coefficients:
@@ -334,10 +344,14 @@ def test_sizing_never_takes_fewer_terms_than_declared(steep):
     assert scan.selected == CHEBYSHEV_MAX_ORDER     # what it chose, not what was fitted
     # the scan still stopped at its cap, and says so
     # and without the option this is the same fit, so the note does not send the
-    # reader to compare the two
+    # reader to compare the two.  Fewer terms with the option still on are the
+    # scan's 16 again, so the note asks for both changes
     assert _codes(notes) == ["BACKGROUND_ORDER_AT_CAP"]
     assert "declared 20 terms were fitted" in notes[0].message
-    assert "without size_background" not in notes[0].suggestion
+    assert "declare fewer and leave size_background out" in notes[0].suggestion
+    fewer = INSTRUMENT.model_copy(deep=True)
+    fewer.background = BackgroundChebyshev.with_terms(6)
+    assert _size_validation_background(fewer, steep, LIMITS)[1] == CHEBYSHEV_MAX_ORDER
 
     sized, terms, notes, scan = _size_validation_background(INSTRUMENT, steep, LIMITS)
     assert _codes(notes) == ["BACKGROUND_ORDER_AT_CAP"]
@@ -368,3 +382,38 @@ def test_a_failed_scan_is_said_not_silent(steep, monkeypatch):
     # what was fitted comes before why
     assert note.message.startswith(
         "The indexing validation fitted the declared 4-term Chebyshev background")
+
+
+def test_a_range_too_short_to_scan_keeps_the_declared_background(steep):
+    """The scan's own refusal, with nothing patched: too few channels."""
+    kept, terms, notes, scan = _size_validation_background(INSTRUMENT, steep, (20.0, 20.5))
+    assert kept is INSTRUMENT and terms is None and scan is None
+    assert _codes(notes) == ["INDEX_VALIDATION_BACKGROUND_UNSIZED"]
+    assert "background channels" in notes[0].message
+    assert "widen two_theta_limits" in notes[0].suggestion
+
+
+def test_a_failed_fit_carries_no_note_about_its_background(steep, candidate, monkeypatch):
+    """Both notes say what was fitted, so a fit that raised has neither: one
+    refused by a range outside the data, one raising after a scan that worked."""
+    from rietx.indexing import SearchSpec
+
+    def run(limits):
+        direct = validate_by_pawley(candidate, steep, INSTRUMENT, two_theta_limits=limits,
+                                    size_background=True)
+        assert direct.status == "failed"
+        assert _codes(direct.diagnostics) == ["INDEX_VALIDATION_FAILED"]
+        result = rx.index_pattern(peaks, data=steep, instrument=INSTRUMENT, preset="full",
+                                  spec=SearchSpec(systems=("cubic",)),
+                                  two_theta_limits=limits, size_background=True)
+        assert not result.validated and result.candidates[0].pawley.status == "failed"
+        assert not set(_codes(result.diagnostics)) & {
+            "BACKGROUND_ORDER_AT_CAP", "INDEX_VALIDATION_BACKGROUND_UNSIZED"}
+
+    def boom(*args, **kwargs):
+        raise RuntimeError("fit broke")
+
+    peaks = rx.pick_peaks(steep, INSTRUMENT, two_theta_limits=LIMITS)
+    run((120.0, 130.0))
+    monkeypatch.setattr(rx.Refinement, "fit", boom)
+    run(LIMITS)

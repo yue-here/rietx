@@ -115,7 +115,18 @@ the reference. It answers by kind 3: report the number with its meaning.
   rule 1 has a pick return its ranking, so the field was adopted under that rule. Mike has not looked at it.
   No number, threshold, message level or default is new. The note of a failed scan now says first what was
   fitted, then why. The schema note is under 0.65 and the milestone entry in v1.16, since 1.15.0 shipped
-  without this work.
+  without this work. `reference/indexing.md` had about 160 characters left under its page cap, so its
+  section "What a size cap left out" moved unchanged to `reference/indexing-evidence.md`.
+
+  *Reviewed.* Two notes said something false and are fixed, each with a test that failed first. With as many
+  terms declared as the scan gives, the cap note said to declare fewer, which with the option still on fits
+  the scan's 16 again; it now says to leave the option out too. After a fit that raised, both notes still
+  said what had been fitted; they now need a fit that ran. Found and left as it is: `peak_mask` takes a
+  sharp rise at the start of the range for a peak, so the scan stops early and says nothing. On synthetic silicon with
+  such a rise (2000 to 20 000 counts, 1/e in 1 to 1.5°) it chose 10 or 11 terms and left 3 to 57 unmatched
+  lines on the true cell, where 16 declared terms left 0 to 2 and a range starting at 16° left none. The guide
+  says so. The scan also reads a hump declared as a `HumpComponent` as background, and takes more terms than
+  it needs; the unmatched counts did not move (0, and 6 with six lines planted).
 
   *Not covered here.* Layer 0 reads every maximum of a smooth band of misfit as a peak, in every report and
   not only in this check. That wider cause has no owner yet: WP-2074 closed without it, and the rest of #1382
