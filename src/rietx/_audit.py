@@ -13303,7 +13303,8 @@ ROWS: tuple[Row, ...] = (
                   "and so does running the stage again. Without alpha1, none of 960 either way. "
                   "On one cut of SNS POWGEN Mn3O4, second frame, chi^2 ends 81 % higher from "
                   "flat than at 0.3; that fit has two minima, and the lower one, which 0.3 "
-                  "reaches, has its cell over 20 esd from the full-range fit's, against under 2. "
+                  "reaches, has its a over 20 esd and its c 13 from the full-range fit's, against under "
+                  "2. "
                   "The lines that needed their value have esds of 0.5 to 8 % of it. Lines that "
                   "ran away (55 synthetic Gaussian fits, 10 to 3600 times the tallest line) have "
                   "34 % or more, and starting from them cost at most 2.6 in chi^2. Elsewhere the "
@@ -13314,15 +13315,17 @@ ROWS: tuple[Row, ...] = (
                   "tests/test_tof_pawley.py::test_a_runaway_past_the_data_starts_no_later_stage, "
                   "::test_a_known_line_past_the_data_starts_the_next_stage"),
         grounds=("A line its tail measures keeps what the last stage learned, and one that ran "
-                 "away does not start a stage. 0.3 is the value it had for the overlap groups, "
+                 "away does not start a stage (except after a checkout of a pattern cropped by "
+                 "hand onto a longer one, a known limit). 0.3 is the value it had for the overlap groups, "
                  "whose own use went with WP-2004; any value from about 0.1 to 0.34 separates "
                  "the cases measured. Below three unrelated families: the need for the fitted "
                  "value rests on one synthetic bank, and the one real cut that depends on the "
                  "start does not say which start is better. No runaway was found with a "
                  "Lorentzian line, and none was looked for on a real bank. Dissenter: a refiner who would start "
                  "every line from its fitted value, as rietx does on a scan, and drop the "
-                 "number; that way no fit measured ended more than 4 in chi^2 above the best "
-                 "answer found.")),
+                 "number; that way no synthetic fit ended more than 4 in chi^2 above the best "
+                 "answer found, and none of 159 real cuts more than 0.23 above the flat "
+                 "start's.")),
     Row("rietx.refine.RESONANT_ABSORBER_SEVERE_BARN", "constant", tier=1, value=1000.0,
         evidence=("arithmetic: names a set of natural elements in the shipped table and measures "
                   "nothing; among the resonant absorbers the element cross-sections jump from Yb's "
