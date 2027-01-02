@@ -65,6 +65,7 @@ The last block is the run's diagnostics, where a truncated search says so.
 | `--temperature` | the pattern's temperature in K for `--formula`'s volumes, 298 by default. Given without `--formula` it is refused, since it would change nothing |
 | `--no-flag-contamination` | keep the lines at the Kβ and tungsten Lα positions of the strongest reflections in the search. By default they are left out when enough of the strongest carry one at a common ratio ([`PEAK_CONTAMINATION_LINE`](diagnostics-indexing.md#peak_contamination_line)). The command line cannot declare a monochromator, so pass this for a synchrotron or a monochromated beam |
 | `--no-validate` | skip the Pawley validation fit, which caps every candidate at `medium` |
+| `--size-background` | choose the number of background terms of the validation fits from the data. It keeps a curved background from counting as unmatched lines, and it can hide a broad hump ([Size the validation background](../guides/indexing.md#size-the-validation-background)). Refused beside `--no-validate` |
 | `--json FILE` | also write the whole `IndexingResult` as JSON |
 
 An option the run cannot honour is refused in one line before the search, as a usage error with exit code 2.
