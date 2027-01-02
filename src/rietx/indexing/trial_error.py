@@ -110,21 +110,28 @@ DOMINANT_ZONE_PROBE_SECONDS = 30.0
 #: row is a statement about one axis, and one long axis is what the high-symmetry
 #: systems have room to express.
 DOMINANT_ZONE_MAX_DOF = 2
-#: Base lines the combinations are drawn from, as ``max(n + 4, this)``.  Spare
-#: lines beyond the metric degrees of freedom buy two different things, and the
-#: second one is why the pool is this long:
+#: Base lines the combinations are drawn from, for a cell with one or two free
+#: parameters (:func:`base_pool_size`).  Few of the first lines carry the index of
+#: a short axis, and a pool that stops before one that does cannot solve for that
+#: axis.  A tetragonal P cell of 10 × 10 × 2.9 Å is found from eight lines and
+#: missed from six, and the search reads complete both times (#1059).
+BASE_POOL_FEW_PARAMETERS = 8
+#: Base lines beyond the free parameters, for a cell with three or more.  Spare
+#: lines buy two different things:
 #:
-#: * **leave-k-out** over the base set — with an impurity among the lowest lines,
+#: * **leave-k-out** over the base set: with an impurity among the lowest lines,
 #:   some combination of size n still misses it;
 #: * **a line that determines the cross terms at all.**  Measured on a monoclinic
 #:   cell (8.875, 16.408, 7.137, β = 93.84°): its six lowest reflections are 010,
-#:   100, 020, 110, 001, 011 — every one of them has h·l = 0, so *no* 4-subset of
-#:   them determines E and the exact solve is singular for every base set in the
-#:   pool.  The first reflection with a non-zero cross term is the eighth line
-#:   (10-1).  A pool of six therefore cannot index a monoclinic cell at all, and it
-#:   fails by finding partial cells with the right b axis rather than by finding
-#:   nothing, which is the worse failure of the two.
-BASE_POOL_MIN = 8
+#:   100, 020, 110, 001, 011, and every one has h·l = 0, so *no* 4-subset of
+#:   them determines E.  The first reflection with a non-zero cross term is the
+#:   eighth line (10-1).  A pool of six finds partial cells with the right b axis
+#:   there, which is worse than finding nothing.
+#:
+#: An orthorhombic cell has seven lines by this and had eight before #1059.  The
+#: base sets that the eighth adds spend the clock.  A flat orthorhombic cell, such
+#: as 9 × 11 × 3.8 Å, is missed from seven and found from eight.
+BASE_POOL_SPARE = 4
 #: Assignments enumerated per base set.  The table is **shrunk** (smallest ‖m‖
 #: first) until ``len(table)ⁿ`` fits, and a shrunk table sets
 #: ``search_complete = False``: a truncated enumeration has not covered its space,
@@ -185,6 +192,18 @@ def _table_rows_allowed(n_dof: int, table_size: int) -> int:
         return table_size
     limit = int(MAX_ASSIGN_PER_BASE ** (1.0 / n_dof))
     return max(min(table_size, limit), n_dof + 1)
+
+
+def base_pool_size(n_dof: int) -> int:
+    """How many of the lowest search lines the base sets are drawn from.
+
+    Eight for one or two free cell parameters, and the parameters plus four from
+    three up (#1059): 8 cubic, tetragonal, trigonal and hexagonal, 7 orthorhombic,
+    8 monoclinic, 10 triclinic.
+    """
+    if n_dof <= 2:
+        return BASE_POOL_FEW_PARAMETERS
+    return n_dof + BASE_POOL_SPARE
 
 
 def allowed_labels(rows: np.ndarray, q_line: float, theta_lo: np.ndarray,
@@ -425,7 +444,7 @@ def _search_system(peaks: PeakList, system: str, basis: np.ndarray,
     # just declined.  This is where WP-1039's rule pays: on SRM 660c the 2θ-order
     # pool poisons every base set and only dichotomy finds the certified cell
     # (``engines_disagree``); on the strongest-N pool both engines find it.
-    pool = search_lines[:min(max(n_dof + 4, BASE_POOL_MIN), len(search_lines))]
+    pool = search_lines[:min(base_pool_size(n_dof), len(search_lines))]
     if len(pool) < n_dof:
         return UnitSearch([], {"solves": 0.0}, True)
 
@@ -703,6 +722,6 @@ register_engine(
     "then checks against every line; seconds rather than minutes, and poisoned "
     "by a bad base line rather than by a wide domain")
 
-__all__ = ["BASE_INDEX_MAX", "BASE_POOL_MIN", "DOMINANT_ZONE_PROBE_SECONDS",
-           "MAX_ASSIGN_PER_BASE", "dominant_zone_probe", "index_table",
-           "search_trial_error"]
+__all__ = ["BASE_INDEX_MAX", "BASE_POOL_FEW_PARAMETERS", "BASE_POOL_SPARE",
+           "DOMINANT_ZONE_PROBE_SECONDS", "MAX_ASSIGN_PER_BASE", "base_pool_size",
+           "dominant_zone_probe", "index_table", "search_trial_error"]

@@ -410,6 +410,22 @@ def test_the_screen_declines_to_name_a_cause_it_cannot_separate():
     assert f"{screen.best} {counts[screen.best]} (1.00 of the most)" in message
     assert "refuted" not in message
 
+    # the shift itself with its sign and error, the window beside it, where the
+    # window was printed as the shift (#1059)
+    fit = next(f for f in screen.templates if f.name == screen.best)
+    assert message.startswith(
+        f"A 2θ shift of {fit.coefficient:+.4f} ± {fit.stderr:.4f}° fits "
+        f"{screen.pairs.n_clustered} harmonic reflection pairs best. The ± is the "
+        "spread of those pairs and can be several times too small. The search window "
+        f"was opened to {screen.allowance_deg:.4f}°. ")
+    assert screen.allowance_deg == pytest.approx(abs(fit.coefficient) + 3 * fit.stderr)
+    # a negative shift that rounds to zero prints no sign
+    zero = screen.model_copy(update={"templates": [
+        f.model_copy(update={"coefficient": -2.8e-5, "stderr": 8.9e-6})
+        for f in screen.templates]})
+    assert shift_from_pairs_diagnostic(zero).message.startswith(
+        "A 2θ shift of 0.0000 ± 0.0000° fits ")
+
     # a record written when the screen still named refuted templates loads
     old = screen.pairs.model_dump(mode="json") | {"refuted_templates": ["sin_2theta"]}
     old.pop("n_clustered_by_template")

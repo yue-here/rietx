@@ -1521,6 +1521,10 @@ def shift_from_pairs_diagnostic(shift) -> Diagnostic:
     which is why they are separate codes rather than one code with a flag.
     """
     p = shift.pairs
+    fit = next(f for f in shift.templates if f.name == shift.best)
+    # a shift that rounds to zero prints no sign, where "-0.0000" would be one
+    printed = round(fit.coefficient, 4)
+    size = f"{printed:+.4f}" if printed else "0.0000"
     counts = p.n_clustered_by_template
     top = max(counts.values(), default=0)
     named = (" The cause is not named. Pairs agreeing under each: "
@@ -1528,11 +1532,16 @@ def shift_from_pairs_diagnostic(shift) -> Diagnostic:
                          for t, k in counts.items()) + "." if top else "")
     return Diagnostic(
         level="info", code="INDEX_SHIFT_FROM_PAIRS",
-        message=(f"A systematic shift of {shift.allowance_deg:.4f}° 2θ was "
-                 f"measured from {p.n_clustered} harmonic reflection pairs "
-                 f"agreeing to {p.scatter_deg:.4f}° (of {p.n_pairs} admitted, "
-                 f"z = {p.z:.1f} against {p.null_replicates} structureless "
-                 f"replicates, p = {p.p_value:.3f})." + named),
+        # the ± is not a test of whether there is a shift: on made lists the
+        # true error was 1.1 to 4 times it at the median, and lists with no shift
+        # passed three of it in 9 to 55 % of cases (#1059)
+        message=(f"A 2θ shift of {size} ± {fit.stderr:.4f}° fits {p.n_clustered} "
+                 "harmonic reflection pairs best. The ± is the spread of those "
+                 "pairs and can be several times too small. The search window was "
+                 f"opened to {shift.allowance_deg:.4f}°. The pairs agree to "
+                 f"{p.scatter_deg:.4f}° (of {p.n_pairs} admitted, z = {p.z:.1f} "
+                 f"against {p.null_replicates} structureless replicates, "
+                 f"p = {p.p_value:.3f})." + named),
         where=[f"allowance = {shift.allowance_deg:.4f}° 2θ (measured)",
                f"best template = {shift.best}"],
         suggestion=("If the cause matters, pass reference positions from an "

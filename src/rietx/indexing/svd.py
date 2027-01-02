@@ -706,21 +706,25 @@ def search_svd(peaks: PeakList, *, spec: SearchSpec | None = None,
             peaks, system, spec, budget, q_all, sigma, tt_all, inten, tt_max,
             search_lines, quality)
         found, stats, complete = unit.found, unit.stats, unit.complete
-        if not found and not budget.expired():
+        if not found and complete:
             # The retry that explains a silence, and it pays for itself only when
             # there is a silence to explain (module docstring, rule 4).  It shares
             # the system's **existing** budget rather than taking a fresh one: a
             # second Budget here would make the engine cost 2·budget_seconds per
             # system and quietly falsify ``engines.estimate_ceiling``, whose whole
             # claim is that the per-system budgets are hard ceilings the engines
-            # enforce.  So the retry runs on what the search left over, and gets
-            # nothing when the search used it all — which is the right answer.
+            # enforce.  So the retry runs on what the search left over.  A clock
+            # that ran out in the search's last round stops the retry at its
+            # first read, and the retry says so like any other cut.
             retry = _search_system(
                 peaks, system, spec, budget, q_all,
                 sigma, tt_all, inten, tt_max, search_lines, quality,
                 trim=TRIM_RETRY)
             found = retry.found
-            unit = unit._replace(deduped=retry.deduped)
+            # the answer is the retry's, so its own stop makes the system
+            # incomplete too, for the retry's reason (#1059)
+            complete = complete and retry.complete
+            unit = unit._replace(deduped=retry.deduped, cut=unit.cut or retry.cut)
             for key, value in retry.stats.items():
                 stats[f"trim.{key}"] = value
         raw_deduped = unit.deduped if not raw else raw_deduped and not found
