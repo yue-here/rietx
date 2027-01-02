@@ -5922,8 +5922,9 @@ class GuiSession:
             raise GuiError(str(exc), code="NOT_FOUND", status=404) from None
 
     def history_curves(self, node_id: str) -> Packed:
-        """One node's calculated curve, for Compare (WP-2211), and its
-        difference from the data in esd, drawn under it (WP-2398).
+        """One node's calculated curve, for Compare (WP-2211), its
+        difference from the data in esd, drawn under it (WP-2398), and its
+        background, which the Peaks graph takes off it (WP-2378).
 
         Through :func:`refine.replay`'s recompute, which compiles the node's own model at
         its own values, 2θ range and extracted intensities, so it answers a
@@ -5957,13 +5958,14 @@ class GuiSession:
         except ValueError as exc:
             raise GuiError(str(exc), code="MODEL_REFUSED") from None
         y = np.asarray(res.y_calc, dtype=np.float64)
+        bkg = np.asarray(res.y_background, dtype=np.float64)
         delta = (np.asarray(res.y_obs, dtype=np.float64) - y) / res.sig()
         # past the curves route's ceiling, thinned as that route thins (WP-1461)
         if len(tt) > _packed.CURVES_CEILING:
             keep = decimation_index(tt, [y, delta], _packed.CURVES_CEILING)
-            tt, y, delta = tt[keep], y[keep], delta[keep]
+            tt, y, bkg, delta = tt[keep], y[keep], bkg[keep], delta[keep]
         return Packed({"node": node, "rwp": res.statistics.rwp},
-                      {"two_theta": tt, "y_calc": y, "delta": delta})
+                      {"two_theta": tt, "y_calc": y, "y_background": bkg, "delta": delta})
 
     def history_checkout(self, body: dict, *, _by_window: bool = False) -> dict:
         """Restore a node's state as the working state (``git checkout``), its
@@ -6087,12 +6089,10 @@ class GuiSession:
         """
         p = self._need_project()
         if self._drawable(p):
-            with warnings.catch_warnings():
-                warnings.simplefilter("ignore")
-                try:
-                    p.refinement._recompute_answer(p.data, covariance=False)
-                except (ValueError, RuntimeError):
-                    pass
+            try:
+                p.refinement._recompute_answer(p.data, covariance=False)
+            except (ValueError, RuntimeError):
+                pass
 
     def _draw_opened(self, started: float) -> None:
         """Draw the step a project opens on, as a move to it does (WP-2437).
@@ -6119,9 +6119,7 @@ class GuiSession:
 
         def compute() -> None:
             try:
-                with warnings.catch_warnings():
-                    warnings.simplefilter("ignore")
-                    drawn = ref._drawn_answer(drawn_on, covariance=False)
+                drawn = ref._drawn_answer(drawn_on, covariance=False)
             except BaseException as exc:  # noqa: BLE001 - whatever broke the curve
                 future.set_exception(exc)
             else:
@@ -6207,14 +6205,12 @@ class GuiSession:
             if not (ref._answer or {}).get("esds_due"):
                 return
             res = ref.result_
-            with warnings.catch_warnings():
-                warnings.simplefilter("ignore")
-                try:
-                    # the channels the curve was drawn on, whatever has been
-                    # excluded since
-                    drawn = ref._drawn_answer(ref._answer["drawn_on"])
-                except (ValueError, RuntimeError):
-                    return
+            try:
+                # the channels the curve was drawn on, whatever has been
+                # excluded since
+                drawn = ref._drawn_answer(ref._answer["drawn_on"])
+            except (ValueError, RuntimeError):
+                return
             with self._cond:
                 if self._state == "idle" and ref.result_ is res:
                     ref._take_answer(drawn)
@@ -6745,7 +6741,7 @@ class GuiSession:
             out["range"] = narrower((tt[0], tt[-1]), (ours[0], ours[-1]))
         if (query.get("since") or [""])[0] != str(snap["written"]):
             out["curve"] = {"two_theta": tt, "y_calc": snap["y_calc"],
-                            "delta": snap["delta"]}
+                            "y_background": snap["y_bkg"], "delta": snap["delta"]}
         return {"run": out, "agent": agent}
 
     def _agent_runs(self, p: Project) -> list[runs.Run]:
@@ -8262,7 +8258,8 @@ def _register_arms(refinement, instrument: Instrument
       vary=True)`` asked for it free.
     - ``fix``: every built path whose new model says fixed and that the free
       register still names, from the old parameter of that name or from one
-      an earlier cut removed. Kept, it would come back free.
+      an earlier cut removed, or that the edit frees with the rest of a
+      replaced background. Kept, it would come back free.
     - ``ended``: every path whose old parameter the edit removed or
       redefined, where a pending edit typed against the old model no longer
       applies.
@@ -8279,7 +8276,9 @@ def _register_arms(refinement, instrument: Instrument
     rename of an atom (``Refinement.edit``, #1264), which a comparison by
     path would undo.
     """
+    from ..crystallography.twins import instrument_lists, instrument_moves
     from ..params.vector import ParameterTable
+    from ..refine import _free_background
 
     try:
         new = {e.path: e for e in ParameterTable(refinement.structure, instrument).entries}
@@ -8310,6 +8309,12 @@ def _register_arms(refinement, instrument: Instrument
     hold: list[str] = []
     free = sorted(p for p in built if new[p].vary)
     declared = set(refinement._free_paths)
+    if rebased:
+        # the rows the edit itself frees with the rest of the background
+        was = instrument_lists(refinement.instrument)
+        declared.update(_free_background(
+            refinement._free_paths, refinement._ties, was, before, after,
+            instrument_moves(was, instrument_lists(instrument))) or ())
     fix = sorted(p for p in built if not new[p].vary and p in declared)
     return release, free, fix, sorted(ended), False, hold, renamed
 
@@ -8341,7 +8346,9 @@ def rehearse(refinement, apply: Callable[[Any], Any]) -> None:
 
 # ``warnings.catch_warnings`` saves and restores process-global state, and the
 # server answers on threads; two blocks interleaving would restore each
-# other's filters.  One lock for every such block here.
+# other's filters.  One lock for every such block here.  What computes a curve
+# silences nothing, since it can take seconds and an edit sent meanwhile must
+# not wait for it (WP-2378).
 _WARNINGS_STATE = threading.RLock()
 # where a re-emitted warning's "once per location" is remembered
 _REEMITTED: dict = {}

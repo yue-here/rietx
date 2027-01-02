@@ -8,7 +8,8 @@ bank also needs [`tof.md`](tof.md), and a moment or a magnetic reflection
 
 **Build a one-wavelength instrument with
 `rx.Instrument.constant_wavelength_neutron(wavelength, fwhm_deg=…)`.** Give the
-observed width: the default is a synchrotron line, about ten times too narrow.
+observed width. Left out, the fit starts at 0.5°, and a plan that holds the
+instrument (`sample_refine`) keeps it: load a calibrated profile for one.
 
 **The preset holds the axial divergence at 0** (`instrument.geometry.axial_sl` and
 `axial_hl`), and no stage of `mccusker_structural` frees it. Take the values from a

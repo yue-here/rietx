@@ -1102,6 +1102,10 @@ class EntryMoves(dict):
         super().__init__(*args, **kwargs)
         self.unsure: dict[str, tuple[str, str]] = {}
 
+    def is_unsure(self, path: str) -> bool:
+        """Whether ``path`` is on an entry in ``unsure``."""
+        return any(path == k or path.startswith(k + ".") for k in self.unsure)
+
     def refuse(self, paths: Iterable[str], release: str) -> None:
         """Raise ``ValueError`` where one of ``paths``, in the new structure's
         phase numbering, is on an entry in ``unsure``.  ``release`` says how to
@@ -1115,8 +1119,107 @@ class EntryMoves(dict):
                 f"names the entry it was declared on.  {instead}, or {release} first")
 
 
+class InstrumentLists(NamedTuple):
+    """What tells the entries of an instrument's unlabelled lists, at one moment.
+
+    The objects are the instrument's own, so a list changed in place, by a caller
+    or a series' ``prepare`` hook, is compared with what it held before
+    (:func:`instrument_moves`).
+    """
+
+    #: the background's kind
+    background: str
+    #: what tells each of its terms: a placed point's 2θ, the knots a P-spline's
+    #: cubic stands on, or a Chebyshev term's order
+    terms: tuple
+    components: tuple
+    #: each peak equation's target
+    targets: tuple[str, ...]
+    #: the emission lines.  A neutron source builds its own afresh at each access,
+    #: at λ/n of the present λ, so its stored harmonics stand for them
+    lines: tuple
+    #: whether a P-spline has its air term
+    air: bool = False
+
+
+def instrument_lists(instrument) -> InstrumentLists:
+    """``instrument``'s :class:`InstrumentLists` now."""
+    bkg = instrument.background
+    terms: tuple = ()
+    if bkg.kind == "manual":
+        terms = tuple(bkg.two_theta)
+    elif bkg.kind == "pspline":
+        # the five knots under each cubic of the clamped basis
+        # (background.models.bspline_design_matrix)
+        b = bkg.breakpoints
+        knots = (*[b[0]] * 3, *b, *[b[-1]] * 3)
+        terms = tuple(knots[k:k + 5] for k in range(len(knots) - 4))
+    else:
+        terms = tuple(range(len(getattr(bkg, "chebyshev", bkg).coefficients)))
+    source = instrument.source
+    lines = (source.lines if "lines" in type(source).model_fields
+             else (source, *getattr(source, "harmonics", ())))
+    return InstrumentLists(
+        bkg.kind, terms, tuple(instrument.extra_components),
+        tuple(eq.target for eq in instrument.peak_equations),
+        tuple(lines),
+        getattr(bkg, "air_scatter", None) is not None)
+
+
+def instrument_moves(was: InstrumentLists, now: InstrumentLists, *,
+                     refitted: bool = False, replaced: bool = False) -> EntryMoves:
+    """:func:`entry_moves` for the instrument's own lists.
+
+    A component and an emission line are the same object first, since a hook or a
+    caller edits what it holds, and then the same content.
+
+    ``refitted`` says the change is one recorded step that moved values too, as a fit
+    after a component was appended in place does.  An entry whose content is then
+    nowhere keeps its number, where the entry there is as unknown.
+
+    ``replaced`` says that a new component or line of other content replaces the one
+    it stands for, as in a hook handed the objects themselves, so no value goes to it.
+    """
+    out = EntryMoves()
+
+    def carry(old_keys, new_keys, path: str, unsure=out.unsure) -> None:
+        out.update(item_moves(old_keys, new_keys, path.format, unsure=unsure))
+
+    def told(before, after, path: str, first: tuple[str, ...] = ()) -> None:
+        at = {id(x): j for j, x in enumerate(before)}
+        same = [at.get(id(x)) for x in after]
+        lo = [j if j in same else contents(x) for j, x in enumerate(before)]
+        ln = [contents(x) if j is None else j for j, x in zip(same, after, strict=True)]
+        if refitted:
+            unknown = [j for j, (a, b) in enumerate(zip(lo, ln, strict=False))
+                       if a not in ln and b not in lo]
+            for j in unknown:
+                lo[j] = ln[j] = ("where it stood", j)
+        lo, ln = [*first, *lo], [*first, *ln]
+        carry(lo, ln, path)
+        if replaced:
+            out.update({path.format(j): None for j, k in enumerate(lo) if k not in ln})
+
+    if was.background != now.background:
+        # every term went, whatever number the new ones start at (WP-2439)
+        out["instrument.background"] = None
+    elif was.background == "manual":
+        carry(was.terms, now.terms, "instrument.background.h{}")
+    else:
+        # a cubic on other knots is another term, so none is unsure
+        carry(was.terms, now.terms, "instrument.background.c{}", None)
+        if was.air and not now.air:
+            out["instrument.background.air"] = None
+    told(was.components, now.components, "instrument.extra_components.{}")
+    carry(was.targets, now.targets, "instrument.peak_equations.{}")
+    if was.lines and now.lines:
+        told(was.lines[1:], now.lines[1:], "instrument.source.lines.{}", ("the primary",))
+    return out
+
+
 def entry_moves(old_structure: Structure, new_structure: Structure,
-                old_instrument, new_instrument) -> EntryMoves:
+                old_instrument, new_instrument, *,
+                handed: InstrumentLists | None = None) -> EntryMoves:
     """``{old path: new path, or None}`` for each unlabelled list entry an edit renumbers.
 
     An atom has a label and a phase a name (:func:`atom_moves`).  These lists
@@ -1126,6 +1229,8 @@ def entry_moves(old_structure: Structure, new_structure: Structure,
 
     - a manual background's point by its 2θ, exactly, since the heights are
       what a fit moves;
+    - a P-spline's coefficient by the five knots its cubic stands on, and a
+      Chebyshev coefficient by its order, which is its number;
     - a peak equation, the instrument's or a phase's, by its target, since
       each list holds one equation per target;
     - a rigid body and a torsion in it by name, a line of its Z-matrix by its
@@ -1137,7 +1242,11 @@ def entry_moves(old_structure: Structure, new_structure: Structure,
       role, the primary every other line's weight is relative to, so
       ``lines.0`` after an edit is the primary whatever its wavelength.
 
-    The same count with one entry changed is that entry changed in place.
+    The same count with one entry changed is that entry changed in place.  A
+    background of another kind has none of the old one's terms (WP-2439).
+
+    ``handed`` is the old instrument's lists as a series' ``prepare`` hook was
+    given them, which hold the very objects it edits.
 
     The keys are paths in the *new* structure's phase numbering
     (``phases.i.peak_equations.j``), and the paths of a manual point are the
@@ -1181,21 +1290,10 @@ def entry_moves(old_structure: Structure, new_structure: Structure,
             carry(modes(was), modes(now), f"phases.{i}.distortion_modes.modes.{{}}")
     if new_instrument is old_instrument:
         return out
-    ob, nb = old_instrument.background, new_instrument.background
-    if ob.kind == "manual" and nb.kind == "manual":
-        carry(ob.two_theta, nb.two_theta, "instrument.background.h{}")
-    carry([contents(c) for c in old_instrument.extra_components],
-          [contents(c) for c in new_instrument.extra_components],
-          "instrument.extra_components.{}")
-    carry(targets(old_instrument.peak_equations), targets(new_instrument.peak_equations),
-          "instrument.peak_equations.{}")
-    lo = getattr(old_instrument.source, "lines", None)
-    ln = getattr(new_instrument.source, "lines", None)
-    if lo and ln:
-        def lines(items) -> list[str]:
-            return ["the primary"] + [contents(line) for line in items[1:]]
-
-        carry(lines(lo), lines(ln), "instrument.source.lines.{}")
+    instrument = instrument_moves(handed or instrument_lists(old_instrument),
+                                  instrument_lists(new_instrument))
+    out.update(instrument)
+    out.unsure.update(instrument.unsure)
     return out
 
 
@@ -1203,12 +1301,49 @@ def renumber_entry(path: str, moves: dict[str, str | None]) -> str | None:
     """``path`` read through :func:`entry_moves`' ``moves``; ``None`` where its entry is gone.
 
     A key is a whole path (a manual point's height) or the prefix of the
-    entry's paths (``instrument.extra_components.1`` of ``….1.area``).  A path
-    under no key, a glob among them, passes unchanged.
+    entry's paths (``instrument.extra_components.1`` of ``….1.area``, and
+    ``instrument.background`` where its kind changed).  A path
+    under no key, a glob among them, passes unchanged.  So does a glob over the
+    background that names no term's number (``instrument.background.*``): it means
+    whatever background there is, and a recorded stage is picked with it.
     """
     for key, new in moves.items():
         if path == key or path.startswith(key + "."):
-            return None if new is None else new + path[len(key):]
+            rest = path[len(key):]
+            if (key == "instrument.background" and re.search(r"[*?[]", rest)
+                    and not re.search(r"\d", rest)):
+                return path
+            return None if new is None else new + rest
+    return path
+
+
+class HookedEntries(NamedTuple):
+    """What a series' hooks did to the entries of one pattern's lists (WP-2439).
+
+    ``named`` is :func:`entry_moves`' for what names an entry, a tie or a
+    restraint.  ``there`` and ``back`` are for the values the instrument's entries
+    hold: each a list of maps to read a path through in turn, from the declared
+    instrument to the pattern's and the reverse (:func:`instrument_moves`).
+    """
+
+    named: EntryMoves | None = None
+    there: tuple[EntryMoves, ...] = ()
+    back: tuple[EntryMoves, ...] = ()
+
+    def then(self, was: InstrumentLists, now: InstrumentLists, *,
+             replaced: bool = False) -> HookedEntries:
+        """These, and after them the change from ``was`` to ``now``."""
+        there, back = (instrument_moves(a, b, replaced=replaced)
+                       for a, b in ((was, now), (now, was)))
+        return self._replace(there=(*self.there, there), back=(back, *self.back))
+
+
+def through_entries(path: str | None, moves: Iterable[Mapping[str, str | None]]) -> str | None:
+    """``path`` read through each of ``moves`` in turn (:func:`renumber_entry`)."""
+    for m in moves:
+        if path is None:
+            return None
+        path = renumber_entry(path, m)
     return path
 
 

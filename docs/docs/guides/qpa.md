@@ -178,8 +178,8 @@ This fits it without a correction:
 <!-- output of examples/guides/qpa.py -->
 ```text
 corundum   17.6 ± 0.8 wt%   R_Bragg 0.096
-zincite    15.2 ± 0.4 wt%   R_Bragg 0.060
-fluorite   17.3 ± 0.6 wt%   R_Bragg 0.052
+zincite    15.2 ± 0.4 wt%   R_Bragg 0.061
+fluorite   17.3 ± 0.6 wt%   R_Bragg 0.050
 brucite    49.9 ± 0.9 wt%   R_Bragg 0.249
 Mg Biso 19.8(14) Å²
 ```
@@ -205,10 +205,10 @@ The test is to declare the orientation along the axis the crystal's habit gives 
 
 <!-- output of examples/guides/qpa.py -->
 ```text
-corundum   22.0 ± 0.3 wt%   R_Bragg 0.054
-zincite    19.6 ± 0.2 wt%   R_Bragg 0.036
-fluorite   22.4 ± 0.2 wt%   R_Bragg 0.027
-brucite    36.0 ± 0.3 wt%   R_Bragg 0.062
+corundum   22.0 ± 0.3 wt%   R_Bragg 0.049
+zincite    19.6 ± 0.2 wt%   R_Bragg 0.035
+fluorite   22.4 ± 0.2 wt%   R_Bragg 0.026
+brucite    36.0 ± 0.3 wt%   R_Bragg 0.060
 March-Dollase r 0.6570(32)
 ```
 

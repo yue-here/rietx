@@ -177,7 +177,8 @@ instrument.background = rx.BackgroundChebyshev.with_terms(3)
 # A parameter that matches one starts each fit from the previous fit's value, and any other restarts from the starting model on every pattern.
 # `["*"]` carries everything and is the default, written out here.
 # `carry=["phases.*", "instrument.zero_shift"]` would restart the background and the peak widths on every pattern.
-# Each fit runs the [`mccusker_default`](https://rietx.org/docs/stable/reference/plans.html#mccusker-default) plan.
+# Each fit runs the [`mccusker_default`](https://rietx.org/docs/stable/reference/plans.html#mccusker-default) plan, which refines the instrument on every pattern, since this notebook measures no standard.
+# On a calibrated instrument, use the route in [How to fit a temperature series](https://rietx.org/docs/stable/guides/series.html).
 
 # %%
 series = rx.refine_sequential(

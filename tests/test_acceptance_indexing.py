@@ -1566,7 +1566,7 @@ def _brucite_truth(res):
 def test_magnetites_correct_cell_is_ranked_and_graded_above_its_rival(
         magnetite_index):
     """WP-1026's other recorded failure — and the ranking is right where the
-    **detector** is backwards (the grade was too, until WP-1449 and WP-1510
+    **detector** was backwards (the grade was too, until WP-1449 and WP-1510
     made both cells low, and it is the right way round since #1059).
 
     Re-measured, the cubic **F** truth is ranked first at −334 ppm and the
@@ -1574,47 +1574,26 @@ def test_magnetites_correct_cell_is_ranked_and_graded_above_its_rival(
     working: ``predicted_seen_fraction`` reads 0.46 against 0.19, since three
     quarters of what a P cell predicts on an F lattice is not there.
 
-    **The detector then reads them the wrong way round, and the mechanism is one
-    this package already documents at half strength.**  CLAUDE.md says to read a
-    ``predicted_but_absent`` firing as "this cell predicts lines the pattern
-    lacks" and never as "this cell is too big", because a *space-group*
-    extinction refutes a correct cell — F d -3 m's d-glide does exactly that
-    here, 3 of 52.  What is new is the other half: the P rival's Le Bail fit
-    predicts **163** reflections on a 17-line pattern and reports **zero**
-    absent, because a Le Bail extraction with seven free intensities per observed
-    line can put intensity wherever it is asked to.  So the detector fires on the
-    truth and is silent on the rival.  The rival used to end **medium** where the
-    truth was **low**; since WP-1449 and WP-1510 refute it as an index-2
-    superlattice it ends **low** (``supercell_refuted``), and since #1059 the
-    truth is **medium**, so the grade now reads them the right way round.
+    **A candidate's own fit cannot count its absences**, which is why the count
+    is the line screen's (C3).  The P rival predicts **163** reflections on a
+    17-line pattern.  The screen, which reads the picker's envelope at the peak
+    list's widths, finds 54 of its 92 merged lines absent, 30 of them
+    uncancellable.  A count taken from the rival's own fit finds **3**, under
+    Le Bail and under Pawley alike.  The truth reads 13 of 38, and 11 of those
+    an extinction such as F d -3 m's d-glide could cancel.  The grade reads the
+    pair the right way round too: the rival ends **low** (``supercell_refuted``,
+    an index-2 superlattice, since WP-1449 and WP-1510) and the truth **medium**
+    (since #1059).
 
-    **Measured (WP-1043): the detector's inputs are the candidate's to buy,
-    and the background is the one it buys.**  The validation frees the
-    background with no physical floor, and the rival's own fit drives it
-    **negative** — mean −5.8 counts on a pattern whose 5th percentile is 9 — so
-    net-above-background clears 3σ at 99.6 % of channels and nothing can read
-    absent.  The decomposition is a 2×2 swap: with the *truth's* background
-    under the rival's positions the absences return (8 of 163 at the fit's
-    widths, 14 at the peak list's measured 0.54°, both fits also inflating
-    their width terms 2-3× against a bound), while swapping widths alone
-    restores none — the background dominates, and the sign is the finding:
-    the WP guessed "a raised background", but a raised background makes
-    *more* absences, not fewer.  The formerly unexplained Rwp separation
-    (0.22 against 0.71) is the same fact seen by a different instrument — the
-    corrupted fit that blinds the detector is the fit Rwp reads — which is
-    why surfacing Rwp to a reader is honest while wiring an Rwp ratio into
-    the gate stays ruled out (WP-1020: a Le Bail Rwp rewards flexibility).
-    And a repaired detector would read **14 of 163** here, not "most of 163":
-    on a lab pattern this flat-poor the count separates the pair without
-    slamming it, a bound worth knowing before anyone redesigns the detector
-    around this row.
-
-    **Since C3 the count is the line screen's, and the inversion is gone.**
-    Against the picker's envelope at the peak list's widths the rival reads
-    its absences (the record measured 54 of 92 merged lines, 28 of them
-    uncancellable) where its own fit read 0; the truth's d-glide absences are
-    counted but cancellable.  The bought background is still what the
-    rival's fit does, regenerated below, and it no longer blinds anything.
+    **The rival's Le Bail background, and what it once read** (WP-1043, #1552).
+    It was below zero at 94 % of channels, mean −7.3 counts, with Rwp 0.61, and
+    its own fit then read 0 of 163 absent.  This row took that for what a wrong
+    cell buys.  Most of it was the extraction, which dropped every count below
+    the background.  With those counts kept the same fit reads mean **+7.8** and
+    Rwp **0.186**, beside 0.174 for its Pawley fit.  The true cell's background
+    is the reference: 15.2 under Pawley, 14.0 under Le Bail.  So the rival still
+    takes about 7 counts, and from 75 to 125° 2θ it still lies near −5, on data
+    whose lowest stretches are about 10.
 
     The gate still abstains, so nothing wrong is returned.
     """
@@ -1657,42 +1636,45 @@ def test_magnetites_correct_cell_is_ranked_and_graded_above_its_rival(
     assert rival.pawley.n_reflections > 3 * best.pawley.n_reflections
     # the rival indexes every line the truth does, so a converged fit of it
     # is at least as good (WP-2011: 0.174 against 0.180).  One Le Bail pass
-    # read 0.65 against 0.21, and this row pinned that stall as a separation
+    # read 0.65 against 0.21 while its extraction dropped the counts below the
+    # background (#1552), and this row pinned that as a separation
     assert rival.pawley.mode == best.pawley.mode == "pawley"
     assert rival.pawley.rwp < 1.05 * best.pawley.rwp, (
         rival.pawley.rwp, best.pawley.rwp)
 
-    # the mechanism, regenerated rather than quoted (WP-1043): fit the rival
-    # by one Le Bail pass of the validation plan and read the background it
-    # bought, then the shipped Pawley validation's
+    # the mechanism, regenerated rather than quoted (WP-1043): the validation
+    # without a peak list counts absences on the candidate's own fit, and that
+    # count misses what the screen finds, whichever method fits it
     from rietx.indexing.pick import pick_peaks
-    from rietx.indexing.workflow import (
-        seed_widths,
-        structure_from_candidate,
-        validate_by_pawley,
-        validation_plan,
-    )
-    from rietx.refine import Refinement
+    from rietx.indexing.workflow import seed_widths, validate_by_pawley
     data, ins = _qarr("magnetit.prn")
     peaks = pick_peaks(data, ins)
     seeded, _ = seed_widths(ins, peaks)
-    lebail_fit = Refinement(structure_from_candidate(rival), seeded,
-                            history=False).fit(
-        data, mode="lebail", telemetry=False,
-        plan=validation_plan(rival, seeded,
-                             two_theta_max=float(np.max(data.tt()))))
-    bkg = np.asarray(lebail_fit.y_background)
-    net = np.asarray(lebail_fit.y_obs) - bkg
-    assert bkg.mean() < 0.0, (
-        f"the bought input: the rival's co-refined Le Bail background should "
-        f"sit below zero (measured mean −7.3 counts), got {bkg.mean():.1f}")
-    assert np.mean(net > 3.0 * np.asarray(lebail_fit.sigma)) > 0.99, (
-        "with a negative background every channel reads as net intensity, "
-        "and a detector asking 'is there nothing here' can never fire")
+    own, lebail_fit = validate_by_pawley(rival, data, seeded, mode="lebail",
+                                         with_result=True)
+    own_pawley = validate_by_pawley(rival, data, seeded)
+    for count in (own, own_pawley):
+        assert count.absent_source == "fitted_background"
+        assert (count.predicted_but_absent
+                < rival.pawley.predicted_but_absent / 5), (
+            f"{count.mode}: the rival's own fit reads "
+            f"{count.predicted_but_absent} absent (measured 3)")
+
+    # the two methods fit the rival alike since #1552.  While the extraction
+    # dropped the counts below the background, Le Bail's Rwp was 3.5 times
+    # Pawley's and its mean background −7.3 counts
+    assert own.rwp < 1.15 * rival.pawley.rwp, (own.rwp, rival.pawley.rwp)
     _val, rival_fit = validate_by_pawley(rival, data, ins, peaks=peaks,
                                          with_result=True)
-    assert np.mean(rival_fit.y_background) > 0.0, (
-        "the Pawley fit buys no background (measured mean +13.8 counts)")
+    _, true_fit = validate_by_pawley(best, data, ins, peaks=peaks,
+                                     with_result=True)
+    true_mean = float(np.mean(true_fit.y_background))
+    for fit, measured in ((lebail_fit, 7.8), (rival_fit, 13.1)):
+        mean = float(np.mean(fit.y_background))
+        assert 0.0 < mean < true_mean, (
+            f"the {fit.mode} background of the rival has mean {mean:.1f} counts "
+            f"(measured {measured}), the true cell's {true_mean:.1f} "
+            "(measured 15.2)")
     # the count asks neither fit: the same call's screen count is the one on
     # the candidate
     assert _val.predicted_but_absent == rival.pawley.predicted_but_absent

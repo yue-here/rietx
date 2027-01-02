@@ -569,7 +569,8 @@ class LMOutcome:
     #: inner loop found nothing downhill even at large λ), ``slow_descent``
     #: (the rest of the budget would buy less than :data:`SLOW_DESCENT_ESD`
     #: esd of travel, WP-1334), ``shift_over_esd`` (every shift of the
-    #: undamped step under ``shift_tol`` of its esd, WP-2317), ``chi2_fall``
+    #: undamped step under ``shift_tol`` of its esd, and the fall the step
+    #: predicts within ``fall_tol``, WP-2317), ``chi2_fall``
     #: and ``chi2_out_of_reach`` (:class:`ProfileStop`'s two), ``max_nfev``
     #: (the evaluation budget, TRF's token for the same stop).
     termination: str = "max_nfev"
@@ -578,6 +579,10 @@ class LMOutcome:
     #: sparse), which is the returned point when the test ended the run.
     #: Written only under ``shift_tol``; ``None`` where the test was not run.
     gauss_newton_shift: float | None = None
+    #: how far that same step is predicted to lower S, as a fraction of S
+    #: (:func:`_predicted_fall`), the number ``fall_tol`` is compared with.
+    #: Written wherever :attr:`gauss_newton_shift` is.
+    gauss_newton_fall: float | None = None
     #: the undamped step the test read at the returned point, landed on the
     #: box, where the test ended the run; ``None`` otherwise.  It is the step
     #: the convergence claim rests on, so a solve that stopped before
@@ -655,6 +660,7 @@ def minimize(residual: Callable[[np.ndarray], np.ndarray],
                                         tuple] | None = None,
              check: Callable[[], None] | None = None,
              shift_tol: float | None = None,
+             fall_tol: float | None = None,
              profile_stop: ProfileStop | None = None,
              ) -> LMOutcome:
     """Minimise ``S(θ) = r(θ)ᵀr(θ)`` subject to ``lo ≤ θ ≤ hi`` (and ``T·θ+c ≥ 0``).
@@ -687,6 +693,11 @@ def minimize(residual: Callable[[np.ndarray], np.ndarray],
     The point is not moved by the step it tested, so the answer lies within
     ``shift_tol`` esd of the model's minimum along every parameter, and the
     Jacobian already formed there is the one returned.
+
+    ``fall_tol`` holds that stop back (#2721): the test does not end the run
+    while the same step is predicted to lower S by more than ``fall_tol`` of
+    it (:func:`_predicted_fall`).  It can only delay the stop, never cause
+    one.  ``None`` is the shift test alone.
 
     ``profile_stop`` is a profile refit's stop on χ² (:class:`ProfileStop`),
     read off the same undamped step.
@@ -789,6 +800,7 @@ def minimize(residual: Callable[[np.ndarray], np.ndarray],
     n_outer = 0
     termination = "max_nfev"
     gauss_newton_shift = None
+    gauss_newton_fall = None
     gauss_newton_step = None
     # the bounds the last undamped solve ended on, the next one's start
     undamped_side = None
@@ -831,13 +843,19 @@ def minimize(residual: Callable[[np.ndarray], np.ndarray],
             undamped_side = undamped[1]
             tested = _landed(undamped[0], undamped[1], x, lo, hi) - x
             stop = None
+            fall = _predicted_fall(A, b, tested)
             if shift_tol is not None:
                 gauss_newton_shift = _max_shift_over_esd(A, tested, s,
                                                          n_dof=len(r) - len(x))
-                if gauss_newton_shift < shift_tol:
+                # standing still is in the box and keeps the rows, so the
+                # model's minimum is never above S but by rounding
+                gauss_newton_fall = max(fall, 0.0) / s if s > 0.0 else 0.0
+                # correlated columns each have a wide esd, so a step S feels
+                # can pass on every shift at once (#2721)
+                if gauss_newton_shift < shift_tol and (
+                        fall_tol is None or gauss_newton_fall <= fall_tol):
                     stop = "shift_over_esd"
-            if (stop is None and profile_stop is not None
-                    and _predicted_fall(A, b, tested) < profile_stop.tol):
+            if stop is None and profile_stop is not None and fall < profile_stop.tol:
                 stop = "chi2_fall"
             if stop is not None:
                 # a would-be stop, so a held curvature is read again first,
@@ -1018,6 +1036,7 @@ def minimize(residual: Callable[[np.ndarray], np.ndarray],
                      blocks_on_face=frozenset(_rows_on_face(ineqs, x)[0]),
                      n_stalled=n_stalled, termination=termination,
                      active_mask=active, gauss_newton_shift=gauss_newton_shift,
+                     gauss_newton_fall=gauss_newton_fall,
                      gauss_newton_step=gauss_newton_step,
                      active_rows=rows_holding,
                      active_undetermined=undetermined,
@@ -1239,7 +1258,12 @@ def _descent_too_slow(accepted_at: list[int], accepted_s: list[float],
 
 def _predicted_fall(A, b: np.ndarray, step: np.ndarray) -> float:
     """How far the linear model says S falls along ``step``: 2Δᵀb − ΔᵀAΔ, S
-    being rᵀr (:class:`ProfileStop`)."""
+    being rᵀr (:class:`ProfileStop`).
+
+    The last stage reads it too, as a fraction of S
+    (``schemas.plan.PREDICTED_CHI2_REDUCTION_TOL``, #2721).  A test on single
+    shifts is blind to a step along a combination of correlated columns,
+    which S feels while each column's own esd is wide."""
     return float(2.0 * (step @ b) - step @ (A @ step))
 
 

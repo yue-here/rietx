@@ -91,6 +91,10 @@ describe("peak shape alone (WP-2218)", () => {
     const [lo, hi] = shapeRange(c.arrays.two_theta, net, 11.5, 12.5);
     expect(lo).toBe(0);
     expect(hi).toBeCloseTo(110, 9);
+    // a fit drawn over it is held whole, and a lower one moves nothing
+    const over = { tt: [12, 12.2], y: [200, 1] };
+    expect(shapeRange(c.arrays.two_theta, net, 11.5, 12.5, [over])).toEqual([0, expect.closeTo(220, 9)]);
+    expect(shapeRange(c.arrays.two_theta, net, 11.5, 12.5, [{ tt: [12], y: [60] }])[1]).toBeCloseTo(110, 9);
     // a window with no peak still has a range to draw on
     expect(shapeRange(c.arrays.two_theta, net, 40, 41)[1]).toBeGreaterThan(0);
     // no background: the model itself

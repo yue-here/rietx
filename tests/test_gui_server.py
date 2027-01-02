@@ -23,6 +23,8 @@ import re
 import shutil
 import threading
 import time
+import warnings
+from concurrent.futures import wait
 from http.client import HTTPConnection
 from pathlib import Path
 from types import SimpleNamespace
@@ -34,7 +36,7 @@ import pytest
 import rietx as rx
 from rietx.gui import ROUTES, UPLOAD_ROUTES, GuiSession, build_server
 from rietx.gui.imports import UPLOAD_DIR_PREFIX
-from rietx.gui.session import EXPORT_DEFAULTS, RESERVED_ROUTES, GuiError
+from rietx.gui.session import EXPORT_DEFAULTS, RESERVED_ROUTES, GuiError, _warned
 from rietx.history.events import read_events
 from rietx.schemas.plan import CLOSING_WINDOW_TOL
 from rietx.viz import theme
@@ -4316,6 +4318,7 @@ def test_report_and_history_read_the_fitted_session(fitted):
     assert got.header["node"] == payload["head"]
     np.testing.assert_array_equal(got.arrays["two_theta"], res.two_theta)
     np.testing.assert_allclose(got.arrays["y_calc"], res.y_calc, rtol=1e-6)
+    np.testing.assert_allclose(got.arrays["y_background"], res.y_background, rtol=1e-6)
     np.testing.assert_allclose(
         got.arrays["delta"],
         (np.asarray(res.y_obs) - got.arrays["y_calc"]) / res.sig(), rtol=1e-6)
@@ -5189,6 +5192,26 @@ def test_a_slow_curve_follows_the_project_it_belongs_to(closed_project, blank, s
     assert status == 200
     assert got["result"]["statistics"]["rwp"] == result["statistics"]["rwp"]
     assert client.get("/api/project")[1]["drawing"] is False
+
+
+def test_a_curve_that_ends_during_an_edit_loses_no_warning(closed_project, blank, slow_draw,
+                                                           monkeypatch):
+    """The two blocks used to restore each other's filters: the Console lost the edit's
+    sentence, and python ignored every later warning of the process (WP-2378)."""
+    monkeypatch.setattr("rietx.gui.session.OPEN_WAIT", 0.05)
+    session, client = blank
+    before = warnings.filters[:]
+    assert client.post("/api/project/open", {"path": str(closed_project[0])})[1]["drawing"] is True
+    drawing = session._drawing
+
+    def edit():  # begun while the curve is computed, and still going when it is done
+        slow_draw[1].set()
+        wait([drawing], 30)
+        warnings.warn("the glob matched no parameter", UserWarning, stacklevel=1)
+
+    assert _warned(edit)[1] == ["the glob matched no parameter"]
+    drawing.exception(timeout=30)
+    assert warnings.filters == before
 
 
 @pytest.mark.parametrize("since", ["an edit", "another project", "a run"])

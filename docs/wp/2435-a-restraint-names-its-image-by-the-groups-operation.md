@@ -77,6 +77,13 @@ settled. The build had refused it. It opens on the image an earlier release fitt
 restraint, the codes and the choice. The ground is his ruling of 2026-11-03, "old files must always open". The alternative was to keep the refusal, as
 Mike's first review of the question said to. It never guesses, but the file then opens only after its JSON is edited by hand.
 
+**Settled by Claude on Yue's criterion of 2027-01-02: new Stephens terms stay left to the plan.** Asked whether they should
+start fixed where a person had fixed `lor_strain`, he leaned to "the option least confusing for agents". That is today's behaviour. An
+agent adds the block with `StephensStrain.isotropic(ppm, cell, vary=None)`, whose docstring says the plan frees it, and passes
+`vary=False` there to hold it. `Phase._one_strain_model` tells it to set `lor_strain.vary=False` first, so that fix is a step of the
+recipe. Starting the terms fixed would make the documented recipe refine nothing. It adds no code. The alternatives are in
+the 2027-01-02 entry below.
+
 ## Non-goals
 
 - The nearest-image default, a restraint that names no image. It is unchanged.
@@ -109,6 +116,21 @@ documents opens on its old contact or is named.
 - COMCIFS, `templ_attr.cif` (vendored in `tests/data/cif_dictionaries/`) and `cif_restr.dic`: the `n_pqr` symmetry code.
 
 ## Handover log
+
+- **2027-01-02** — follow-up 7 below, a fixed isotropic strain replaced by a Stephens block, was looked at and not built. It waited on Yue; settled the same day (§ Ruling).
+  - *Why it is his.* `docs/rulings.md` says a ruling applies to the case it was given for, and widening one goes to him. The
+    answer of 2026-12-31 names Biso and its tensor. A blind `decision-check` sent the call to him on that ground.
+  - *Where the pairs differ.* The GUI writes the fixed Biso into the tensor, so the fix holds the same displacement. A
+    `lor_strain` fixed at 0 has no block to match, since S = 0 is no legal start for a fit. The GUI starts S at 1000 ppm
+    of ΔM/M. Held there, it widens every peak by 0.057°·tanθ, a width nobody chose.
+  - *Options.* (1) S arrives fixed, as the tensor does. (2) S arrives fixed only where it draws the fixed width, so a
+    `lor_strain` fixed at 0 is left to the plan. (3) As now: declaring the block releases the strain, and the
+    plan refines S. The checker leaned to fixing S.
+  - *Today, on `main` at `84373d005b`.* After `set_vary("phases.0.lor_strain", False)` or `hold`, which is the same call, an edit that adds the
+    block leaves each S at `None`. `sample_refine` and `series_sample_refine` then free it. An `.rxt` document cannot add the block.
+  - *The advice to change with (1) or (2).* `Phase._one_strain_model` refuses the block beside a free `lor_strain` and says to set
+    `lor_strain.vary=False`. Followed in a step of its own, that would fix S too. `None` passes the same check.
+  - *The way back.* Taking the block off returns `lor_strain` as it was left, and the checker picked that.
 
 - **2026-12-31** — closed. PR #2748 (Mike's, merged as `a391a40a74`) made a restraint name its symmetry copy by the CIF code. PR #2761 adds
   the two answers Yue gave today. A displacement a person fixed stays fixed when it turns from Biso into a tensor or back, where the plan used to refine
