@@ -1473,8 +1473,10 @@ def test_the_base_pool_must_reach_a_line_with_a_cross_term():
     """
     from itertools import combinations as _combinations
 
+    from rietx.indexing.trial_error import base_pool_size
+
     basis = metric_basis("monoclinic")
-    n_pool = basis.shape[0] + 4                     # what ``_search_system`` takes
+    n_pool = base_pool_size(basis.shape[0])
     peaks, cell = synthetic_peaks("monoclinic")
     _sg, true_cell, tt_max, _b, _v = CASES["monoclinic"]
     refl = generate_reflections("P 1 2/m 1", true_cell, LAM, tt_max)
@@ -1492,9 +1494,8 @@ def test_the_base_pool_must_reach_a_line_with_a_cross_term():
 
 
 @pytest.mark.parametrize("system", sorted(CASES))
-def test_the_base_pool_is_four_lines_over_the_parameters(monkeypatch, system):
-    """The pool the engine draws from (#1059, 2026-12-29).  The two tests that
-    work the number out for themselves cannot see the engine's."""
+def test_the_base_pool_is_eight_lines_or_the_parameters_plus_four(monkeypatch, system):
+    """The pool the engine draws from, by system (#1059)."""
     from rietx.indexing import trial_error
 
     pools: list[int] = []
@@ -1506,7 +1507,24 @@ def test_the_base_pool_is_four_lines_over_the_parameters(monkeypatch, system):
     monkeypatch.setattr(trial_error, "combinations", no_base_sets)
     peaks, _cell = synthetic_peaks(system)
     trial_error.search_trial_error(peaks, spec=spec_for(system), probe=False)
-    assert set(pools) == {metric_basis(system).shape[0] + 4}
+    assert set(pools) == {7 if system == "orthorhombic" else 8}
+
+
+@pytest.mark.parametrize("sg, cell", [
+    ("P 4/m m m", (10.0, 10.0, 3.1, 90.0, 90.0, 90.0)),
+    ("P 4/m m m", (10.0, 10.0, 2.9, 90.0, 90.0, 90.0)),
+    ("P 6/m m m", (12.0, 12.0, 2.8, 90.0, 90.0, 120.0)),
+], ids=["c=3.1", "c=2.9", "hexagonal"])
+def test_trial_error_finds_a_cell_with_one_short_axis(sg, cell):
+    """Few of the first lines carry the index of a short axis.  From six base
+    lines each of these was missed and the search read complete (#1059)."""
+    from rietx.indexing.trial_error import search_trial_error
+
+    system = "hexagonal" if cell[5] == 120.0 else "tetragonal"
+    peaks, _ = synthetic_peaks(system, sg=sg, cell=cell, two_theta_max=70.0)
+    res = search_trial_error(peaks, spec=spec_for(system), probe=False)
+    assert res.search_complete[system] and res.candidates
+    assert_same_lattice(res.candidates[0].cell, cell)
 
 
 @pytest.mark.xdist_group("indexing-engine-recovery")
@@ -1871,8 +1889,7 @@ def test_svd_cut_on_its_last_rung_does_not_claim_the_whole_ladder(monkeypatch):
 @pytest.mark.parametrize("token", [False, True], ids=["clock", "token"])
 def test_svd_second_try_cut_makes_the_system_incomplete(monkeypatch, token):
     """When svd finds nothing it tries again without each trial's worst line,
-    and a stop in that second try read ``search_complete`` (#1059; Mike's
-    ruling of 2026-12-29).  Counted, never timed: the stop comes at the second
+    and a stop in that second try read ``search_complete`` (#1059).  Counted, never timed: the stop comes at the second
     try's third read of the budget, from the unit's clock or the run's token.
     """
     from rietx.indexing import svd
@@ -2616,7 +2633,9 @@ def test_the_base_pool_is_a_prefix_of_the_selected_search_lines():
     ``engines_disagree``; with the pool drawn from the strongest-N selection both
     engines find it.
     """
-    n_pool = metric_basis("monoclinic").shape[0] + 4
+    from rietx.indexing.trial_error import base_pool_size
+
+    n_pool = base_pool_size(metric_basis("monoclinic").shape[0])
     tt = np.linspace(5.0, 60.0, 40)
     inten = np.ones_like(tt)
     inten[20:] = 1000.0                       # every strong line is high-angle

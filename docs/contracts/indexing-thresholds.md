@@ -334,12 +334,14 @@ speaks against, ``low`` under 1.15 on one of these three alone, grades
 ``best_or_none()`` that did not before.  No threshold and no rank moves, and
 ``MIN_AGREEMENT`` stays 2.
 
-Also in 1.16 (#1059, Mike's answers of 2026-12-29).  A system whose second svd try was stopped, or
+Also in 1.16 (#1059).  A system whose second svd try was stopped, or
 never started because the time was up, is incomplete, where ``search_complete`` said it was
 searched to the end.  svd tries a second time only where the first found nothing.
-The trial-and-error engine draws its base lines from the first (free cell parameters + 4)
-of the search lines, where it drew from at least eight (``BASE_POOL_MIN`` is withdrawn).
-Monoclinic and triclinic searches are unchanged.  Systems of higher symmetry have fewer
-starts to try, so a search that runs out of time can find other cells than before.
-``INDEX_SHIFT_FROM_PAIRS`` prints the shift with its sign and standard error, and the
+The trial-and-error engine draws the base lines of an orthorhombic search from the first
+seven search lines, where it drew from eight.  Every other system is unchanged.
+``BASE_POOL_MIN`` is withdrawn.  ``BASE_POOL_FEW_PARAMETERS`` is the eight lines of one and
+two free cell parameters, and ``BASE_POOL_SPARE`` the four beyond the parameters from three up.
+An orthorhombic search has fewer starts to try, so one that runs out of time can find other
+cells than before, and it can miss a flat cell that eight lines found.
+``INDEX_SHIFT_FROM_PAIRS`` prints the shift with its sign and the spread of its pairs, and the
 search window beside it, where it printed the window as the shift.

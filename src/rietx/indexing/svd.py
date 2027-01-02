@@ -722,7 +722,7 @@ def search_svd(peaks: PeakList, *, spec: SearchSpec | None = None,
                 trim=TRIM_RETRY)
             found = retry.found
             # the answer is the retry's, so its own stop makes the system
-            # incomplete too, for the retry's reason (Mike, #1059, 2026-12-29)
+            # incomplete too, for the retry's reason (#1059)
             complete = complete and retry.complete
             unit = unit._replace(deduped=retry.deduped, cut=unit.cut or retry.cut)
             for key, value in retry.stats.items():
