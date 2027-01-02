@@ -4202,6 +4202,24 @@ def _judge_magnetic_groups(structure: Structure) -> None:
         refuse_if_invalid(phase, "Refinement")
 
 
+def _still_a_statement(structure: Structure) -> Structure:
+    """``structure`` without the phases refined state has taken out of their
+    magnetic group: atoms the group relates but the phase lists separately (a
+    supercell child's copies) move apart once a fit frees one of them.  Such a
+    phase is not a statement, and refined state is never re-judged
+    (:func:`~rietx.crystallography.magnetic.scattering.check_group_is_structure_symmetry`).
+    For the two paths that judge a model a fit may have moved."""
+    def holds(phase) -> bool:
+        try:
+            check_group_is_structure_symmetry(phase)
+        except ValueError:
+            return False
+        return True
+
+    return structure.model_copy(
+        update={"phases": [ph for ph in structure.phases if holds(ph)]})
+
+
 def _magnetic_statement(structures) -> list[Structure]:
     """Copies of the caller's statements that carry a magnetic moment, the ones
     :func:`_judge_magnetic_reach` checks further once data arrive; empty when
@@ -6111,8 +6129,9 @@ class Refinement:
             # an edit states it, and then the edited one is the statement.
             if structure is not None and any(
                     s._unstated_moment_ions() for s in self._magnetic_statement):
-                _judge_magnetic_groups(candidate)
-                self._magnetic_statement = _magnetic_statement([candidate])
+                stated = _still_a_statement(candidate)
+                _judge_magnetic_groups(stated)
+                self._magnetic_statement = _magnetic_statement([stated])
                 self._magnetic_checked_to = None
         except ValueError as exc:
             self.__dict__.update(registers)
@@ -8718,8 +8737,10 @@ class Refinement:
         ref = ref.checkout(node_id)
         # refined state is not judged as a caller's statement, but the reach
         # below 1 Å is checked at the first fit with data that go there, as for
-        # a new ``Refinement`` (a reopened project would fit unchecked)
-        ref._magnetic_statement = _magnetic_statement([ref.structure])
+        # a new ``Refinement`` (a reopened project would fit unchecked).  Not of
+        # a phase a fit has taken out of its group, which is refined state
+        ref._magnetic_statement = _magnetic_statement(
+            [_still_a_statement(ref.structure)])
         return ref
 
     def merge(self, other: str, *, prefer: str = "theirs",

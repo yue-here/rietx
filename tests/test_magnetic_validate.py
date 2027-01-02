@@ -1115,6 +1115,74 @@ def test_an_edit_that_states_a_stored_bare_ion_is_checked(tmp_path, monkeypatch)
         ref.fit(opened.data, plan=_SCALE_ONLY, telemetry=False)
 
 
+def _two_copy_child() -> rx.Phase:
+    """P 2₁/c on k = (½, 0, 0): a supercell child that lists the two
+    anti-translated Mn copies as separate sites."""
+    from rietx.crystallography.magnetic.isotropy import candidates
+    from rietx.crystallography.magnetic.supercell import magnetic_supercell
+
+    cell = rx.Cell(**{k: Parameter(value=v) for k, v in zip(
+        ("a", "b", "c", "alpha", "beta", "gamma"), (5.1, 5.9, 6.8, 90.0, 98.0, 90.0))})
+    atoms = [rx.Atom(label=el, species=el, x=Parameter(value=x), y=Parameter(value=y),
+                     z=Parameter(value=z), occ=Parameter(value=1.0),
+                     biso=Parameter(value=0.4))
+             for el, x, y, z in (("Mn", 0.0, 0.0, 0.0), ("O", 0.21, 0.33, 0.12))]
+    parent = rx.Phase(name="parent", space_group="P 21/c", cell=cell, atoms=atoms)
+    group = candidates("P 21/c", (0, 0, 0), (0.5, 0, 0), kind="magnetic").candidates[1]
+    return magnetic_supercell(parent, group, magnetic_species="Mn", ion="Mn2+",
+                              magnitude=4.0).phase
+
+
+def _project_with_drifted_copies(tmp_path):
+    """A project whose history head holds the two copies with different B, as a
+    fit that frees one of them leaves them."""
+    from rietx.project import Project
+
+    xy = tmp_path / "p.xy"
+    xy.write_text("".join(f"{t:.4f} {100.0 + t:.4f}\n"
+                          for t in np.linspace(10.0, 140.0, 600)), encoding="utf-8")
+    phase = _two_copy_child()
+    project = Project.create(
+        tmp_path / "proj", pattern=xy, structure=rx.Structure(phases=[phase]),
+        instrument=rx.Instrument.constant_wavelength_neutron(1.0))
+    second = [a.label for a in phase.atoms if a.moment is not None][1]
+    project.refinement.set_values({f"phases.0.atoms.{second}.biso": 0.5})
+    project.save()
+    return project
+
+
+def test_a_reopened_project_does_not_judge_copies_a_fit_moved_apart(tmp_path):
+    """The group no longer relates the two copies, so this is refined state and
+    not a statement; judging it refused the next fit, with no way on."""
+    from rietx.project import Project
+
+    _project_with_drifted_copies(tmp_path)
+    opened = Project.open(tmp_path / "proj")
+    result = opened.refinement.fit(opened.data, plan=_SCALE_ONLY, telemetry=False)
+    assert "MAGNETIC_P1_MISMATCH" not in _codes(result.diagnostics)
+
+
+def test_an_edit_states_a_bare_ion_on_copies_a_fit_moved_apart(tmp_path):
+    """The one way on for a stored bare ion: ``edit`` receives refined state
+    plus the ion, and refusing it for the copies' B left no way to fit."""
+    from rietx.project import Project
+
+    _project_with_drifted_copies(tmp_path)
+    for path in (tmp_path / "proj").rglob("*.json*"):
+        text = path.read_text(encoding="utf-8")
+        path.write_text(re.sub(r'("ion":\s*)"Mn2\+"', r'\1"Mn"', text), encoding="utf-8")
+    opened = Project.open(tmp_path / "proj")
+    ref = opened.refinement
+    stated = ref.structure.model_copy(deep=True)
+    for atom in stated.phases[0].atoms:
+        if atom.moment is not None:
+            assert atom.moment.ion == "Mn"
+            atom.moment.ion = "Mn2+"
+    ref.edit(structure=stated)
+    result = ref.fit(opened.data, plan=_SCALE_ONLY, telemetry=False)
+    assert "MAGNETIC_P1_MISMATCH" not in _codes(result.diagnostics)
+
+
 def test_a_phase_the_comparison_skips_is_not_reported_as_checked(low_cap):
     """Pu has no tabulated neutron length, so its phase is compared at no d.  An
     X-ray fit below the cap said it had been checked to the cap; it says the
