@@ -98,7 +98,8 @@ def test_the_sum_is_the_factor_the_manual_puts_on_f_squared(tmp_path, kind):
                 atom.aniso = rx.AnisoU.from_values(u)
     lam = 2.4
     neutron = rx.Instrument.constant_wavelength_neutron(wavelength=lam)
-    # Gaussian, so no other peak's tail, at its own s, reaches these windows
+    # narrow and Gaussian, so no other peak's tail, at its own s, reaches these windows
+    neutron.profile.w.value = 1e-3
     neutron.profile.x.value = 0.0
     for h, k, m in ((1, 1, 0), (1, 0, 1), (2, 1, 1), (3, 0, 1)):  # a P 42/m n m cell
         s = 0.5 * math.sqrt((h * h + k * k) / 25.0 + m * m / 81.0)

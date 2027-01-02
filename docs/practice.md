@@ -438,6 +438,18 @@ entry rietx refines, a `Biso`, or March r. It reports every other limit with its
 `warning` where the file's value sits on the limit or past it
 (`rietx.io.projects.fullprof.limit_readings`, checked).
 
+## A neutron instrument's starting width
+
+Surveyed 2027-01-01 for the constructor's default (WP-1312): what a constant-wavelength neutron fit starts from when the
+user gives no width.
+
+| Program | Starting width |
+|---|---|
+| rietx | 0.5° at every angle since 2027-01-01. The X-ray constructors start at about 0.03° |
+| GSAS-II 5.8.4 | asks for an instrument file at import. With none, it offers a list of default instruments, whose one constant-wavelength neutron entry is ILL's D1A, 0.31° at its narrowest |
+| FullProf | none. U, V and W are numbers in the `.pcr`, and its school takes them from a standard |
+| TOPAS | no neutron default found in public documentation |
+
 ## Instrument and specimen widths refined together
 
 Read 2026-10-23 (WP-2002, 8th session), after removing rietx's U and Y floors exposed the
