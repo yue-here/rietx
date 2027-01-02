@@ -1009,8 +1009,24 @@ def handed_over(structure: Structure) -> list[tuple]:
                                 for b in p.rigid_bodies]) for p in structure.phases]
 
 
-#: The lists a rigid body holds, each with what names an item of it.
-_IN_BODY = {"torsions": "name", "zmatrix": "atom"}
+#: The lists a rigid body holds.
+_IN_BODY = ("torsions", "zmatrix")
+
+
+def _same_in_body(held: str, was: Sequence, now: Sequence,
+                  known: Mapping[int, int] | None = None) -> dict[int, int]:
+    """``{old index: new index}`` of what two lists of a rigid body share, for the
+    values they hold: ``known`` first, then a torsion by :func:`_same_items`.
+
+    A Z-matrix line is the one of its atom.  Dummy lines name none, so they pair in
+    order, where both lists hold as many.
+    """
+    if held == "torsions":
+        return _same_items(was, now, "name", contents_first=known is not None, known=known)
+    pairs = dict(known or {})
+    _pair_off(pairs, *([(line.atom,) for line in lines] for lines in (was, now)),
+              in_order=True)
+    return pairs
 
 
 def _body_path(i: int, b: int) -> str:
@@ -1044,10 +1060,10 @@ def body_moves(old: Structure, new: Structure,
                 continue
             a, b = _body_path(io, bo), _body_path(*at)
             out[a] = b
-            for held, field in _IN_BODY.items():
-                out.update({f"{a}.{held}.{k}": f"{b}.{held}.{m}" for k, m in _same_items(
-                    getattr(body, held),
-                    getattr(new.phases[at[0]].rigid_bodies[at[1]], held), field).items()})
+            for held in _IN_BODY:
+                out.update({f"{a}.{held}.{k}": f"{b}.{held}.{m}" for k, m in _same_in_body(
+                    held, getattr(body, held),
+                    getattr(new.phases[at[0]].rigid_bodies[at[1]], held)).items()})
     return out
 
 
@@ -1067,11 +1083,14 @@ def value_moves(old: Structure, new: Structure, handed: Sequence[tuple]
     the place: an atom the hook put where another stood took that one's values
     (WP-2429).
     """
+    def standing(objects: Sequence, after: Sequence) -> dict[int, int]:
+        at = {id(x): j for j, x in enumerate(after)}
+        return {j: at[id(x)] for j, x in enumerate(objects) if id(x) in at}
+
     def shared(before: Sequence, objects: Sequence, after: Sequence, field: str
                ) -> dict[int, int]:
-        at = {id(x): j for j, x in enumerate(after)}
         return _same_items(before, after, field, contents_first=True,
-                           known={j: at[id(x)] for j, x in enumerate(objects) if id(x) in at})
+                           known=standing(objects, after))
 
     def all_of(structure: Structure) -> dict[str, str | None]:
         return {path: None for i, p in enumerate(structure.phases)
@@ -1090,9 +1109,10 @@ def value_moves(old: Structure, new: Structure, handed: Sequence[tuple]
         for bo, b in shared(was, [x[0] for x in bodies], now, "name").items():
             x, y = _body_path(io, bo), _body_path(i, b)
             same += [(x, y)] + [
-                (f"{x}.{held}.{k}", f"{y}.{held}.{m}") for held, field in _IN_BODY.items()
-                for k, m in shared(getattr(was[bo], held), bodies[bo][1][held],
-                                   getattr(now[b], held), field).items()]
+                (f"{x}.{held}.{k}", f"{y}.{held}.{m}") for held in _IN_BODY
+                for k, m in _same_in_body(
+                    held, getattr(was[bo], held), getattr(now[b], held),
+                    standing(bodies[bo][1][held], getattr(now[b], held))).items()]
         there.update(same)
         back.update((b, a) for a, b in same)
     return there, back

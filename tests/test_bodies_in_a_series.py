@@ -1393,3 +1393,35 @@ def test_a_z_matrix_value_follows_its_atom():
         values = _values_onto(source, structure, hooked)
         assert (values[f"{base}.3.r"], values[f"{base}.4.r"]) == (1.7, 1.4)
     assert back[f"{base}.3"] == f"{base}.4"
+
+
+def test_a_dummy_z_matrix_line_keeps_its_fitted_value():
+    """A dummy line names no atom.  Matched by atom alone it was no line of the next
+    pattern's, which started it at its declared length."""
+    from rietx.crystallography.twins import handed_over, value_moves
+    from rietx.sequential import _Source, _values_onto
+
+    def value(v):
+        return Parameter(value=v)
+
+    lines = [ZLine(atom="Z0"), ZLine(atom=None, b=0, r=value(1.0)),
+             ZLine(atom=None, b=0, c=1, r=value(1.0), angle=value(90.0)),
+             ZLine(atom="Z1", b=0, c=1, d=2, r=value(1.5), angle=value(100.0),
+                   dihedral=value(40.0)),
+             ZLine(atom="Z2", b=0, c=1, d=3, r=value(1.1), angle=value(110.0),
+                   dihedral=value(120.0))]
+    declared = body_structure(Q_TRUE)
+    declared.phases[0] = add_body(
+        declared.phases[0], "Z", ["Z0", "Z1", "Z2"], ["C", "N", "O"], None,
+        (0.6, 0.6, 0.2), orientation=(1.0, 0.0, 0.0, 0.0), zmatrix=lines)
+    fitted = declared.model_copy(deep=True)
+    for k, r in ((1, 1.1), (2, 1.2)):
+        fitted.phases[0].rigid_bodies[1].zmatrix[k].r.value = r
+    fitted.phases[0] = place_body_atoms(fitted.phases[0])
+    # past a hook that hands back a re-validated copy, and with none
+    hooked = Structure.model_validate(declared.model_dump())
+    there, _ = value_moves(declared, hooked, handed_over(declared))
+    for source, moved in ((_Source(fitted, INS), None),
+                          (_Source(fitted, INS, {p: p for p in there}), there)):
+        values = _values_onto(source, declared, moved)
+        assert [values[f"phases.0.rigid_bodies.1.zmatrix.{k}.r"] for k in (1, 2)] == [1.1, 1.2]

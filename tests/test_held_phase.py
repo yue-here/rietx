@@ -1952,6 +1952,33 @@ def test_a_series_hands_on_an_unseen_phase_as_it_was_handed_in():
     assert same is fitted and none == set()
 
 
+def test_an_unseen_phase_is_put_back_from_the_one_it_is():
+    """From the last pattern's model, past both patterns' ``prepare``.  A renamed
+    phase is the one the hooks say.  A fresh phase under the name another phase had
+    is none of them: it took that one's cell, and the next pattern read it for
+    the phase that had been seen."""
+    from rietx.schemas.common import Diagnostic
+    from rietx.sequential import _unseen_as_handed_in
+
+    last, _ = _absent_phase_inputs()
+    last.phases[1].cell = type(last.phases[1].cell).cubic(5.3)
+    now, _ = _absent_phase_inputs()
+    name, declared = now.phases[1].name, now.phases[1].cell.a.value
+    now.phases[1].name = "renamed"
+    onto = {"phases.0": "phases.0", "phases.1": "phases.1"}
+
+    def unseen(ip):
+        return [Diagnostic(level="warning", code="PHASE_UNCONSTRAINED", message="",
+                           where=[f"phases.{ip}.scale"])]
+
+    carried, put_back = _unseen_as_handed_in(now, last, unseen(1), onto)
+    assert put_back == {1}
+    assert (carried.phases[1].name, carried.phases[1].cell.a.value) == ("renamed", 5.3)
+    now.phases.append(now.phases[1].model_copy(update={"name": name}, deep=True))
+    same, none = _unseen_as_handed_in(now, last, unseen(2), onto)
+    assert same is now and none == set() and now.phases[2].cell.a.value == declared
+
+
 def test_a_series_looks_for_a_phase_where_it_was_last_known():
     """The first pattern walks the absent phase's cell and then loses it.  The
     second pattern, which holds the phase, is started from the declared cell.
