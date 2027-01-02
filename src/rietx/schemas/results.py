@@ -2862,12 +2862,22 @@ class StageResult(Base):
     #: Disjoint from :attr:`freed` (a blocked path never entered it) and from
     #: :attr:`held`, which is WP-1301's separate thing — a *stage's* reading
     #: of what the data can see, decided per stage and lifted at the next.
-    #: This one is the caller's, and it persists until ``unhold``.
+    #: A caller's hold persists until ``unhold``.
     #:
-    #: Empty on every fit where no hold was declared, which is every fit that
-    #: predates this field.  It feeds ``HOLD_BLOCKED_PLAN``.  A path the
+    #: It feeds ``HOLD_BLOCKED_PLAN``, and with no hold declared it carries
+    #: only the two table rows below.  A path the
     #: same stage's ``turn_off`` matches is left out: the stage did not want
     #: it free (WP-2208).
+    #:
+    #: Two rows the *table* held against a glob ride here too, each reported
+    #: by its own diagnostic: a coordinate the floating-origin fix holds
+    #: (WP-1912, ``ORIGIN_FIXED_ON_POLAR_AXIS``), and a wavelength the λ–cell
+    #: fence declined (WP-2148, ``WAVELENGTH_NOT_FREED``), also where a later
+    #: stage freed it.  A wavelength an earlier stage of the fit refined, or
+    #: one free before this ``run_stage``, is listed with no glob to match it,
+    #: unless a ``turn_off`` names it.
+    #: The field is a record and moves no value.  Writers: the three runners
+    #: that build a ``StageResult``, from the three sources above.
     blocked_by_hold: list[str] = Field(default_factory=list)
     #: paths this stage's ``turn_off`` fixed after its frees (WP-2208), in
     #: table order: the free paths it took, never a row that was already

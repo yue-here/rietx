@@ -324,9 +324,14 @@ PARAMETER_HELP: dict[str, HelpEntry] = {
         description=(
             "The wavelength of one emission line. Bragg's law fixes only the product of "
             "the wavelength and the cell scale, so the two cannot be separated. A free "
-            "wavelength with a free lattice parameter is a flat direction. The row "
-            "reports `needs_held_cell`, and `set_vary` refuses to free the wavelength "
-            "while any cell parameter is free. Refine it against a standard with a "
+            "wavelength beside free lattice parameters is a flat direction. One phase "
+            "whose whole cell you fixed (`vary=False` or `hold`) pins the scale, so a "
+            "standard in the mixture lets the wavelength and every other phase's cell "
+            "refine together. Every other cell in the pattern must then be free or fixed "
+            "by you too, because a cell nobody fixed pulls the wavelength to its own "
+            "error. Otherwise the row reports `needs_held_cell`, a plan's stage leaves "
+            "the wavelength fixed, and the result says so (`WAVELENGTH_NOT_FREED`). A "
+            "joint fit refuses such a wavelength. Refine it against a standard with a "
             "certified cell, or leave it at the tabulated value."
         ),
         unit="Å", default=None,
@@ -6814,13 +6819,13 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
     "WAVELENGTH_CALIBRATION": HelpEntry(
         title="A refined wavelength moved from its declared value",
         description=(
-            "You freed the wavelength, and it moved from its declared value by the "
-            "amount shown. The shift measures the calibration error of the monochromator "
-            "against the cell that was held. A shift inside its own esd measured "
-            "nothing. A shift beyond the beamline's known drift more likely points at a "
-            "modelling error, such as an unmodelled harmonic or a zero shift traded "
-            "against the wavelength. Compare it with the calibration history before you "
-            "quote the cell."
+            "The wavelength you freed moved from its declared value by the amount shown. The "
+            "shift measures the calibration error against what the message names. An error in "
+            "a fixed cell passes into the wavelength and the cells beside it, outside every "
+            "esd. A shift inside its own esd measured nothing. One beyond the beamline's known "
+            "drift more likely points at a modelling error, such as an unmodelled harmonic or "
+            "a traded zero shift. Compare it with the calibration history before you quote the "
+            "cell."
         ),
     ),
     "WAVELENGTH_HELD": HelpEntry(
@@ -6834,6 +6839,32 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "refines only a wavelength you set to refine. A wavelength wrong by some "
             "fraction makes every cell refined later wrong by the same fraction, and the "
             "fit's agreement does not show it."
+        ),
+    ),
+    "WAVELENGTH_NOT_FREED": HelpEntry(
+        title="A stage asked for the wavelength and did not free it",
+        description=(
+            "A stage's `turn_on` matched the wavelength, and it stayed fixed. Or a later stage "
+            "could not go on refining it. The cells were refined against the value it kept. "
+            "Bragg's law fixes only the ratio of the wavelength to the cell, so a wavelength "
+            "needs a standard: a phase whose whole cell (a, b, c) you fixed, with "
+            "`Refinement.hold` or `vary=False` on the model. Every other cell in the pattern "
+            "must be free, or fixed by you too. A cell nobody fixed, or one an earlier stage "
+            "refined and a later one fixed, stays put at a value that may be wrong, and the "
+            "wavelength would take on its error. So does any other parameter an earlier stage "
+            "refined and a later one fixed. The message names each. Free it in the "
+            "wavelength's own stage, or fix a cell at a value you know. A phase with its scale "
+            "fixed at 0 in a Rietveld fit is not in the data, so it is no standard. If you "
+            "wanted only the cells, nothing needs doing."
+        ),
+    ),
+    "WAVELENGTH_UNDECIDED": HelpEntry(
+        title="The wavelength was refined beside an undecided value",
+        description=(
+            "A value nobody vouches for stayed fixed beside the wavelength (a cell, another "
+            "wavelength, or an earlier stage's parameter), so any error in it is in the "
+            "wavelength, outside its esd. Free what the message names in the wavelength's "
+            "stage, or fix it at a known value, and refit."
         ),
     ),
     "XRDML_ATTENUATOR_APPLIED": HelpEntry(
@@ -8449,10 +8480,9 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
     "StageResult.blocked_by_hold": HelpEntry(
         title="Blocked by a hold",
         description=(
-            "Paths this stage's `turn_on` matched and did not free, because the "
-            "parameter is fixed (`vary=False` on the model, or `Refinement.set_vary` "
-            "with `False`). A fix outranks a plan's pattern and lasts until a later "
-            "`set_vary` changes it. It feeds `HOLD_BLOCKED_PLAN`."
+            "Paths this stage left fixed: one fixed by `vary=False` or `set_vary` (it feeds "
+            "`HOLD_BLOCKED_PLAN`), a floating origin's held coordinate, or a wavelength "
+            "(`WAVELENGTH_NOT_FREED`)."
         ),
     ),
     "StageResult.fixed": HelpEntry(

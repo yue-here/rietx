@@ -32,7 +32,7 @@ import copy
 import fnmatch
 import math
 import re
-from collections.abc import Iterable
+from collections.abc import Collection, Iterable, Sequence
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -78,7 +78,9 @@ from .vector import (
     is_literal_path,
     is_variable_path,
     landed,
+    linked_patterns,
     unknown_paths_among,
+    wavelength_pin_sets,
 )
 
 
@@ -266,8 +268,9 @@ def check_calibration_freedom(mtable: "MultiParameterTable",
 
     A free cell shared across patterns carries a pinned scale to every bank
     that phase appears in, and that bank's DIFC is then measurable against it.
-    A constant-wavelength scan pins the phases it sees, because
-    ``check_wavelength_freedom`` guarantees a held λ whenever the list has one.
+    A constant-wavelength scan pins the phases it sees, because its own scale
+    is pinned: its λ is held, or ``check_wavelength_freedom`` admitted it free
+    against a held λ it is linked to (WP-2148).
 
     **The rule:** link each bank's DIFC to the free cell of every phase present
     in it (one DIFC column when the DIFC is shared, one cell column per phase
@@ -2562,6 +2565,11 @@ class MultiParameterTable:
         return {self._canonical(h, p) for h, table in enumerate(self.tables)
                 for p in table.paths_with_setting(value)}
 
+    def free_rows(self) -> set[str]:
+        """The joint rows free now, a tied row left out."""
+        return {self._canonical(h, e.path) for h, table in enumerate(self.tables)
+                for e in table.entries if e.vary and e.tie is None}
+
     def write_settings(self, path_globs: list[str], vary: bool | None, *,
                        undecided_only: bool = False) -> list[str]:
         """Write the refine setting ``vary``; returns the joint rows it changed.
@@ -2838,13 +2846,19 @@ class MultiParameterTable:
         return moved
 
     # -- combined column layout ----------------------------------------
-    def _rebuild_columns(self) -> None:
+    def _rebuild_columns(self, *, settled: bool = False) -> None:
         """Recompute the shared/per-pattern combined column layout.
 
         Shared free columns come first (in pattern 0's order, and asserted
         identical across patterns — same structure copy, same globs), then
         each pattern's per-pattern free columns in turn.  ``_col_map[h][c]``
         is the combined index of pattern ``h``'s c-th free column.
+
+        ``settled`` says a stage's free set is complete (:meth:`settle_cells`),
+        and only then does what stays put keep a wavelength beside a
+        standard from refining.  Before that the stage may still free the cell, or
+        there is no stage yet: a wavelength set to refine is free in the table
+        as it is built (review of PR #1575, round 5).
         """
         shared_order: list[str] = []
         shared_seen: set[str] = set()
@@ -2915,26 +2929,37 @@ class MultiParameterTable:
             lo[idx] = np.maximum(lo[idx], loh)
             hi[idx] = np.minimum(hi[idx], hih)
 
-        # The wavelength count, made where the whole set is visible.  A
+        # The wavelength fence, asked where the whole set is visible.  A
         # wavelength is per-pattern under the default sharing rule (it starts
         # with ``instrument.``), so the scoped ``pattern.h.…`` name is what a user
-        # reads and what the refusal must name — the check tests the *unscoped*
+        # reads and what the refusal must name — the rule reads the *unscoped*
         # tail and reports the scoped path.  Asked after every column rebuild
         # rather than only at construction, because a staged plan frees its
         # globs one stage at a time and every :meth:`set_vary` ends here.
-        n_wavelengths = sum(1 for t in self.tables for e in t.entries
-                            if _is_wavelength(e.path))
+        # How many could be free: a shared λ is one, and a secondary line's
+        # is locked to line 0, so neither is counted twice in the refusal.
+        n_wavelengths = len({e.path if self.sharing.is_shared(e.path) else (h, e.path)
+                             for h, t in enumerate(self.tables) for e in t.entries
+                             if _is_wavelength(e.path) and not e.locked})
         # ``SharingMap`` decides sharing per *path*, not per (path, pattern),
-        # so "the cell is shared with a held-λ pattern" collapses to "the cell
-        # is shared at all" — which is the strongest form this map can express,
-        # and it is the right one: with a per-pattern cell *every* pattern
-        # has its own, so no free λ has anything to be measured against.
+        # so a per-pattern cell is per-pattern everywhere; that picks the
+        # refusal's wording, while which λ is refused is the pin rule's.
         cell_shared = all(
             self.sharing.is_shared(e.path) for t in self.tables
             for e in t.entries if ".cell." in e.path)
-        check_wavelength_freedom(
-            [p for p in combined_paths if _is_wavelength(_unscoped(p))],
-            n_wavelengths, len(self.tables), cell_shared=cell_shared)
+        pins = self.wavelength_pin_sets(blocks=settled)
+        unpinned = [p for p in combined_paths if _is_wavelength(_unscoped(p))
+                    and not all(pins[h] for h in self._hists_of(p))]
+        if unpinned:
+            # with a standard in reach, a bank or what stays put refuses it
+            reach = self.wavelength_pin_sets(blocks=False, bank=False)
+            check_wavelength_freedom(
+                unpinned, n_wavelengths, len(self.tables), cell_shared=cell_shared,
+                blocked=[p for p in unpinned
+                         if all(reach[h] for h in self._hists_of(p))],
+                bank=self._has_bank(),
+                notes=self._said((h, self.tables[h]._unpinned()) for h in sorted(
+                    {h for p in unpinned for h in self._hists_of(p) if not pins[h]})))
         # its time-of-flight form, where a bank's DIFC is the d-scale (T-5b)
         check_calibration_freedom(self, combined_paths, cell_shared=cell_shared,
                                   moving=set(self._moving_scoped()))
@@ -2947,6 +2972,240 @@ class MultiParameterTable:
         self._lo = lo
         self._hi = hi
         self.n_shared = len(shared_order)
+
+    def _hists_of(self, path: str) -> range | list[int]:
+        """The patterns a combined path belongs to: its scope, or all."""
+        if path.startswith("pattern."):
+            return [int(path.split(".", 2)[1])]
+        return range(len(self.tables))
+
+    def wavelength_pins(self, *, freed: int | None = None,
+                        moving: Collection[str] = ()) -> list[str | None]:
+        """Per pattern, one thing that pins its d scale, or ``None``: the first
+        of :meth:`wavelength_pin_sets`."""
+        return [pins[0] if pins else None
+                for pins in self.wavelength_pin_sets(freed=freed, moving=moving)]
+
+    def wavelength_pin_sets(self, *, freed: int | None = None,
+                            moving: Collection[str] = (),
+                            blocks: bool = True,
+                            bank: bool = True) -> list[tuple[str, ...]]:
+        """Per pattern, all that pins its d scale (:func:`wavelength_pin_sets`).
+
+        The joint fence's one predicate, read by the refusal in the column
+        rebuild, by ``ParameterRow.needs_held_cell`` and by the clause of
+        ``WAVELENGTH_CALIBRATION``.  A pattern's line-0 wavelength held is a
+        pin; so is a cell the caller fixed of a phase in it (a standard in the
+        mixture, WP-2148; :meth:`ParameterTable.cell_pins`).  A shared cell is one node across the patterns,
+        so a free shared cell carries a pin from one pattern to the rest —
+        the "one held, N − 1 free" count is this rule's special case.
+
+        ``freed`` asks the question a row's ``needs_held_cell`` asks: would the
+        scale stay pinned if pattern ``freed``'s wavelength were free too?
+
+        ``moving`` is :meth:`ParameterTable.wavelength_pin`'s, in this table's
+        scoped spelling: the run's own holds (a support hold, a collapse),
+        read as free in each pattern that owns them, so a clause worded after
+        the last stage names the pin the fence admitted λ against and not a
+        phase the run froze (review of PR #1575, item 2).
+
+        ``blocks=False`` leaves out what stays put at a value nobody vouches for
+        (:meth:`ParameterTable.wavelength_blocks`), and ``bank=False`` a
+        time-of-flight bank, to ask whether that is all that keeps a standard from
+        pinning.  A bank's calibration and its line shape each take up an error
+        and hand it on through a shared cell, so in a fit with one a λ refines only
+        where the count of WP-1134 admits it (:meth:`_one_is_held`).
+        """
+        held, cells, columns, owned = self._scales(freed, moving)
+        undecided = self._undecided_cells_pin(freed, owned)
+        for h, table in enumerate(self.tables):
+            for ip, path in table.cell_pins(moving=owned[h],
+                                            undecided_pins=undecided).items():
+                key, shared = self._cell_key(h, ip)
+                cells[h][key] = (None if path is None
+                                 else path if shared else f"pattern.{h}.{path}")
+        bank = bank and self._has_bank() and not undecided
+        return wavelength_pin_sets(held, cells, columns, [
+            bank or (blocks and table.wavelength_blocks(moving=mv, undecided_pins=undecided))
+            for table, mv in zip(self.tables, owned, strict=True)],
+            held_despite=self._one_is_held(freed))
+
+    def _has_bank(self) -> bool:
+        return any(ins.source.kind == "neutron_tof" for ins in self.instruments)
+
+    def _cell_key(self, h: int, ip: str) -> tuple[object, bool]:
+        """The key of phase ``ip``'s cell in pattern ``h``, the same wherever it
+        is shared, and whether it is."""
+        shared = self.sharing.is_shared(f"phases.{ip}.cell.a")
+        return (ip if shared else (h, ip)), shared
+
+    def _scales(self, freed: int | None, moving: Collection[str]):
+        """What :func:`wavelength_pin_sets` reads of each pattern: whether its λ
+        is held, the cells in it, its λ column, and ``moving`` in its spelling."""
+        lams = [[e for e in table.entries
+                 if _is_wavelength(e.path) and not e.locked] for table in self.tables]
+        # one shared λ is one column, so its patterns share one scale, and
+        # freeing it in one frees it in all of them
+        columns: list[object] = [
+            "shared" if rows and self.sharing.is_shared(rows[0].path) else h
+            for h, rows in enumerate(lams)]
+        held = [bool(rows) and not (freed is not None and columns[h] == columns[freed])
+                and not any(table._row_moves(e) for e in rows)
+                for h, (table, rows) in enumerate(zip(self.tables, lams, strict=True))]
+        owned = [{q for p in moving if (q := self._unscope(h, p)) is not None}
+                 for h in range(len(self.tables))]
+        cells = [{self._cell_key(h, ip)[0]: None for ip in table.cell_pins(moving=owned[h])}
+                 for h, table in enumerate(self.tables)]
+        return held, cells, columns, owned
+
+    def wavelength_doubts(self, h: int, *, moving: Collection[str] = ()) -> list[str]:
+        """What pattern ``h``'s refined λ was measured beside and nobody vouches
+        for, in any pattern linked to it (:meth:`ParameterTable.wavelength_doubts`).
+
+        The fence admits such a λ against another pattern's held one, as it did
+        before WP-2148, and the result says so.  That held λ is itself in doubt
+        where nobody fixed it (:meth:`_undecided_wavelengths`)."""
+        held, cells, columns, owned = self._scales(None, moving)
+        first = linked_patterns(cells, columns)
+        own = [k for k, f in enumerate(first) if f == first[h]]
+        beside = any(held[k] for k in own)
+        return [*self._said((k, self.tables[k].wavelength_doubts(moving=owned[k], beside=beside))
+                            for k in own),
+                *self._undecided_wavelengths(h, columns, owned)[1]]
+
+    def _undecided_wavelengths(self, h: int, columns: Sequence[object],
+                               owned: Sequence[Collection[str]]) -> tuple[bool, list[str]]:
+        """Whether somebody stated a scale that pattern ``h``'s λ is measured on,
+        and a sentence per λ that stays put beside it with nobody to vouch for it.
+
+        Two patterns pull on each other's λ through a free row they share, and
+        through nothing else: a standard both hold, its cell fixed, passes no
+        error on.  What states a scale is a cell the caller fixed, or a λ.  Beside
+        one, a λ left at its starting value is a second standard: with Si fixed
+        at the truth and CeO₂ free, one 500 ppm off put the other pattern's λ
+        452 ppm off at an esd of 7, and that λ, fixed next, put the first 404 ppm
+        off.  Where nothing is stated, the held λ is the standard.
+        """
+        free = [{p for p in table._settled_free | set(own) if self.sharing.is_shared(p)
+                 and not (p.startswith("phases.")
+                          and table._phase_absent(p.split(".")[1], moving=own))}
+                for table, own in zip(self.tables, owned, strict=True)]
+        first = linked_patterns(free, columns)
+        stated, notes = False, []
+        for k in (k for k, f in enumerate(first) if f == first[h]):
+            table = self.tables[k]
+            lam = [e for e in table.entries if _is_wavelength(e.path) and not e.locked]
+            stated = stated or any(table.cell_pins(
+                moving=owned[k], undecided_pins=False).values()) or (
+                bool(lam) and all(map(table._fixed_by_caller, lam)))
+            for e in table.undecided_wavelengths(moving=owned[k]):
+                path = e.path if self.sharing.is_shared(e.path) else f"pattern.{k}.{e.path}"
+                at = f"Pattern {k}'s wavelength ({path} = {e.value:.6f} A)"
+                notes.append(
+                    (f"{at} was refined by an earlier stage of this fit beside something "
+                     "undecided and is fixed now" if e.path in table.wavelength_measured
+                     else f"{at} stays where it is and nobody fixed it")
+                    + ": free it in the same stage, or, if you know its value, set it with "
+                    f'set_values(...) and then call hold("{path}").')
+        return stated, notes if stated else []
+
+    def note_measured(self) -> None:
+        """Remember, per λ the last answer moved, whether it measured it: against a
+        scale somebody stated, with nothing in doubt beside it.  A later stage
+        may then fix that λ and refine another's against the same scale."""
+        _, _, columns, owned = self._scales(None, ())
+        for h, table in enumerate(self.tables):
+            moved = [p for p in table._settled_free if _is_wavelength(p)]
+            if moved:
+                stated, _ = self._undecided_wavelengths(h, columns, owned)
+                table.wavelength_measured.update(dict.fromkeys(
+                    moved, stated and not self.wavelength_doubts(h)))
+
+    @staticmethod
+    def _said(notes: Iterable[tuple[int, dict[str, str]]]) -> list[str]:
+        """Each pattern's sentences: a shared cell's once, its own rows' by pattern."""
+        return list(dict.fromkeys(f"In pattern {h}: {n}" if key == "rows" else n
+                                  for h, said in notes for key, n in said.items()))
+
+    def settle_cells(self) -> None:
+        """A stage's free set is settled: ask the wavelength fence of it, and
+        remember the rows it moves (:meth:`ParameterTable.note_moving_rows`).
+
+        The rebuilds before this one still counted a row the last stage's own
+        hold fixed as free, since the stage may be about to lift that hold, and
+        asked nothing of what stays put beside a standard."""
+        for table in self.tables:
+            table.settle_cells()
+        self._rebuild_columns(settled=True)
+        for table in self.tables:
+            table.note_moving_rows()
+
+    def _one_is_held(self, freed: int | None = None) -> bool:
+        """The count this fence had before WP-2148: two patterns or more, every
+        cell shared, and fewer free wavelengths than wavelength rows.  What it
+        admits against a held λ still refines, whatever else stays put.
+
+        ``freed`` is a pattern whose λ is asked about as if free."""
+        if len(self.tables) < 2 or not all(
+                self.sharing.is_shared(e.path) for t in self.tables
+                for e in t.entries if ".cell." in e.path):
+            return False
+        rows = [(h, t, e) for h, t in enumerate(self.tables) for e in t.entries
+                if _is_wavelength(e.path)]
+        free = {e.path if self.sharing.is_shared(e.path) else (h, e.path)
+                for h, t, e in rows if not e.locked and (
+                    t._row_moves(e) or freed is not None and (
+                        h == freed or self.sharing.is_shared(e.path)))}
+        return len(free) < len(rows)
+
+    def _undecided_cells_pin(self, freed: int | None,
+                             moving: list[set[str]]) -> bool:
+        """Whether cells that stay put and nobody fixed pin the scale here.
+
+        They do where no cell of the joint fit is free, as in a single-pattern
+        fit, and there :meth:`_one_is_held` still decides.  Such a fit gets the
+        answer it always had, one shared λ and one standard per pattern included.
+
+        ``moving`` is the run's own holds per pattern, in each table's spelling.
+        """
+        return self._one_is_held(freed) and not any(
+            t.any_cell_moves(moving=own)
+            for t, own in zip(self.tables, moving, strict=True))
+
+    def any_cell_moves(self) -> bool:
+        """Is a cell parameter free in any pattern?"""
+        return any(table.any_cell_moves() for table in self.tables)
+
+    def pin_text(self, pin: str) -> str:
+        """:meth:`ParameterTable.pin_text` for a scoped or shared cell path."""
+        if not pin.startswith("pattern."):
+            return self.tables[0].pin_text(pin)
+        _, h, own = pin.split(".", 2)
+        return self.tables[int(h)].pin_text(own, scope=f"pattern.{h}.")
+
+    def pin_is_stated(self, pin: str) -> bool:
+        """:meth:`ParameterTable.pin_is_stated` for a scoped or shared cell path."""
+        if not pin.startswith("pattern."):
+            return self.tables[0].pin_is_stated(pin)
+        _, h, own = pin.split(".", 2)
+        return self.tables[int(h)].pin_is_stated(own)
+
+    def set_fit_mode(self, mode: str | None) -> None:
+        """Each sub-table's :meth:`ParameterTable.set_fit_mode`."""
+        for table in self.tables:
+            table.set_fit_mode(mode)
+
+    def patterns_needing_a_held_cell(self, mode: str | None) -> list[bool]:
+        """Per pattern, whether nothing would pin its scale were λ freed too,
+        in a fit of ``mode``.  A read: the tables keep the mode they had."""
+        kept = [table._fit_mode for table in self.tables]
+        self.set_fit_mode(mode)
+        try:
+            return [self.wavelength_pins(freed=h)[h] is None
+                    for h in range(len(self.tables))]
+        finally:
+            for table, was in zip(self.tables, kept, strict=True):
+                table.set_fit_mode(was)
 
     def refresh_bounds(self) -> None:
         """Re-read the sub-tables' bounds after a per-stage freeze changed them.

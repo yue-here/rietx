@@ -380,6 +380,8 @@
   "diagnostics:WAVELENGTH_CALIBRATION",
   "diagnostics:WAVELENGTH_DIFFERS_FROM_FILE",
   "diagnostics:WAVELENGTH_HELD",
+  "diagnostics:WAVELENGTH_NOT_FREED",
+  "diagnostics:WAVELENGTH_UNDECIDED",
   "diagnostics:XRDML_ATTENUATOR_APPLIED",
   "diagnostics:XYDATA_INTER_APPLIED",
   "indexing_caveats:ambiguity_unchecked",

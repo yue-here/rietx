@@ -358,6 +358,32 @@ object and the $\lambda_i$ are $N$ separate ones, so the family
 fixes $s$, and the other $N-1$ become measurable against the shared lattice. One
 wavelength is held, and at most $N-1$ are free.
 
+A known cell breaks the family in the same way. In a mixture every phase's
+reciprocal lattice scales with the same $s$, so one phase whose cell the caller
+fixed, a certified standard, fixes $s$ for the pattern, and $\lambda$ refines
+beside the other phases' cells, each free or fixed by the caller too. Any other
+row that stays put must not be one this fit refined under another $\lambda$. A relative error in that fixed cell passes
+unchanged into $\lambda$ and into every cell refined beside it. Across histograms
+a shared cell that the caller did not fix carries $s$ from each histogram to every
+other sharing it, so a histogram's $\lambda$ may be free when the set it is linked
+to contains a held wavelength, or a cell the caller fixed with nothing undecided
+beside it and no time-of-flight bank in the fit.
+
+{source}`rietx.params.vector.wavelength_pin_sets`
+
+A row refined together with λ beside the standard is measured, and a later stage may fix it.
+The esd of λ then leaves that row's uncertainty out, so keep the row free if you quote the esd.
+What an earlier stage refined is remembered within one `fit` call: a row refined in one call and left fixed in the next is not counted.
+A joint fit lets a cell be where the plan's earlier stages find its phase absent from the data; a single-pattern fit refuses it there too.
+In a joint fit all of this holds for every pattern linked to λ's by a shared cell.
+
+Two kinds of fit refine λ without that condition.
+On one pattern where no cell is free, λ refines against every cell as it stands.
+In a joint fit where another pattern's wavelength is held, λ refines against that one.
+If something beside λ stayed put there that nobody vouches for, `WAVELENGTH_UNDECIDED` names it: the esd of λ does not include that error.
+Beside a standard whose cell you fixed, that can be the other pattern's wavelength, if you did not fix it and it did not refine, or if it was refined beside something undecided and then fixed.
+`WAVELENGTH_CALIBRATION` names every cell λ was measured against, with its value.
+
 On a time-of-flight bank the same degeneracy is between $\mathrm{DIFC}$ and the
 $d$ scale. {eq}`pos-tof` reaches $\mathrm{DIFC}$ and the $d$ values of every phase
 the bank sees through their product, so

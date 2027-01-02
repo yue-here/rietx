@@ -659,8 +659,9 @@ DIAGNOSTIC_GROUPS = (
 #: The refinement page passed the 50 000-character cap too (WP-1334), and
 #: most of its codes are raised in one file, ``refine.py``, so the area rule
 #: cannot split it.  Its codes about how a stage or a plan ran are filed by
-#: their code's prefix instead, on ``diagnostics-stages``.
-STAGE_CODE_PREFIXES = ("STAGE_", "PLAN_", "HOLD_")
+#: their code's prefix instead, on ``diagnostics-stages``, and so is the code
+#: for a wavelength a stage could not free (WP-2148).
+STAGE_CODE_PREFIXES = ("STAGE_", "PLAN_", "HOLD_", "WAVELENGTH_NOT_FREED")
 
 #: The codes the Refinement page hands to the Corrections page, by name prefix.
 #: Nearly every refinement code is raised in ``refine.py``, so no file prefix

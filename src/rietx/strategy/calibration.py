@@ -15,8 +15,9 @@ line is the same on every laboratory calibration, so no finding names it (ruled
 2026-10-23, ``docs/rulings.md``) and ``StageResult.blocked_by_hold`` keeps it.
 
 **Every phase's cell must be fixed, for now.**  The preset never frees a cell,
-so an open one sits at its typed value and would pull λ towards it.  One fixed
-phase is enough by physics, and WP-2148 builds that case.
+so an undecided one sits at its typed value and would pull λ towards it.  One fixed
+phase is enough where a plan frees the other phases' cells beside λ, which the
+parameter table admits (WP-2148) and this preset does not do.
 """
 
 from __future__ import annotations

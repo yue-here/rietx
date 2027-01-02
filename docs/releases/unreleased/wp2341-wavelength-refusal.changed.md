@@ -1,1 +1,1 @@
-- The error for a wavelength refined beside a free cell is shorter. It names the two parameters, then says which to fix.
+- The error for a wavelength refined beside a free cell names the two parameters first, then says which to fix.

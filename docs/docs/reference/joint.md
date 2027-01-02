@@ -255,26 +255,24 @@ The real-data joint fit this package is tested against is one Nd₂Ru₂O₇ spe
 
 In a single fit a wavelength and the cell trade exactly.
 Bragg's law {eq}`pos-bragg` gives the pattern access to λ/(2 sin θ), so only the product of λ with the reciprocal cell is measurable.
-A free λ beside a free cell is therefore refused, and a free λ beside a held cell, a certified standard's, is how a wavelength is calibrated ([Wavelength refinement](instrument.md#wavelength-refinement)).
+A free λ beside a free cell is therefore refused; beside a cell you fixed, a certified standard's, it is how a wavelength is calibrated ([Wavelength refinement](instrument.md#wavelength-refinement)).
 
 Several patterns of one specimen share one cell, and that breaks the degeneracy with the cell free.
 Holding one wavelength pins the cell's scale.
 The remaining N − 1 are then over-determined by the shared cell and measurable, each against the same lattice.
 Holding all of them forces every monochromator's calibration error into the shared cell, and freeing all of them puts the flat direction back.
-So a free wavelength requires its pattern's cell to be shared with at least one pattern whose wavelength is held.
-
-"Exactly one held, at most N − 1 free" is that rule when every pattern shares one cell, which is the default rule.
-Un-share the cell and the single-pattern degeneracy is back, per pattern, inside a joint fit where it looks solved, so that combination is refused too.
-Each refusal names its cause and states the count: "2 of 2 wavelengths are free; hold one".
+A phase whose whole cell you fixed (`vary=False`) pins it too, so a standard in the mixture lets every wavelength refine, if [nothing undecided stays put](instrument.md#wavelength-refinement) and no pattern is a time-of-flight bank.
+Without sharing, each pattern is back in the single-pattern degeneracy, and its λ refines only beside a fixed standard of its own.
+Each refusal names its cause, for instance "2 of 2 wavelengths are free; hold one".
 
 Hold the wavelength of the pattern that determines the cell.
 On a synchrotron-plus-neutron pair that is the synchrotron.
 Its wavelength calibration is the better known, and its angular resolution makes its cell the better determined.
 What the neutron data supplies is the structural content, meaning oxygen positions, site occupancies and displacement parameters, through scattering-length contrast X-rays do not have.
-The neutron wavelengths then refine against a cell the X-ray pattern has pinned, which is the only way their monochromator calibrations can be measured with the cell free.
+The neutron wavelengths then refine against the shared cell, whose scale the held X-ray wavelength sets.
 
 A wavelength is per-pattern under the default sharing rule, so a scoped glob frees it.
-The bare path would free every pattern's copy and be refused:
+With no cell fixed, the bare path would free every pattern's copy and be refused:
 
 <!-- api-doc: no-exec — it refines the reader's own pair of patterns -->
 ```python

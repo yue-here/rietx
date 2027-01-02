@@ -40,7 +40,7 @@ These are the usual reasons:
 - the mode fixes it, as a Le Bail or Pawley fit fixes the atoms;
 - you fixed it, with `vary=False` on the model or `Refinement.set_vary(path, False)`.
 
-An atom placed by a rigid body is held too, and so is a wavelength while the cell is free, since d = λ/(2 sin θ) fixes only their ratio.
+An atom placed by a rigid body is held too, and so is a wavelength beside a free cell until you fix the whole cell of a phase in the pattern and every other cell is free or fixed by you too, since d = λ/(2 sin θ) fixes only their ratio.
 
 A named variable is a parameter you declare with `Refinement.add_variable`, outside the structure and instrument.
 Model parameters follow it through ties, so three oxygens can share one displacement parameter that belongs to none of them.

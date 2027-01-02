@@ -110,11 +110,16 @@ Each line diffracts at its own Bragg angle, so a doublet's splitting grows with 
 ### Wavelength refinement
 
 `instrument_calibrate` is the only preset plan that frees `EmissionLine.wavelength` or `NeutronSource.wavelength`, and only against a standard whose cell is fixed.
-Bragg's law {eq}`pos-bragg` fixes only the product of λ with the reciprocal cell, so on one pattern a free λ beside a free cell is an exactly flat direction.
-With the cell held, λ refines on one pattern.
+Bragg's law {eq}`pos-bragg` fixes only the product of λ with the reciprocal cell, so on one pattern a free λ is a flat direction while every cell is free.
+With one phase's whole cell fixed by you (`vary=False`, or `Refinement.hold`), λ refines on one pattern beside the other phases' free cells.
 That is how a beamline's wavelength is calibrated: a standard of certified cell, such as NIST SRM 640c silicon, holds the scale the cell would otherwise trade against λ.
-A glob that would free λ beside a free cell skips λ, as a plan's stage does.
-A fit with λ set to refine beside a cell set to refine, or one its plan frees, is refused before the first stage.
+Every other cell in the pattern must then be free, or fixed by you too.
+Nothing an earlier stage refined may be fixed in λ's stage, be it a cell, the zero shift or a width: it was fitted with the starting λ and carries that error.
+Beside anything else that stays put, a plan's stage leaves λ fixed, and `WAVELENGTH_NOT_FREED` names it and the call that decides it.
+A fit with λ set to refine is refused before the first stage if its plan would do that, or would leave λ beside a free cell with no whole cell fixed by you.
+[The wavelength–cell degeneracy](../theory/peak-positions.md) says what a later stage may fix,
+what a joint fit adds, and which two fits refine λ without this condition.
+
 A solve that finds both free refuses, naming the degeneracy:
 
 ```python
@@ -126,7 +131,7 @@ wavelength = "instrument.source.lines.0.wavelength"
 structure = Structure.from_cif(examples_dir() / "fluorapatite.cif")
 
 held = ParameterTable(structure, Instrument.debye_scherrer(wavelength=1.5406))
-assert held.set_vary([wavelength], True) == [wavelength]   # the cell is held
+assert held.set_vary([wavelength], True) == [wavelength]   # no cell is free
 held.check_wavelength_against_cell()                        # a solve accepts it
 
 free = ParameterTable(structure, Instrument.debye_scherrer(wavelength=1.5406))
@@ -147,13 +152,16 @@ An instrument built from an anode name has a fixed λ, and a plan of your own th
 To refine it anyway, free it first with `Refinement.set_vary("instrument.source.lines.0.wavelength", None)`.
 
 Patterns of one specimen fitted together share one cell, and that breaks the degeneracy too.
-Hold one wavelength and free at most N − 1 of N, holding the wavelength of the pattern that determines the cell best.
-A free wavelength also needs its pattern's cell shared with a pattern whose wavelength is held.
+With no cell fixed by you, hold one wavelength and free at most N − 1 of N, holding the wavelength of the pattern that determines the cell best.
+Each free wavelength then needs its pattern's cell shared with a pattern whose wavelength is held.
+Beside a standard whose cell you fixed, every wavelength can refine, on the condition above.
+With a time-of-flight bank in the fit a fixed cell is not enough, and one wavelength must be held: calibrate λ on the scans without the bank first.
 [How to fit several patterns of one specimen together](../guides/joint.md) shows the procedure.
 
 Only line 0's wavelength can refine.
 The ratio between lines of one source is atomic physics: the Kα1/Kα2 pairs come from one column of the NIST tabulation, known to about 20 ppm.
 A secondary line's wavelength is therefore locked, as line 0's weight is.
+It does not follow line 0: while line 0 refines, it keeps the value you gave it, and an error there pulls line 0 with no warning.
 
 On an X-ray source, a λ/2 harmonic can only be a second `EmissionLine` at its own fixed wavelength.
 That wavelength does not follow line 0 as it refines.

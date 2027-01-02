@@ -178,8 +178,9 @@ def test_a_wavelength_set_to_refine_beside_a_refined_cell_is_refused_before_stag
     said = str(info.value)
     # the fault, then the fix: a status bar shows the start of it
     assert said.startswith("instrument.source.lines.0.wavelength and phases.0.cell.a cannot both be "
-                           "free. If the cell is a standard's known cell, fix it (vary=False). ")
-    assert len(said) < 320
+                           "free. Fix the cell of a standard in the pattern (")
+    assert said.index("or fix λ.") < said.index("No phase in the pattern")
+    assert said.index("No phase in the pattern") < said.index("is set to refine (vary=True)")
     assert ref._head_id is None
 
 

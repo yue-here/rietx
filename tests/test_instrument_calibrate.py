@@ -241,6 +241,21 @@ def test_a_joint_fit_keeps_the_wavelength_the_caller_set_to_refine(pattern):
     assert abs(lam.value - WAVELENGTH) < 4 * lam.stderr
 
 
+def test_a_joint_fit_refines_every_wavelength_set_to_refine_against_a_fixed_cell(pattern):
+    """The standard's fixed cell pins each pattern, so none has to stay (WP-2148).
+
+    The preset still refines no undecided one in a joint fit: these are the caller's.
+    """
+    structure, instrument = _models()
+    instrument.source.lines[0].wavelength.vary = True
+    result = rx.JointRefinement(structure, [instrument, instrument]).fit(
+        [pattern, pattern], plan="instrument_calibrate")
+    assert not _note(result)
+    for h in (0, 1):
+        lam = result.parameter(_scoped(h))
+        assert abs(lam.value - WAVELENGTH) < 4 * lam.stderr
+
+
 def test_a_joint_fit_asks_every_patterns_wavelength():
     """A tube beside a beamline: the beamline's is the open one."""
     joint = rx.JointRefinement(rx.Structure.from_standard("SRM 660c"), [

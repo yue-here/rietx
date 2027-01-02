@@ -167,7 +167,7 @@ def test_one_call_restores_the_table_the_call_per_path_did(build):
 
 
 def test_a_free_cell_still_declines_lambda_in_one_call():
-    """The cell-before-λ order (``ParameterTable._cell_is_free``).  λ set to
+    """The cell-before-λ order (``ParameterTable.wavelength_pin``).  λ set to
     refine, then the cell: both settings are ``True``, and the restore frees
     them in one call in entry order, so the cell is free before λ is asked
     and λ is declined, as the one-at-a-time replay declined it."""
