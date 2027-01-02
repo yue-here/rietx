@@ -116,8 +116,13 @@ def test_one_histogram_refuses_a_free_wavelength_beside_a_free_cell():
     assert table.set_vary([WL], True) == [WL] or True
     table.entries[table._paths[WL]].vary = True   # a declared claim, not a glob
     table._rebuild()
-    with pytest.raises(ValueError, match="cannot both be free"):
+    with pytest.raises(ValueError) as info:
         table.check_wavelength_against_cell()
+    said = str(info.value)
+    # the fault, then the fix: a status bar shows the start of it
+    assert said.startswith(f"{WL} and phases.0.cell.a cannot both be free. If the cell is a "
+                           "standard's known cell, fix it (vary=False). Otherwise fix the wavelength.")
+    assert len(said) < 260
 
 
 def test_a_held_cell_makes_the_wavelength_measurable():
