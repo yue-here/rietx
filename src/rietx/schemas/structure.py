@@ -3615,9 +3615,9 @@ class Phase(_InheritsDeclaredDefaults):
                                 for k, left in chosen.items())
                 warnings.warn(
                     f"phase {out.name!r}: the file does not say which symmetry copy of an "
-                    "atom each restraint below means, so each is read as shown and its value "
-                    "with either copy is given. Check each one, set the other code where that "
-                    f"copy was meant, and save the structure again to keep the choice.{lines}",
+                    "atom each restraint below means, so each is read as shown. Check the values "
+                    "in each line, set another code where a different copy was meant, and save "
+                    f"the structure again to keep the choice.{lines}",
                     UserWarning, stacklevel=4)
         return out
 

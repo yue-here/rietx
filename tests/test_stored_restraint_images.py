@@ -21,6 +21,7 @@ import numpy as np
 import pytest
 
 import rietx as rx
+from rietx.crystallography.stored_images import _said_value as _said
 from rietx.history.store import fingerprint
 from rietx.history.tree import RefinementTree
 from rietx.model.restraints import anti_bump_restraints
@@ -1165,8 +1166,8 @@ def test_the_warning_gives_the_value_with_each_copy_and_the_target():
     row and a plane have none, so their values stand alone."""
     structure, head, lines = _lines(STORED["n0002"]["state"]["structure"])
     assert head == ("phase 'toy': the file does not say which symmetry copy of an atom each restraint below means, so "
-                    "each is read as shown and its value with either copy is given. Check each one, set the other code "
-                    "where that copy was meant, and save the structure again to keep the choice.")
+                    "each is read as shown. Check the values in each line, set another code where a different copy was "
+                    "meant, and save the structure again to keep the choice.")
     xyz, rows = _xyz(structure), structure.phases[0].restraints
     bond = _measure([xyz["Mn"], _place(xyz["O1"], "2_555")]), _measure([xyz["Mn"], _place(xyz["O1"], "3_555")])
     assert lines[0] == (f"- restraint 0 (bond on Mn, O1), target 2.122 Å: symmetry_j '2_555' {bond[0]:.3f} Å or "
@@ -1226,7 +1227,42 @@ def test_a_value_that_is_not_defined_does_not_stop_the_structure_opening():
     doc["restraints"] = [{"atoms": ["Mn", "La", "O2", "O1"], "target_deg": 0.0, "sigma": 1.0,
                           "op_indices": [None, None, None, 1], "translations": [[0, 0, 0]] * 4}]
     _, _, (line,) = _lines({"phases": [doc]})
-    assert "symmetries[3] '2_555' not defined or '3_555' not defined, read as '3_555'" in line
+    assert "symmetries[3] '2_555' not measured or '3_555' not measured, read as '3_555'" in line
+
+
+@pytest.mark.parametrize("cell", [{"beta": 0.0}, {"beta": 180.0}, {"a": 1e5}])
+def test_a_cell_too_extreme_to_search_does_not_stop_the_structure_opening(cell):
+    """The nearest image of a cell with no volume, or with one axis of 10 um, lies among too many cells to list."""
+    doc = _old_document(0.012, None, (0, 0, 1))
+    for name, value in cell.items():
+        doc["cell"][name]["value"] = value
+    _, _, (line,) = _lines({"phases": [doc]})
+    assert "symmetry_j nearest image not measured or '1_556' " in line
+
+
+def test_an_angle_with_an_arm_of_no_length_is_not_measured():
+    """O2 sits on the Mn vertex, so no copy of O1 makes an angle."""
+    doc = _old_document(3.7e-5, 1)
+    atoms = {a["label"]: a for a in doc["atoms"]}
+    for c in "xyz":
+        atoms["O2"][c]["value"] = atoms["Mn"][c]["value"]
+    doc["restraints"] = [{"atom_i": "O1", "atom_j": "Mn", "atom_k": "O2", "target_deg": 90.0, "sigma": 1.0,
+                          "op_index_i": 1, "translation_i": [0, 0, 0], "op_index_k": 0, "translation_k": [0, 0, 0]}]
+    _, _, (line,) = _lines({"phases": [doc]})
+    assert "symmetry_i '2_555' not measured or '3_555' not measured, read as '3_555'" in line
+
+
+@pytest.mark.parametrize("value, said", [(-179.99, "180.0°"), (180.0, "180.0°"), (-0.01, "0.0°"), (-179.9, "-179.9°")])
+def test_an_angle_in_the_warning_keeps_to_the_range_a_torsion_is_reported_in(value, said):
+    assert _said(value, "°", 1) == said
+
+
+def test_the_warning_says_why_nothing_is_measured_where_the_group_resolves_to_none():
+    doc = _old_document(3.7e-5, None, (0, 0, 1))
+    doc["space_group"] = "no such group"
+    with pytest.warns(UserWarning) as said:
+        rx.Phase.model_validate(doc)
+    assert "nothing measured, since the space group does not resolve" in str(said[0].message)
 
 
 def test_an_op_index_is_refused_with_the_code_to_write():

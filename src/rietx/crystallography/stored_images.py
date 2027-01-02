@@ -197,6 +197,18 @@ def on_codes(phase: Phase, k: int, images, *, stored: bool) -> tuple[Restraint, 
     return restraint_with_images(r, codes), chosen
 
 
+def _said_value(value: float | None, unit: str, places: int) -> str:
+    """A value as the warning gives it.  Degrees are rounded before they are
+    wrapped, so that none reads as -180 or -0."""
+    if value is None:
+        return "not measured"
+    if unit == "°":
+        from ..model.restraints import wrap_degrees
+
+        value = wrap_degrees(round(value, places))
+    return f"{value:.{places}f}{unit}"
+
+
 def open_line(phase: Phase, k: int, chosen: Sequence[OpenImage], sites) -> str:
     """The warning's line for restraint ``k`` of ``phase``: what it measures at
     each image in ``chosen``, beside the restraint's target where it has one.
@@ -210,9 +222,7 @@ def open_line(phase: Phase, k: int, chosen: Sequence[OpenImage], sites) -> str:
     r = phase.restraints[k]
     unit, places = ("°", 1) if isinstance(r, (AngleRestraint, TorsionRestraint)) else (" Å", 3)
 
-    def said(value):
-        return "not defined" if value is None else f"{value:.{places}f}{unit}"
-
+    said = functools.partial(_said_value, unit=unit, places=places)
     parts = []
     for image in chosen:
         name = image.field if image.entry is None else f"{image.field}[{image.entry}]"
@@ -239,6 +249,8 @@ def open_line(phase: Phase, k: int, chosen: Sequence[OpenImage], sites) -> str:
         head += ", largest distance of an atom from the plane"
     if len(chosen) > 1:
         head += ", each image with the others as read"
+    if sites is None:
+        head += ", nothing measured, since the space group does not resolve"
     return f"{head}: {'; '.join(parts)}"
 
 

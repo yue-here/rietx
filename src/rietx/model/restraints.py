@@ -35,6 +35,7 @@ from __future__ import annotations
 import functools
 import math
 from dataclasses import dataclass, field
+from types import SimpleNamespace
 
 import numpy as np
 
@@ -356,7 +357,8 @@ class CompiledRestraints:
 # compile-time resolution (minimum-image freeze)
 # ----------------------------------------------------------------------
 def resolve_phase_restraints(phase, ip: int, sites, cell,
-                             findings: list | None = None) -> list:
+                             findings: list | None = None,
+                             room: int | None = None) -> list:
     """Freeze the PBC image of every restraint of ``phase`` at its coordinates.
 
     ``sites`` is the phase's :class:`PhaseSites` (frozen orbit-op subsets);
@@ -366,11 +368,13 @@ def resolve_phase_restraints(phase, ip: int, sites, cell,
     once, so the rows and their partials read indices (WP-2140).  A
     restraint on geometry a rigid body holds fixed is kept as a row and its
     ``RESTRAINT_ON_FIXED_BODY_GEOMETRY`` warning appended to ``findings``.
+    With ``room``, a nearest-image search over more lattice shifts than that
+    raises ``ValueError`` instead of running.
     """
     if findings is None:
         findings = []
     g = _metric_g(cell)
-    place = _placer(phase, sites, g)
+    place = _placer(phase, sites, g, room)
     out: list = []
     eye, zero = np.eye(3), np.zeros(3)
     # an in-place change to the lists re-ran no validator
@@ -421,27 +425,41 @@ def resolve_phase_restraints(phase, ip: int, sites, cell,
 
 def contact_value(phase, restraint, sites) -> float | None:
     """What ``restraint`` of ``phase`` measures at the stored coordinates, or
-    ``None`` where it is not defined there.
+    ``None`` where that cannot be measured.
 
     A length in Å, an angle or torsion in degrees, and for a plane the largest
-    distance in Å of one of its atoms from it.  ``sites`` is as in
-    :func:`resolve_phase_restraints`, which places the images.
+    distance in Å of one of its atoms from it.  ``sites`` is the phase's, as in
+    :func:`resolve_phase_restraints`, which places the images.  A structure is
+    opening, so nothing here may fail or run away: the nearest-image search
+    has the room the geometry table gives a phase's chains.
     """
+    from .geometry import _room  # geometry imports this module
+
+    # the atoms the restraint names and no other, so that a warning naming
+    # many restraints does not build the whole phase for each value
+    named = {label for _, label in restraint_atoms(restraint)}
+    keep = [j for j, a in enumerate(phase.atoms) if a.label in named]
+    one = phase.model_copy(update={"atoms": [phase.atoms[j] for j in keep],
+                                   "restraints": [restraint], "rigid_bodies": []})
     cell = phase.cell.lengths_angles()
-    one = phase.model_copy(update={"restraints": [restraint]})
     try:
         with np.errstate(divide="ignore", invalid="ignore"):
-            (it,) = resolve_phase_restraints(one, 0, sites, cell)
-            values = _phase_values(phase, 0, cell)
+            (it,) = resolve_phase_restraints(
+                one, 0, SimpleNamespace(ops=[sites.ops[j] for j in keep]), cell,
+                room=_room(len(phase.atoms)).chains)
+            values = _phase_values(one, 0, cell)
             if isinstance(it, _Plane):
                 value = np.abs(_plane_geometry_np(it, values)[0]).max()
             elif isinstance(it, _Torsion):
                 value = _torsion_geometry_np(it, values)[0]
             elif isinstance(it, _Angle):
-                value = _angle_value_np(it, values)
+                value, arms = _angle_geometry_np(it, values)
+                if min(arms["su"], arms["sv"]) < _COINCIDENT_D2:
+                    return None  # an arm of no length
             else:
                 value = _bond_value_np(it, values)
-    except ValueError:  # a straight torsion or a plane with no normal
+    # a straight torsion, a plane with no normal, or a cell too extreme to search
+    except (ValueError, OverflowError):
         return None
     return float(value) if math.isfinite(value) else None
 
@@ -637,7 +655,7 @@ def _phase_symops(phase) -> list:
     return _symop_table(resolve_group(phase.space_group, phase.symmetry_operations))
 
 
-def _placer(phase, sites, g):
+def _placer(phase, sites, g, room=None):
     """``place(j, reference, x_j, code) -> (R, t, n)``: the image a restraint names.
 
     The one reader of a restraint's code.  It counts in the space group's own
@@ -651,7 +669,7 @@ def _placer(phase, sites, g):
     def place(j, reference, base_xyz, code):
         nonlocal symops
         if code is None:
-            return _nearest_image(sites, j, reference, base_xyz, g)
+            return _nearest_image(sites, j, reference, base_xyz, g, room)
         from .geometry import place_code  # geometry imports this module
 
         if symops is None:
@@ -682,7 +700,7 @@ def _anti_bump_ends(phase, place, i: int, j: int, code) -> list[np.ndarray]:
     return [rot @ x_j + tr + n]
 
 
-def _nearest_image(sites, j, reference, base_xyz, g):
+def _nearest_image(sites, j, reference, base_xyz, g, room=None):
     """Freeze (R, t, n) for the image of atom ``j`` nearest ``reference``.
 
     The minimum-image search enumerates the atom's
@@ -730,7 +748,7 @@ def _nearest_image(sites, j, reference, base_xyz, g):
         return (np.asarray(ops_r[0], dtype=np.float64),
                 np.asarray(ops_t[0], dtype=np.float64),
                 np.zeros(3, dtype=np.float64))
-    best = nearest(_shell(g, math.sqrt(best[0])), best)
+    best = nearest(_shell(g, math.sqrt(best[0]), room), best)
     _, mi, n = best
     return (np.asarray(ops_r[mi], dtype=np.float64),
             np.asarray(ops_t[mi], dtype=np.float64), n)
