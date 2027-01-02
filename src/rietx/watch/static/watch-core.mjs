@@ -136,6 +136,16 @@ export function tickText(row, j) {
   return indexed ? `${hklLabel(row.hkl[j])}\n${at}` : at;
 }
 
+/**
+ * What the bar says of the folder. A cut list says so, because a silent cap
+ * reads as coverage. The count comes first: the bar clips a long path's end.
+ */
+export function scannedText({root, runs, n_total}) {
+  const cut = n_total > runs.length
+    ? `newest ${runs.length} of ${n_total} runs, ` : '';
+  return `${cut}scanned ${root}`;
+}
+
 export function ago(t) {
   if (!t) return '—';
   const s = Date.now()/1000 - t;

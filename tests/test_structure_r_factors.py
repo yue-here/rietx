@@ -27,7 +27,7 @@ import pytest
 
 from rietx import Instrument, PatternData, Refinement
 from rietx.model.forward import WINDOW_AREA_TOL, compile_model
-from rietx.optimize.statistics import structure_r_factors
+from rietx.optimize.statistics import primary_line_measured, structure_r_factors
 from rietx.params.vector import ParameterTable
 from rietx.schemas.common import Parameter
 from rietx.schemas.instrument import BackgroundChebyshev
@@ -458,3 +458,32 @@ def test_cif_carries_the_tags_and_the_esd_method():
         bare_block.find_value("_pd_proc_ls_special_details") or "")
     # the profile R factors are unconditional and must still be there
     assert bare_block.find_value("_pd_proc_ls_prof_wR_factor") is not None
+
+
+def _low_count_partition(seed: int, peak: float = 2000.0, level: float = 200.0):
+    """LaB6 at its true model, the tallest peak ``peak`` counts on ``level``, Poisson noise."""
+    s, ins = _lab6_at()
+    ins.background = BackgroundChebyshev(coefficients=[Parameter(value=0.0)])
+    grid = np.arange(5.0, 25.0, 0.01)
+    y = np.asarray(_noiseless(s, ins, grid).intensity)
+    s.phases[0].scale.value *= peak / y.max()
+    ins.background.coefficients[0].value = level
+    clean = _noiseless(s, ins, grid)
+    noisy = np.random.default_rng(seed).poisson(clean.intensity).astype(float)
+    data = PatternData(two_theta=clean.two_theta, intensity=noisy.tolist())
+    *_, i_obs, i_calc = _partition_r(s, ins, data)
+    model = compile_model(s, ins, data, mode="rietveld")
+    table = ParameterTable(s, ins)
+    # a line with only its tail on the data is left out, as R_Bragg leaves it
+    on_data = primary_line_measured(model, table.decode(table.x0()), 0)
+    return i_obs[on_data], i_calc[on_data]
+
+
+def test_the_observed_intensities_are_unbiased_at_low_counts():
+    """Issue #1552.  At the true model Σ I_obs is Σ I_calc whatever the noise.
+    Dropping the points below the background read it 1.75 times as high."""
+    ratios = []
+    for seed in range(8):
+        i_obs, i_calc = _low_count_partition(seed)
+        ratios.append(float(i_obs.sum() / i_calc.sum()))
+    assert np.mean(ratios) == pytest.approx(1.0, abs=0.05)     # 0.978 +/- 0.013

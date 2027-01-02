@@ -39,8 +39,13 @@ export function anchor(box: Box, pointer: Point | null): Box {
   };
 }
 
+/** The width a tooltip has right of a column, so it wraps there and never lies
+ *  over the column's other rows. */
+export const roomBeside = (column: Box, view: { width: number }): number =>
+  Math.max(0, view.width - EDGE - (column.left + column.width + TIP_GAP));
+
 /** The tooltip's corner: under the control and centred on it, above it where
- *  the window has no room below, or to its right in a column of icons. It
+ *  the window has no room below, or to its right in a column of icons or rows. It
  *  never leaves the window. */
 export function place(on: Box, size: { width: number; height: number },
                       view: { width: number; height: number },

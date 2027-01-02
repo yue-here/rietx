@@ -195,7 +195,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from itertools import combinations
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any, Literal, NamedTuple
 
 import numpy as np
 
@@ -212,6 +212,7 @@ from .crystallography.symmetry import (
     site_twin_merge,
 )
 from .crystallography.twins import (
+    HookedEntries,
     _fixed_by_symmetry,
     atom_moves,
     body_partners,
@@ -221,13 +222,19 @@ from .crystallography.twins import (
     carry_restraints,
     constraints_followed_message,
     entry_moves,
+    instrument_lists,
     keep_landed_tensors,
     merge_site_twins,
     numbering_moves,
+    refuse_unplaced,
+    renumber_entry,
     renumber_path,
     restraint_images_moved,
     restraint_images_moved_message,
     restraints_dropped_message,
+    through_entries,
+    unplaced_items,
+    value_moves,
 )
 from .crystallography.wyckoff import (
     adp_basis,
@@ -244,6 +251,7 @@ from .optimize.cancel import RefinementCancelled
 from .optimize.least_squares import DEFAULT_SOLVER, NFEV_PER_ITERATION, SOLVERS
 from .params.vector import VAR_PREFIX, ParameterTable, is_variable_path
 from .refine import (
+    _NO_ENTRY,
     _VERSION,
     Refinement,
     _check_declaration,
@@ -253,6 +261,7 @@ from .refine import (
     _extract_reflections,
     _judge_magnetic_groups,
     _kept_split,
+    _on_their_phases,
     _refined_state,
     _refuse_modulation_outside_pawley,
     _refuse_unstated_texture,
@@ -794,21 +803,68 @@ def _into_series_numbering(entry: SeriesEntry, moves: dict[str, str | None]) -> 
     entry.pattern_paths = mapping
 
 
-def _values_onto(source: tuple[Structure, Instrument],
-                 structure: Structure) -> dict[str, float]:
+class _Source(NamedTuple):
+    """A pattern's fitted models, for the next pattern to start from."""
+
+    structure: Structure
+    instrument: Instrument
+    #: where each path was in the declared structure, before ``prepare``
+    #: (:func:`~.crystallography.twins.value_moves`); ``None`` with no hook
+    declared: Mapping[str, str | None] | None = None
+    #: the same for the entries of its instrument's lists
+    entries: HookedEntries = HookedEntries()
+
+
+def _onto(source: tuple, hooked: Mapping[str, str | None] | None
+          ) -> dict[str, str | None] | None:
+    """Each path of ``source`` in a pattern whose own ``prepare`` moved the declared
+    paths to ``hooked``, or ``None`` where neither pattern's hook ran."""
+    back = getattr(source, "declared", None)
+    if back is None or hooked is None:
+        return hooked if back is None else dict(back)
+    return {path: None if now is None else renumber_path(now, hooked)
+            for path, now in back.items()}
+
+
+def _phases_onto(source: tuple, structure: Structure,
+                 hooked: Mapping[str, str | None] | None) -> dict[str, str | None]:
+    """Where each phase of ``source`` is in ``structure``, for its extracted intensities.
+
+    A phase that ``prepare`` adds to both patterns is in no declared structure,
+    so :func:`_onto` has no answer for it, and its name says which it is.
+    """
+    out = atom_moves(source[0], structure, placed=False, through=_onto(source, hooked))
+    back = getattr(source, "declared", None)
+    if back is not None and hooked is not None:
+        placed = set(hooked.values())
+        added = {p.name: path for i, p in enumerate(structure.phases)
+                 if (path := f"phases.{i}") not in placed}
+        out.update({path: added[p.name] for i, p in enumerate(source[0].phases)
+                    if back.get(path := f"phases.{i}") is None and p.name in added})
+    return out
+
+
+def _values_onto(source: tuple[Structure, Instrument], structure: Structure,
+                 hooked: Mapping[str, str | None] | None = None,
+                 entries: HookedEntries = HookedEntries()) -> dict[str, float]:
     """Every entry value of ``source``'s table, keyed by ``structure``'s paths.
 
     The source is a pattern's model *as built*, after its ``prepare``; a
     phase that hook removed or reordered has another number in ``structure``,
     so each value is read onto the atom it belongs to, and a value on an atom
-    ``structure`` lacks is left out (#1264).  A tensor's DOFs are numbered by
+    ``structure`` lacks is left out (#1264).  Which atom that is, ``source`` says
+    of its own ``prepare`` (:class:`_Source`) and ``hooked`` of ``structure``'s;
+    else its label and its phase's name do, never its place.  An entry of the
+    instrument's lists is read the same way, through ``source``'s own hook and then
+    ``entries``, this pattern's (WP-2439).  A tensor's DOFs are numbered by
     its site symmetry, so one the fit landed on a mirror is read onto
     ``structure``'s numbering from its six components (WP-2418): there
     ``adp.3`` is U13, and off the mirror it is U12.
     """
-    atoms = atom_moves(source[0], structure)
-    out = {new: e.value for e in ParameterTable(*source).entries
-           if (new := renumber_path(e.path, atoms)) is not None}
+    atoms = atom_moves(source[0], structure, placed=False, through=_onto(source, hooked))
+    came = (*getattr(source, "entries", HookedEntries()).back, *entries.there)
+    out = {new: e.value for e in ParameterTable(*source[:2]).entries
+           if (new := through_entries(renumber_path(e.path, atoms), came)) is not None}
     placed = {path: (phase, atom) for ip, phase in enumerate(structure.phases)
               for path, atom in zip(_atom_paths.bases(ip, phase.atoms), phase.atoms,
                                     strict=True) if atom.aniso is not None}
@@ -834,8 +890,8 @@ def _tensor_basis(phase: Phase, atom: Atom) -> np.ndarray:
         group, np.array([atom.x.value, atom.y.value, atom.z.value])))
 
 
-def _counts_carried(split: Mapping[str, tuple], source: Structure,
-                    structure: Structure) -> dict[str, tuple]:
+def _counts_carried(split: Mapping[str, tuple], source: Structure, structure: Structure,
+                    through: Mapping[str, str | None] | None = None) -> dict[str, tuple]:
     """The last answer's site counts for the sites ``structure`` took from it.
 
     ``split`` is that fit's (``Refinement._answer_split``) and ``source`` its
@@ -843,7 +899,7 @@ def _counts_carried(split: Mapping[str, tuple], source: Structure,
     fitted one by rounding, and a site further away is counted afresh: a
     narrow ``carry`` or the ``prepare`` hook put it there (WP-2418).
     """
-    atoms = atom_moves(source, structure)
+    atoms = atom_moves(source, structure, through=through)
     sites = {path: _site_of(phase, atom) for ip, phase in enumerate(structure.phases)
              for path, atom in zip(_atom_paths.bases(ip, phase.atoms), phase.atoms,
                                    strict=True)}
@@ -856,13 +912,14 @@ def _counts_carried(split: Mapping[str, tuple], source: Structure,
             and max(abs(a - b) for a, b in zip(here[:4], at[:4], strict=True)) <= _HELD_TOL}
 
 
-def _counts_began(ref: Refinement, declared: Structure) -> dict[str, tuple]:
+def _counts_began(ref: Refinement, declared: Structure,
+                  hooked: Mapping[str, str | None] | None = None) -> dict[str, tuple]:
     """Where ``declared`` states each site ``ref`` counts by the last answer.
 
     For the root of this pattern's history (``Refinement._where_counts_began``).
     A site declared where another count holds is left out.
     """
-    atoms = atom_moves(declared, ref.structure)
+    atoms = atom_moves(declared, ref.structure, through=hooked)
     fresh = [phase_orbit_split(p) for p in ref.structure.phases]
     kept = {_atom_paths.base(ip, phase.atoms, j): len(ops[0])
             for ip, (phase, splits) in enumerate(zip(ref.structure.phases,
@@ -878,12 +935,15 @@ def _counts_began(ref: Refinement, declared: Structure) -> dict[str, tuple]:
     return out
 
 
-def _bodies_began(ref: Refinement, declared: Structure) -> dict[tuple[int, int], RigidBody]:
+def _bodies_began(ref: Refinement, declared: Structure,
+                  hooked: Mapping[str, str | None] | None = None
+                  ) -> dict[tuple[int, int], RigidBody]:
     """``declared``'s pose of each body ``ref`` starts from on a symmetry element
     the declaration has it off, for the root of this pattern's history."""
     landed = body_sites_kept(ref.structure)
     out = {}
-    for (i, b), (io, bo) in (body_partners(declared, ref.structure) if landed else {}).items():
+    partners = body_partners(declared, ref.structure, hooked) if landed else {}
+    for (i, b), (io, bo) in partners.items():
         phase, was = ref.structure.phases[i], declared.phases[io]
         body, before = phase.rigid_bodies[b], was.rigid_bodies[bo]
         if (f"phases.{i}.rigid_bodies.{b}.origin" not in landed
@@ -945,10 +1005,14 @@ def _carry_into(structure: Structure, instrument: Instrument,
     # when its ``Refinement`` is built, so the last pattern's is not carried.
     # One the caller's ``constrain`` hook freed or set there is the caller's,
     # and carries as any other value does
-    certified = {f"phases.{ip}.lor_size"
-                 for ip, pair in enumerate(zip(structure.phases, source[0].phases))
-                 if all(p._own_width is not None and p._own_width.stands_on(p)
-                        for p in pair)}
+    back = getattr(source, "declared", None)
+    at = atom_moves(source[0], structure, placed=False, through=back)
+    sized = {renumber_path(f"phases.{ip}.lor_size", at)
+             for ip, p in enumerate(source[0].phases)
+             if p._own_width is not None and p._own_width.stands_on(p)}
+    certified = {path for ip, p in enumerate(structure.phases)
+                 if (path := f"phases.{ip}.lor_size") in sized
+                 and p._own_width is not None and p._own_width.stands_on(p)}
 
     def named(path: str) -> bool:
         return path not in certified and _carried(path, carry)
@@ -965,13 +1029,11 @@ def _carry_into(structure: Structure, instrument: Instrument,
             phase._own_width = None
     # a rigid body carries its record, the quaternion and the origin, never
     # its increment (WP-1805): the increment reads zero on a fresh table
-    orientations = {f"phases.{ip}.rigid_bodies.{b}": body.orientation
-                    for ip, phase in enumerate(source[0].phases)
-                    for b, body in enumerate(phase.rigid_bodies)}
+    bodies = {f"phases.{ip}.rigid_bodies.{b}": source[0].phases[io].rigid_bodies[bo]
+              for (ip, b), (io, bo) in body_partners(source[0], structure, back).items()}
+    orientations = {path: body.orientation for path, body in bodies.items()}
     # …and its torsions' angles, the same kind about one axis each (WP-1808)
-    torsions = {f"phases.{ip}.rigid_bodies.{b}": [t.angle for t in body.torsions]
-                for ip, phase in enumerate(source[0].phases)
-                for b, body in enumerate(phase.rigid_bodies)}
+    torsions = {path: [t.angle for t in body.torsions] for path, body in bodies.items()}
     displaced = table.displace_anchored_dofs(previous, named, orientations, torsions)
     # Hold everything, then read the affine map back: tied entries (crystal-
     # system cell ties, Wyckoff coordinate DOFs, site-symmetry ADP patterns)
@@ -1015,7 +1077,9 @@ def _with_site_fields(structure: Structure,
 
 
 def _constrain_in_declared_numbering(ref: Refinement, declared: Structure,
-                                     constrain, index: int) -> None:
+                                     constrain, index: int,
+                                     hooked_paths: Mapping[str, str | None] | None = None
+                                     ) -> None:
     """Run the ``constrain`` hook against the DOF numbering of the series' own structure.
 
     A hook is written once and names DOFs as the declared structure numbers
@@ -1061,7 +1125,7 @@ def _constrain_in_declared_numbering(ref: Refinement, declared: Structure,
     :func:`_reanchor_carried` settles where that starts.
     """
     declared = merge_site_twins(declared)
-    moves = numbering_moves(declared, ref.structure)
+    moves = numbering_moves(declared, ref.structure, placed=False, through=hooked_paths)
     if not moves:
         constrain(index, ref)
         return
@@ -1093,7 +1157,7 @@ def _constrain_in_declared_numbering(ref: Refinement, declared: Structure,
         if notes:
             said[site] = notes
     ref.structure = _with_site_fields(hooked, back)
-    ref._carry_twin_moves(numbering_moves(hooked, ref.structure), ref._twin_findings)
+    ref._carry_twin_moves(numbering_moves(hooked, ref.structure), ref._twin_findings, {})
     for site, notes in said.items():
         ref._say_on_site(site, notes, ref._twin_findings)
 
@@ -1277,7 +1341,8 @@ def _displaced_as_built(displaced: Sequence[str], moves) -> list[str]:
 
 def _reanchor_carried(ref: Refinement, displaced: Sequence[str],
                       source: tuple[Structure, Instrument],
-                      previous_vars: dict[str, float]) -> None:
+                      previous_vars: dict[str, float],
+                      hooked: Mapping[str, str | None] | None = None) -> None:
     """Keep a carried coordinate where it was when the hook ties its DOF.
 
     :func:`_carry_into`'s coordinate carry meets the ``constrain`` hook here.
@@ -1304,7 +1369,7 @@ def _reanchor_carried(ref: Refinement, displaced: Sequence[str],
     if not tied:
         return
     # on this pattern's own paths, as ``displaced`` already is (#1264)
-    absorbed = _values_onto(source, ref.structure)
+    absorbed = _values_onto(source, ref.structure, hooked, ref._entries_from_declared)
     absorbed.update({f"{VAR_PREFIX}{name}": value
                      for name, value in previous_vars.items()})
     table = ref._working_table()
@@ -1396,7 +1461,8 @@ def _carry_variables(ref: Refinement, previous: dict[str, float],
 def _keep_held_values(ref: Refinement, source: tuple[Structure, Instrument] | None,
                       source_vars: dict[str, float],
                       declared: tuple[Structure, Instrument],
-                      carry: Sequence[str]) -> None:
+                      carry: Sequence[str],
+                      hooked: Mapping[str, str | None] | None = None) -> None:
     """Give each path held on a cold fit the value ``source`` gave it (WP-2081).
 
     A hold fixes whatever value reaches the fit (``Refinement.hold``).  A warm
@@ -1429,9 +1495,10 @@ def _keep_held_values(ref: Refinement, source: tuple[Structure, Instrument] | No
         return
     anchored = table.anchored_dof_paths
     by_path = {e.path: e for e in table.entries}
-    kept = _values_onto(source, ref.structure) if source is not None else {}
+    entries = ref._entries_from_declared
+    kept = _values_onto(source, ref.structure, hooked, entries) if source is not None else {}
     kept.update({f"{VAR_PREFIX}{name}": v for name, v in source_vars.items()})
-    caller = _values_onto(declared, ref.structure)
+    caller = _values_onto(declared, ref.structure, hooked, entries)
     values: dict[str, float] = {}
     for path in sorted(holds):
         e = by_path.get(path)
@@ -1648,8 +1715,9 @@ def _floor_unsupported_moments(structure: Structure,
     return out, [path for path, *_rest in scales]
 
 
-def _started_at_floor(ref: Refinement, source: Structure,
-                      floored: Sequence[str]) -> list[str]:
+def _started_at_floor(ref: Refinement, source: tuple[Structure, Instrument],
+                      floored: Sequence[str],
+                      hooked: Mapping[str, str | None] | None = None) -> list[str]:
     """Which of ``source``'s ``floored`` moduli ``ref`` starts at the floor.
 
     A narrow ``carry``, a hook or a tie can put a modulus elsewhere, so the
@@ -1658,7 +1726,8 @@ def _started_at_floor(ref: Refinement, source: Structure,
     """
     if not floored:
         return []
-    atoms = atom_moves(source, ref.structure)
+    atoms = atom_moves(source[0], ref.structure, placed=False,
+                       through=_onto(source, hooked))
     start = {e.path: e.value for e in ref._working_table().entries}
     return [new for p in floored
             if (new := renumber_path(p, atoms)) in start
@@ -1785,6 +1854,8 @@ def _starting_fit(start: "Structure | Refinement", instrument: Instrument | None
                 f"{call} got a Refinement and an instrument. A Refinement brings "
                 "its own instrument: leave the argument out, or change it first "
                 "with ref.edit(instrument=...)")
+        # a tie follows no phase list changed in place, here as in a fit (WP-2429)
+        start._settle_phases()
         return start.structure, start.instrument, _constraints_of(start)
     if not isinstance(start, Structure):
         raise TypeError(
@@ -1821,7 +1892,9 @@ def _constraints_of(ref: Refinement) -> Callable[[int, Refinement], None] | None
     ``_apply_ties`` rebases the anchor on that, as a checkout does.  Their
     paths are ``ref``'s, so they are read onto the fit's own numbering first
     (``Refinement._carry_twin_moves``): a ``prepare`` that adds a phase ahead
-    of a tied one would otherwise tie the wrong pair.
+    of a tied one would otherwise tie the wrong pair.  So would one that puts a
+    background point or a component ahead of a tied one
+    (``Refinement._entries_from_declared``, WP-2439).
     """
     # the site counts of a reopened project are looked up with its pattern
     ref._settle_split(None if ref._project is None else ref._project.data)
@@ -1838,10 +1911,16 @@ def _constraints_of(ref: Refinement) -> Callable[[int, Refinement], None] | None
     told_on = ref.structure.model_copy(deep=True)
 
     def constrain(index: int, member: Refinement) -> None:
-        moves = numbering_moves(told_on, member.structure)
+        moves = numbering_moves(told_on, member.structure, placed=False,
+                                through=member._from_declared[0])
         member._variables = {n: v.model_copy(deep=True) for n, v in variables.items()}
         member._ties = {p: t.model_copy(deep=True) for p, t in ties.items()}
-        member._carry_twin_moves(moves, member._twin_findings)
+        for p, t in member._ties.items():
+            t._declared = f"the tie {p} = {t.describe()}"
+        member._carry_twin_moves(moves, member._twin_findings, {})
+        entries = member._entries_from_declared.named
+        if entries:
+            member._renumber_registers(lambda p: renumber_entry(p, entries), _NO_ENTRY)
         if counts:
             if member._answer_split is None:    # a warm start brings its own
                 member._answer_split = {now: at for p, at in counts.items()
@@ -2025,10 +2104,13 @@ class SequentialRefinement:
         self._backend = backend
         self._solver = solver
         stated = isinstance(structure, Structure)
+        told_ties = structure._ties if isinstance(structure, Refinement) else {}
         #: declares what the ``Refinement`` it starts from was told, on every
         #: pattern before the caller's own ``constrain`` (WP-2430)
         structure, instrument, self._told = _starting_fit(
             structure, instrument, "SequentialRefinement")
+        #: its ties, asked after each ``prepare`` whether what they name is still there
+        self._told_ties = {p: t.model_copy(deep=True) for p, t in told_ties.items()}
         # the caller's statement is judged once, here; each pattern's
         # ``Refinement`` is built from carried (refined) values and is not,
         # nor is one a ``Refinement`` already judged
@@ -2547,8 +2629,8 @@ class SequentialRefinement:
         # overwrote these attributes with the backward chain's partial state.
         self.results_ = results
         self.trees_ = trees
-        self._structures = [s for s, _ in models]
-        self._instruments = [i for _, i in models]
+        self._structures = [m[0] for m in models]
+        self._instruments = [m[1] for m in models]
         self.failures_ = failures
 
         # ``entries`` is in series order; the quarantine's successor is the
@@ -2991,6 +3073,8 @@ class SequentialRefinement:
             _into_series_numbering(entry, moves)
             entry.floored = [renumber_path(p, moves) or p for p in best_ref._floored]
             entry.held_values = _held_values(best_ref, moves)
+            entry.ties_and_restraints_dropped = [*best_ref._dropped,
+                                                 *best_ref._ties_not_applied()]
             entry.held_shift_over_esd = _held_shift_over_esd(best_ref, data, moves)
             if len(tried) > 1:
                 entry.rwp_warm = rwp_of.get(tried[0])
@@ -3008,7 +3092,10 @@ class SequentialRefinement:
             entries[k] = entry
             results[k] = best
             trees[k] = best_ref.history
-            models[k] = (best_ref.fitted_structure, best_ref.fitted_instrument)
+            models[k] = _Source(best_ref.fitted_structure, best_ref.fitted_instrument,
+                                getattr(best_ref, "_from_declared", (None, None))[1],
+                                getattr(best_ref, "_entries_from_declared",
+                                        HookedEntries()))
             # Quarantine (WP-1051): a fit still rejected after its last rung is
             # reported — the pattern was measured — but it is neither a
             # starting point nor a scale, so the chain steps over it.  Its
@@ -3061,7 +3148,7 @@ class SequentialRefinement:
                     carried,
                     [r.model_copy(update={"path": own.get(r.path, r.path)})
                      for r in entry.magnetic])
-                previous = (carried, models[k][1])
+                previous = models[k]._replace(structure=carried)
                 previous_split = getattr(best_ref, "_answer_split", None)
                 # the register, never ``StageResult.tied``: a kept Le Bail
                 # pass after the first found the tie standing and records none
@@ -3152,21 +3239,29 @@ class SequentialRefinement:
         """
         structure = self.structure.model_copy(deep=True)
         instrument = self.instrument.model_copy(deep=True)
+        dropped: list[str] = []
         displaced: list[str] = []
         opened: dict[str, tuple[float, float]] = {}
+        # the declared paths in this pattern's structure and back, past ``prepare``
+        hooked = unhooked = None
+        entries = HookedEntries()
         if previous is not None:
             displaced = _carry_into(structure, instrument, previous, self.carry,
                                     opened)
             keep_landed_tensors(structure)
-            carry_body_sites(previous[0], structure, _HELD_TOL)
+            carry_body_sites(previous[0], structure, _HELD_TOL,
+                             getattr(previous, "declared", None))
         if prepare is not None:
             # the images are judged against the warm start, so a site the
             # previous fit landed on a mirror is not blamed on the hook
             warm = structure.model_copy(deep=True)
+            handed = [(p, list(p.atoms)) for p in structure.phases]
             warm_instrument = instrument.model_copy(deep=True)
+            lists = instrument_lists(instrument)
             prepare(index, data, structure, instrument)
             _refuse_duplicate_names(
                 structure, f"pattern {index} ({label!r}), after prepare")
+            hooked, unhooked = value_moves(warm, structure, handed)
             # the hook edits a copy of the declared structure, whose restraints
             # still name its atoms as declared (WP-2140), at the warm values, so
             # it is compared with those: an atom it renamed is otherwise
@@ -3174,11 +3269,20 @@ class SequentialRefinement:
             # no pattern, so a hook that does this to every pattern warns once
             # and then the checks a list changed in place skipped, as
             # ``Refinement.edit`` runs them, so a broken hook is named here
-            carry_displacement_fix(warm, structure)
+            carry_displacement_fix(warm, structure, hooked)
+            entries = HookedEntries(entry_moves(
+                warm, structure, warm_instrument, instrument, handed=lists)
+                ).then(lists, instrument_lists(instrument), replaced=True)
             try:
+                unplaced = unplaced_items(warm, structure) if self._told_ties else {}
+                for path, spec in self._told_ties.items():
+                    refuse_unplaced(unplaced, [path, *spec.sources],
+                                    f"the tie {path} = {spec.describe()}")
+                    entries.named.refuse(
+                        [renumber_path(p, hooked) or "" for p in (path, *spec.sources)],
+                        "untie it on the Refinement the series starts from")
                 structure, dropped, followed = carry_restraints(
-                    warm, structure,
-                    entry_moves(warm, structure, warm_instrument, instrument))
+                    warm, structure, entries.named)
                 structure._check_atom_references()
                 moved = restraint_images_moved(warm, structure)
                 if moved:
@@ -3196,12 +3300,16 @@ class SequentialRefinement:
             ref = Refinement(structure, instrument, backend=self._backend,
                              solver=self._solver,
                              history=self._history_spec(label + history_suffix))
+        ref._from_declared = (hooked, unhooked)
+        ref._entries_from_declared = entries
+        ref._dropped = list(dropped)
         if previous is not None and previous_split:
-            ref._answer_split = _counts_carried(previous_split, previous[0], ref.structure)
-            ref._sites_began = _counts_began(ref, self.structure)
-        ref._bodies_began = _bodies_began(ref, self.structure)
+            ref._answer_split = _counts_carried(previous_split, previous[0], ref.structure,
+                                                _onto(previous, hooked))
+            ref._sites_began = _counts_began(ref, self.structure, hooked)
+        ref._bodies_began = _bodies_began(ref, self.structure, hooked)
         # in the atom numbering ``ref`` was built with, as its table reads it
-        moves = numbering_moves(self.structure, ref.structure)
+        moves = numbering_moves(self.structure, ref.structure, placed=False, through=hooked)
         ref._opened_limits = {new: lim for p, lim in opened.items()
                               if (new := moves.renumber(p)) is not None}
         # A tie never crosses a pattern, and this pattern's own stage makes it
@@ -3239,26 +3347,39 @@ class SequentialRefinement:
             # which for an extraction is most of what there is to learn.  This
             # is the same channel a checkout uses to restore a node's
             # ReflectionState, matched by hkl at the first stage's compile.
-            ref._pending_reflections = [r.model_copy(deep=True)
-                                        for r in previous_hkl]
+            ref._pending_reflections = _on_their_phases(
+                previous_hkl, _phases_onto(previous, ref.structure, hooked), ref.structure)
         if constrain is not None:
             # ``displaced`` reads the declared numbering and ``ref`` the built
             # one, which the warm start's merge (or a site leaving its
             # position) renumbered; read before the hook, whose ties follow
             # the build
-            displaced = _displaced_as_built(
-                displaced, numbering_moves(self.structure, ref.structure))
-            _constrain_in_declared_numbering(ref, self.structure, constrain, index)
+            displaced = _displaced_as_built(displaced, moves)
+            if hooked is not None:
+                built = ref.structure.model_copy(deep=True)
+                handed = [(p, list(p.atoms)) for p in ref.structure.phases]
+            lists = instrument_lists(ref.instrument)
+            _constrain_in_declared_numbering(ref, self.structure, constrain, index, hooked)
+            # this hook may edit the instrument too
+            ref._entries_from_declared = entries.then(lists, instrument_lists(ref.instrument))
+            if hooked is not None:
+                # this hook may edit the structure too
+                there, back = value_moves(built, ref.structure, handed)
+                hooked = {p: None if q is None else renumber_path(q, there)
+                          for p, q in hooked.items()}
+                unhooked = {p: None if q is None else unhooked.get(q)
+                            for p, q in back.items()}
+                ref._from_declared = (hooked, unhooked)
             if previous is not None:
-                _reanchor_carried(ref, displaced, previous, previous_vars or {})
+                _reanchor_carried(ref, displaced, previous, previous_vars or {}, hooked)
             if hold_source is not None or hold_vars:
                 _keep_held_values(ref, hold_source, hold_vars or {},
-                                  (self.structure, self.instrument), self.carry)
+                                  (self.structure, self.instrument), self.carry, hooked)
         _carry_variables(ref, previous_vars or {}, self.carry)
         # what a phase this pattern cannot see hands on (_unseen_as_handed_in)
         ref._handed_in = ref.structure.model_copy(deep=True)
         # a cold fit has no ``previous`` and starts nothing at the floor
-        ref._floored = (_started_at_floor(ref, previous[0], floored)
+        ref._floored = (_started_at_floor(ref, previous, floored, hooked)
                         if previous is not None else [])
         if isinstance(plan, _FlagPlan):
             # outside the guard below: a setting nobody made is the caller's

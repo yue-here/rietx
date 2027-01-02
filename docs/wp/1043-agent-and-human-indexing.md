@@ -327,6 +327,9 @@ truth **nowhere**: first-rank 8/8 at k = 6, 0/8 at 18).
       inputs: a floored or pattern-owned background, the peak list's measured
       width) is recorded, not landed — it re-measures every
       `predicted_but_absent` count in the tree and is follow-on work.
+      **Corrected 2027-01-01 (#1552)**: most of that negative background was the Le
+      Bail extraction dropping the counts below it. With them kept the mean
+      is +7.8 (the true cell's 15.2), and the rival's own fit still reads only 3 of 163 absent.
 - [x] Re-measure the fluorite row: it currently asserts an abstention that this WP
       makes wrong. It should assert that a short clean list is **searched, ranked
       by the reduced panel and reported unscored**, and that the certified cell

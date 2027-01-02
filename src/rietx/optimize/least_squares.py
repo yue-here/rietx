@@ -309,6 +309,10 @@ class LSQOutcome:
     #: ended the solve against the reported esd.  ``None`` where the test did not run: no
     #: ``shift_tol``, ``solver="trf"``, or no iteration.
     shift_over_esd: float | None = None
+    #: how far the step :attr:`shift_over_esd` was read on is predicted to
+    #: lower χ², as a fraction of it (:attr:`.lm.LMOutcome.gauss_newton_fall`,
+    #: #2721).  ``None`` where that is.
+    predicted_chi2_reduction: float | None = None
     #: trial cells refused as degenerate on *either* evaluation path (see
     #: ``crystallography.lattice.DegenerateCellError``, issue #283) rather
     #: than warning about and returning NaN.  ``Cell``'s six parameters
@@ -4995,7 +4999,7 @@ def _tracked(residual, tracker: _StepTracker, events, stage: str, table,
 def _lm_outcome(residual, jacobian, x0, lo, hi, *, max_nfev, ftol,
                 inequalities, events, stage: str, track=None, table=None,
                 normal_equations=None, cancel=None, preview=None, shift_tol=None,
-                profile_stop=None):
+                fall_tol=None, profile_stop=None):
     """Run the bounded-LM driver, adapted to the scipy result shape.
 
     The two drivers are kept interchangeable at exactly this point: everything
@@ -5016,7 +5020,8 @@ def _lm_outcome(residual, jacobian, x0, lo, hi, *, max_nfev, ftol,
     ``normal_equations`` is the driver's own (:func:`.lm.minimize`), and
     ``cancel`` is also read inside each step's bounded solve.  ``preview`` is
     :func:`_tracked`'s, fed the residual the driver hands ``on_trial``.
-    ``shift_tol`` is the driver's shift test (WP-2317), ``None`` for none, and
+    ``shift_tol`` is the driver's shift test (WP-2317), ``None`` for none,
+    ``fall_tol`` the predicted fall in χ² that holds it back (#2721), and
     ``profile_stop`` a profile refit's (:class:`~.lm.ProfileStop`).
     """
     from . import lm as lm_mod
@@ -5046,7 +5051,8 @@ def _lm_outcome(residual, jacobian, x0, lo, hi, *, max_nfev, ftol,
                            normal_equations=normal_equations,
                            check=(None if cancel is None
                                   else _cancel_check(cancel, stage)),
-                           shift_tol=shift_tol, profile_stop=profile_stop)
+                           shift_tol=shift_tol, fall_tol=fall_tol,
+                           profile_stop=profile_stop)
 
 
 class _StepTracker:
@@ -5408,6 +5414,7 @@ def _drive_single(model: CompiledModel, table: ParameterTable, residual, jacobia
                   n_aux: int, max_nfev: int, ftol: float, events, stage: str,
                   tracker, backend: str, solver: str, cancel=None, preview=None,
                   shift_tol: float | None = None,
+                  fall_tol: float | None = None,
                   profile_stop: "lm_mod.ProfileStop | None" = None):
     """One driver run of :func:`run_least_squares`, either driver's result
     shape; a function of its own so that one ``try`` covers both drivers
@@ -5435,7 +5442,7 @@ def _drive_single(model: CompiledModel, table: ParameterTable, residual, jacobia
                           ftol=ftol, inequalities=ineqs, events=events, stage=stage,
                           track=tracker, table=table,
                           normal_equations=normal_equations, cancel=cancel,
-                          preview=preview, shift_tol=shift_tol,
+                          preview=preview, shift_tol=shift_tol, fall_tol=fall_tol,
                           profile_stop=(None if profile_stop is None else
                                         replace(profile_stop, n_data=model.n_points)))
     else:
@@ -5454,6 +5461,7 @@ def run_least_squares(model: CompiledModel, table: ParameterTable,
                       cancel=None,
                       background_esd: bool = True,
                       shift_tol: float | None = None,
+                      fall_tol: float | None = None,
                       profile_stop: "lm_mod.ProfileStop | None" = None
                       ) -> LSQOutcome:
     """Solve one stage.  ``cancel`` — a :class:`~.cancel.CancelToken`, read
@@ -5463,7 +5471,9 @@ def run_least_squares(model: CompiledModel, table: ParameterTable,
     ``shift_tol`` stops the default driver once no free parameter's undamped
     step is that many of its esds (WP-2317; :func:`.lm._max_shift_over_esd`).
     ``None``, the default here, stops on ``ftol`` alone, and ``solver="trf"``
-    has no such test.  ``profile_stop`` is a profile refit's stop on χ²
+    has no such test.  ``fall_tol`` holds that stop back while the same step
+    is predicted to lower χ² by more than this fraction of it (#2721;
+    :func:`.lm.minimize`).  ``profile_stop`` is a profile refit's stop on χ²
     (:class:`~.lm.ProfileStop`), the default driver's too.  ``background_esd`` asks for
     :attr:`LSQOutcome.background_esd` on a Pawley solve; ``refine`` asks
     only on a plan's last stage, whose solve a result is built from, since
@@ -5567,7 +5577,7 @@ def run_least_squares(model: CompiledModel, table: ParameterTable,
                             ftol=ftol, events=events, stage=stage,
                             tracker=tracker, backend=backend, solver=solver,
                             cancel=cancel, preview=preview, shift_tol=shift_tol,
-                            profile_stop=profile_stop)
+                            fall_tol=fall_tol, profile_stop=profile_stop)
     except _NonFiniteJacobian as stop:
         return stopped("jacobian", stop.columns)
     if solver == "lm":
@@ -5575,8 +5585,9 @@ def run_least_squares(model: CompiledModel, table: ParameterTable,
     status = "converged" if res.status > 0 else ("max_iter" if res.status == 0 else "diverged")
     termination = (res.termination if solver == "lm"
                    else _TRF_TERMINATION.get(res.status, str(res.status)))
-    shift_reading = (getattr(res, "gauss_newton_shift", None) if solver == "lm"
-                     else None)
+    # trf runs no such test, and its result has neither reading
+    shift_reading = getattr(res, "gauss_newton_shift", None)
+    fall_reading = getattr(res, "gauss_newton_fall", None)
 
     # esds from the *full* augmented covariance (table ↔ intensity correlation
     # feeds the table esds too), then split: table columns stay in the outcome,
@@ -5609,6 +5620,7 @@ def run_least_squares(model: CompiledModel, table: ParameterTable,
                           table, _final_step(tracker, res), unc.stderr_full,
                           unc.correlation, n_table),
                       termination=termination, shift_over_esd=shift_reading,
+                      predicted_chi2_reduction=fall_reading,
                       n_degenerate_cell_probes=cell_guard.n_degenerate,
                       n_lapack_fallbacks=lapack.retries() - lapack_start,
                       covariance_error=unc.covariance_error,
@@ -6102,6 +6114,7 @@ def run_multi_least_squares(models: list[CompiledModel],
                             events=None, stage: str = "",
                             cancel=None,
                             shift_tol: float | None = None,
+                            fall_tol: float | None = None,
                             profile_stop: "lm_mod.ProfileStop | None" = None
                             ) -> LSQOutcome:
     """Joint solve of several patterns stacked into one residual (WP-0308).
@@ -6266,7 +6279,7 @@ def run_multi_least_squares(models: list[CompiledModel],
                                       mtable, x0[:n_table], lo[:n_table],
                                       hi[:n_table]), n_aux),
                               events=events, stage=stage, track=tracker, table=mtable,
-                              cancel=cancel, shift_tol=shift_tol,
+                              cancel=cancel, shift_tol=shift_tol, fall_tol=fall_tol,
                               profile_stop=(None if profile_stop is None else
                                             replace(profile_stop, n_data=n_data_total)))
         else:
@@ -6279,8 +6292,9 @@ def run_multi_least_squares(models: list[CompiledModel],
     status = "converged" if res.status > 0 else ("max_iter" if res.status == 0 else "diverged")
     termination = (res.termination if solver == "lm"
                    else _TRF_TERMINATION.get(res.status, str(res.status)))
-    shift_reading = (getattr(res, "gauss_newton_shift", None) if solver == "lm"
-                     else None)
+    # trf runs no such test, and its result has neither reading
+    shift_reading = getattr(res, "gauss_newton_shift", None)
+    fall_reading = getattr(res, "gauss_newton_fall", None)
 
     # √w_h on each data row, which the Bérar-Lelann factor is read without;
     # ``None`` at unit weights, where the solve's rows are Δ/σ already
@@ -6360,6 +6374,7 @@ def run_multi_least_squares(models: list[CompiledModel],
                       max_shift_over_esd=_final_shift_over_esd_multi(
                           mtable, _final_step(tracker, res), stderr, corr),
                       termination=termination, shift_over_esd=shift_reading,
+                      predicted_chi2_reduction=fall_reading,
                       n_degenerate_cell_probes=cell_guard.n_degenerate,
                       n_lapack_fallbacks=lapack.retries() - lapack_start,
                       covariance_error=covariance_error,

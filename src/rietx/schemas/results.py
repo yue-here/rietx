@@ -2575,6 +2575,22 @@ class StageResult(Base):
     #: before the field.  Writers: the three runners that build a
     #: ``StageResult``, copied from ``LSQOutcome.shift_over_esd``.
     shift_over_esd: float | None = None
+    #: how far the undamped step :attr:`shift_over_esd` was read on is
+    #: predicted to lower χ², as a fraction of it (#2721,
+    #: ``optimize.lm._predicted_fall``).  The shift test does not stop a stage
+    #: while this is over ``schemas.plan.PREDICTED_CHI2_REDUCTION_TOL``, 1 %: on
+    #: correlated parameters every single shift can be small against its esd
+    #: while the step they make together still lowers χ² a lot.  The χ² is
+    #: every row the solver minimises, restraint and penalty rows included,
+    #: and the fall is the linear model's.  What a fall left behind does to an
+    #: esd is measured at that constant.  Read at the point the
+    #: stage ended on where ``termination`` is ``shift_over_esd``; a stage the
+    #: ftol or the budget ended may have stepped once more since, and then the
+    #: reading is of the point before.  ``cost_initial`` and ``cost_final`` say
+    #: what the stage gained.  ``None`` wherever ``shift_over_esd`` is, and in
+    #: a result stored before the field.  Writers: that field's, copied from
+    #: ``LSQOutcome.predicted_chi2_reduction``.
+    predicted_chi2_reduction: float | None = None
     #: the fraction of each peak's area this stage's windows dropped, or
     #: ``None`` for ``forward.WINDOW_AREA_TOL`` — what every declared stage
     #: takes.  A plan's closing stage runs at ``closing_window_tol`` (WP-2002,
@@ -2679,7 +2695,8 @@ class StageResult(Base):
     #: resolve), ``slow_descent`` (``optimize.lm.SLOW_DESCENT_ESD``: at its
     #: last rate another 300 evaluations would have lowered χ² by less than
     #: one esd's worth), ``shift_over_esd`` (no free parameter's undamped
-    #: shift reached :attr:`shift_over_esd_tol` of its esd, WP-2317) and
+    #: shift reached :attr:`shift_over_esd_tol` of its esd, and
+    #: :attr:`predicted_chi2_reduction` was within its limit, WP-2317) and
     #: ``max_nfev`` (the budget ran out).  A profile's refit also writes
     #: ``chi2_fall`` and ``chi2_out_of_reach`` (``optimize.lm.ProfileStop``);
     #: no fit does, and ``FractionProfilePoint.status`` shows the second.
@@ -2918,7 +2935,7 @@ class StageResult(Base):
     #: itself starts an FCJ axial ratio the stage newly frees on zero at
     #: :data:`~rietx.model.forward.AXIAL_SL_START` (S/L) or
     #: :data:`~rietx.model.forward.AXIAL_HL_START` (H/L), never at its
-    #: partner's value, and a tied pair at the smaller of the two
+    #: partner's value, and a tied pair at the mean of the two
     #: (:func:`~rietx.model.forward.apertures_to_lift`, WP-1955), both less
     #: where the pattern's peaks are too narrow or too low for that tail
     #: (:func:`~rietx.model.forward.axial_start_scale`, WP-2012), on every

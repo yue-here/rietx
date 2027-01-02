@@ -66,6 +66,7 @@ vi.mock("./rxplot.mjs", async (original) => ({
 
 import Background from "./Background.svelte";
 import { emptyView, type PeakView } from "../lib/peakpins";
+import { curveColors } from "../lib/plot";
 import { GUARD } from "../test-guard";
 import Peaks from "./Peaks.svelte";
 
@@ -267,6 +268,34 @@ describe("the Peaks graph (rows 59-62)", () => {
     await settle(() => document.querySelectorAll("figure").length > 0);
     expect(titleText()).toBe("Preview, not refined Rwp 30.01 %, last fit 9.28 %");
     expect(document.querySelector(".gtitle b.pv")).not.toBeNull();
+  });
+
+  it("draws an agent's running fit under everything and a compared step over it, in both views", async () => {
+    // the strokes the last window was last drawn with, in order: jsdom has no canvas or layout
+    let strokes: string[] = [], dash: number[] = [];
+    const ink = curveColors(() => ""), name = (c: string) => Object.entries(ink).find(([, v]) => v === c)![0];
+    const pen: any = new Proxy({}, { get: (own: any, k: string) => own[k] ?? (() => {}) });
+    pen.clearRect = () => { strokes = []; };
+    pen.setLineDash = (d: number[]) => { dash = d; };
+    pen.stroke = () => strokes.push(name(pen.strokeStyle) + (dash.length ? " dashed" : ""));
+    const canvas = HTMLCanvasElement.prototype;
+    const spies = [vi.spyOn(canvas, "getContext").mockReturnValue(pen),
+                   vi.spyOn(canvas, "clientWidth", "get").mockReturnValue(300),
+                   vi.spyOn(canvas, "clientHeight", "get").mockReturnValue(200)];
+    try {
+      const { two_theta: tt, y_calc: y, y_background: bkg, delta } = payload.arrays, drawn = { tt, y, bkg, delta };
+      app = mount(Peaks, { target: document.body, props: {
+        overlays: [{ drawn, dashed: false }, { drawn, dashed: true }] } });
+      await settle(() => strokes.length > 0);
+      expect(strokes).toEqual(["compare dashed", "obs", "calc", "compare", "compare dashed", "diff", "compare"]);
+      strokes = [];
+      [...document.querySelectorAll<HTMLButtonElement>('[aria-label="Draw"] button')]
+        .find((b) => b.textContent === "Peak shape alone")!.click();
+      await settle(() => strokes.length > 0);
+      expect(strokes).toEqual(["compare dashed", "calc", "compare"]);
+    } finally {
+      spies.forEach((s) => s.mockRestore());
+    }
   });
 
   it("has a one-line empty state before a fit", async () => {

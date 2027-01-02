@@ -1153,7 +1153,8 @@ class ExpressionRestraint(Base):
 #: The write-back stores what the map computed, so a fitted model drifts by
 #: roundoff only (≤ 1e-14 Å measured); anything past this is an edit of an atom
 #: the body owns, which is the body's to make (``crystallography.bodies.
-#: place_body_atoms``).
+#: place_body_atoms``).  ``crystallography.riding.set_riding_lengths`` reads a
+#: point another line places as moved past the same distance.
 RIGID_BODY_DRIFT_TOL = 1e-6
 
 #: The default box on each component of a body's rotation increment (rad).  The
@@ -3756,6 +3757,11 @@ class Structure(Base):
     """
 
     phases: list[Phase]
+    # Old index to new of every phase an edit keeps, renamed ones included.
+    # ``Refinement.edit`` writes it on its own copy
+    # (``crystallography.twins.state_renames``) and takes it off once the edit is
+    # taken.  Private, as ``Phase._atoms_renamed`` is (WP-2429).
+    _phases_matched: dict[int, int] | None = PrivateAttr(default=None)
 
     @field_serializer("phases", mode="wrap")
     def _dump_phases(self, phases, handler):

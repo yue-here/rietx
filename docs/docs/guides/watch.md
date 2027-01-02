@@ -1,7 +1,7 @@
 (guide-watch)=
 # How to watch or stop a running fit
 
-Run `rietx watch` in the directory the fit was started from, and it lists every recorded run, plots the one you pick and gives a running fit a stop button.
+Run `rietx watch` in the directory the fit was started from, and it lists the recorded runs, plots the one you pick and gives a running fit a stop button.
 
 Every fit records itself without being asked, so this works for a fit started from a script, a notebook or an agent.
 To stop a fit from your own code instead, pass it a `CancelToken`.
@@ -73,8 +73,22 @@ $ rietx gui --watch .
 ```
 
 Give `--watch` a folder in place of a project, and the window follows the newest run recorded there.
-It finds the runs a fit leaves in `.rietx/runs/` when it is started from that folder.
-A fit started with `telemetry=` writes into that folder instead, and the window reads runs there too.
+It reads the runs in the folder itself, where a fit started with `telemetry=` writes them.
+It also reads `.rietx/runs/` in it, where a fit started from that folder leaves them, and the `live/` folder of each project directly inside it.
+It looks no deeper.
+
+The folder button at the left of the top bar lists those runs, the newest first.
+A run in progress shows its stage and the number of stages, as in `fitting 2/6`, and a series shows its pattern.
+A finished fit shows its last Rwp, and a finished series the number of its patterns.
+Other rows say `stopping`, `stopped`, `failed`, or `unfinished` for a run whose process ended without finishing it.
+The tooltip gives the whole name, when the run started and the project it belongs to.
+Name each run with `label=`.
+A run without one is listed by the time it started, after its project's name if it has one.
+The list holds the newest 500 runs, and says how many older ones it leaves out.
+
+A click on a row shows that run and stays with it while others start.
+The top bar then counts the new runs, and `Back to live` follows the newest again.
+`Stop` asks first, then stops the run on screen and no other.
 
 A series opens on the Series workflow's own graphs.
 `Patterns` lists each file, its place in the order and its axis value, with the script that gave them.

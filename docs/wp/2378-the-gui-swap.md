@@ -137,11 +137,14 @@ No flag, threshold or automatic action. The inventory walk is a test.
 - **Where the browser tests run, proposed 2026-12-23 and not built.** No CI job installs a
   browser, so all 27 files skip there. The proposal and its cost are in the handover entry of
   2026-12-23. The maintainer's word starts it.
-- **On the Peaks graph, `Peak shape alone` drops the compared fit without a word (2026-12-29, from
-  WP-2434).** That view draws each fit over its own background, and `Overlay` in `next/history.ts`
-  carries none, so `Peaks.svelte` skips the other fit. A compared step's payload has `y_background`:
-  keep it on `Overlay` and `Drawn`, draw `netCurve` of the two, and widen `shapeRange`. An agent's
-  running fit sends no background, so it needs a field on the server. No other WP owns it.
+- **A library block can still lose an edit's warning (2027-01-01).** Scipy warns of a pick with no width
+  or prominence. `indexing/peaks.py:_census`, `background/diagnostics.py:_median_steps_per_fwhm`
+  and two places in `report/layer0.py` hide that with `warnings.catch_warnings()`, which changes
+  the whole process. Where one of them overlaps an edit on another thread, the filters are left
+  changed. The handover entry of 2027-01-01 has the rate. Python 3.14 can keep the filters to one thread
+  (`-X context_aware_warnings`). Before that, the four calls would have to avoid the warning itself.
+- **An agent's running fit lay over the last fit on the Peaks graph (2027-01-01). Built the same
+  day** (branch `live-fit-under-0101`): it is drawn first, as on the Pattern graph.
 - **The instrument menu is built (2026-12-30, PR #2746).** The instrument band's `⋯` gives surface
   roughness, a broad background peak and an extra peak. The handover entry of that day has where it
   differs from the drawing.
@@ -718,6 +721,87 @@ npm --prefix gui test && npm --prefix gui run check
 - Issue #1667 item 1.
 
 ## Handover log
+
+- **2027-01-01** (ghostshift runner, branch `live-fit-under-0101`) — On the Peaks graph, an agent's
+  running fit is now drawn under the last fit, as it already was on the Pattern graph. Both of the graph's
+  views drew it over.
+
+  *Done.* `Peaks.svelte` has one drawing function for both views. It draws the dashed fit before the
+  observed points, and its residual before the last fit's. A compared step is still drawn last. The
+  manual already said "drawn under yours", so no page changed.
+
+  *Measured.* A browser test follows a real fit in an agent's copy with a step compared at the same
+  time, and reads the order of the strokes on each canvas. On main it passes on the Pattern graph and
+  fails on the Peaks graph. It passes on both now. A vitest holds the same order in both views.
+
+  *Settled by Claude* under `gui/STYLE.md` § Plots, checked blind by `decision-check`: the running fit
+  lies under. That check did not ask about the observed points. It lies under them too, because the
+  Pattern graph draws it there.
+
+  *Left alone.* With a preview and a compared step both drawn, the Peaks graph puts the compared step
+  on top and the Pattern graph puts the preview on top. The rule does not say which. A person's own
+  running fit is not drawn live on any graph (WP-2434).
+
+  *Review.* `/code-review medium` found nothing. *Generality.* No heuristic was added and `_audit.py` is
+  unchanged.
+
+  *Gates.* Windows 11, Python 3.12, `[dev]` with playwright, four workers. The GUI, browser, manual and
+  docs test files give 1895 passed, 1 failed and 11 skipped. The failure was
+  `test_refused_occlusion_maps_are_said_and_asked_for_again`, which compares two pictures of the 3D
+  viewer byte for byte. Its file run alone failed twice in two on main's build and passed twice in two on
+  this one, so it fails now and then on this machine without this change. It is not fixed here. The full
+  suite did not run, since only the page changed. Vitest gives 1549 passed. Svelte-check, ruff and Vale report no
+  errors. The new browser test takes about 14 s with its fixture.
+
+  *Next.* Nothing from this entry.
+
+- **2027-01-01** (ghostshift runner, branch `wp2378-peaks-compared-fit`) — On the Peaks graph,
+  `Peak shape alone` now draws a compared step beside the last fit, each over its own background.
+  Before, it drew the last fit alone while History still showed `Compare` pressed. An agent's running
+  fit had the same gap. Computing a curve also no longer switches off python's warnings for the whole
+  server, so an edit made meanwhile keeps its sentence in the Console.
+
+  *Done.*
+  1. **The compared fit** (`36fbb185f5`). The note in § Inherited was wrong on one point: neither
+     route sent a background. `GET /api/history/curves` and `GET /api/agent/live` now send
+     `y_background`. `Peaks.svelte` draws both views from one list, so the line, its colour and its
+     dash are those of `Data and model`. `shapeRange` holds the other fit as `windowRange` does.
+     The Peaks graph has no key in either view, and none was added.
+  2. **The warnings** (`3eda73d75a`, `d139709232`). Five places in `session.py` and `watching.py` hid
+     python's warnings on a server thread without `_WARNINGS_STATE`. They hide nothing now. A
+     comment at the lock says why a curve takes no lock.
+
+  *Measured.* All on Windows, with the fluorapatite example.
+  - Two browser tests failed before and pass now. One compares a step 1.6 times as tall. The other
+    follows an agent's running fit.
+  - With real timings and nothing patched, 9 of 200 edits sent near the end of an esd computation
+    left python ignoring every later warning. In a test where the curve ends during the edit, the
+    Console lost the sentence.
+  - Over the GUI tests the five places ran 748 times and hid no warning of rietx's.
+  - An edit takes 0.03 s and a fit 0.33 s while a curve is held open for 3 s, so neither waits for it.
+  - The library's own blocks inside a drawing are left (§ Inherited). They last 0.15 ms of its 260 ms.
+    In four runs of 200 edits aimed anywhere in the computation, they left the filters changed 3
+    times in 800. The old code did so 15 times in 600.
+
+  *Settled by Claude*, checked blind by `decision-check`. The five silences are deleted. The first build
+  kept them in one shared block that took the lock only at its two ends. The check preferred deleting
+  them, unless a stored step with a stale hold or tie filled the terminal. Neither does: a stale hold
+  draws without a word, and a stale tie is refused. So its answer was adopted. Holding the lock for a whole
+  computation was the third option, and it makes an edit wait.
+
+  *Review.* `/code-review high --fix` found nothing to fix. It read the tree before the silences were
+  deleted, and was told of that change.
+
+  *Generality.* No heuristic was added and `_audit.py` is unchanged.
+
+  *Gates.* Windows 11, Python 3.12, `[dev]` with playwright. The fast suite gives 30597 passed, 1 failed,
+  642 skipped and 30 xfailed, with 582 of the passes in browser files. The failure was a manual page 92
+  characters over its cap. The page was cut after the run and the manual's tests pass. The added tests
+  take 3.3 s together.
+  Vitest gives 1545 passed. Svelte-check and ruff are clean.
+
+  *Next.* The two notes this entry adds to § Inherited. Then where the browser tests run, which waits
+  on the maintainer's word.
 
 - **2026-12-30** (ghostshift runner, branch `wp2378-recorded-faults`) — Seven faults recorded here
   without an owner are fixed. One could change a fit without a word. Deleting a background peak, an

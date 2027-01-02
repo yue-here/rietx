@@ -21,23 +21,27 @@ it: it takes no claim, and it works whoever holds one.
 
 **A folder can be watched too**, for work that keeps no project: an agent's
 series, a batch, a joint fit.  The window then follows the newest run recorded
-there.  A series is drawn on the Series workflow's graphs from the files it
-leaves (:mod:`.watchedseries`), in a project as in a folder.  Any other run is
-its title, its state and its last curve.
+there, or in a project directly inside it.  A series is drawn on the Series
+workflow's graphs from the files it leaves (:mod:`.watchedseries`), in a project
+as in a folder.  Any other run is its title, its state and its last curve.
 
 **Looking has a place of its own.**  The *live* node is the project's head,
 which the agent moves.  The *shown* node is the one this window draws.  It
 follows the live one until the person picks another, and follows again on
-request.  Every other route answers for the shown node.
+request.  Every other route answers for the shown node.  In a folder the same
+holds of runs: :meth:`WatchSession.run_list` gives them and
+:meth:`WatchSession.show` picks one (WP-2438).
 """
 
 from __future__ import annotations
 
 import calendar
+import copy
 import json
+import math
+import os
 import threading
 import time
-import warnings
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -49,6 +53,7 @@ from ..project import HISTORY_FILE, LIVE_DIR, PROJECT_JSON, Project
 from ..viz.packed import Packed
 from ..viz.series_files import SeriesFiles, files_of
 from . import watchedseries
+from .projectlist import _progress
 from .runreader import RunReader
 from .session import EVENT_RING, GuiError, GuiSession, _idle_run
 
@@ -113,7 +118,7 @@ class WatchSession(GuiSession):
                        and not (self.path / PROJECT_JSON).is_file())
         #: the place of each stage that has ended, by run and then by name
         self._stage_ends: dict[Path, dict[str, int]] = {}
-        self._stage_at = 1
+        self._stage_at: dict[Path, int] = {}
         #: the files of the series in view, and the last curve any run recorded
         self._series_files: SeriesFiles | None = None
         self._snapshot: tuple[tuple | None, dict | None] = (None, None)
@@ -147,6 +152,12 @@ class WatchSession(GuiSession):
         #: where each run told of has been read to, as ``(offset, inode)``
         self._tails: dict[Path, tuple[int, int | None]] = {}
         self._run_says: dict | None = None
+        #: in a folder, the run the person picked, or ``None`` while the window
+        #: follows, and the runs there were when it last followed
+        self._picked_run: Path | None = None
+        self._followed: frozenset[Path] = frozenset()
+        #: the records :meth:`_recorded` has read, by run
+        self._run_cache: dict = {}
         self.poll()
         self._stop = threading.Event()
         if poll is not None:
@@ -184,10 +195,8 @@ class WatchSession(GuiSession):
         """Open the project again and stand at the shown node."""
         started = time.monotonic()
         try:
-            with warnings.catch_warnings():
-                warnings.simplefilter("ignore")
-                project = Project.open(self.path, backend=self.backend,
-                                       solver=self.solver, read_only=True)
+            project = Project.open(self.path, backend=self.backend,
+                                   solver=self.solver, read_only=True)
         except (OSError, ValueError) as exc:
             # the last good read stays on screen; the stamp is not kept, so the
             # next look tries again
@@ -249,20 +258,53 @@ class WatchSession(GuiSession):
         """
         first, self._runs = self._runs is None, self._runs or RunReader(self._run_folders)
         looks = self._runs.look()
+        if self._picked_run is None:
+            self._followed = self._runs.met
         return [(run, says) for i, (run, says) in enumerate(looks)
                 if not first or says.state == "running" or i == len(looks) - 1]
 
     def _run_folders(self) -> list[Path]:
         if self.folder:
-            # where a fit is recorded when nobody names a place, and where
-            # `telemetry=` was given this folder
-            return [self.path / _about.STATE_DIR_NAME / runs.RUNS_DIR_NAME, self.path]
+            # where a fit is recorded when nobody names a place, where
+            # `telemetry=` was given this folder, and where the projects in it
+            # record theirs
+            try:
+                with os.scandir(self.path) as entries:
+                    projects = [Path(e.path) / LIVE_DIR for e in entries
+                                if e.name.endswith(_about.PROJECT_SUFFIX)
+                                and not e.name.startswith(".")
+                                and e.is_dir(follow_symlinks=False)]
+            except OSError:
+                projects = []
+            return [self.path / _about.STATE_DIR_NAME / runs.RUNS_DIR_NAME,
+                    self.path, *projects]
         return [self.path / LIVE_DIR]
+
+    def _recorded(self) -> list[tuple[runs.Run, runs.Liveness]]:
+        """Every run of the watched folder, newest first: those the window
+        follows, and no others, since one reader finds both.  ``runs.discover``
+        also lists the runs of folders further down."""
+        with self._listing:
+            return self._runs.every(self._run_cache)
+
+    @staticmethod
+    def _newest(found: list[tuple[runs.Run, runs.Liveness]]) -> tuple[runs.Run, runs.Liveness]:
+        """The newest run still going, and with none going the last to end."""
+        going = [pair for pair in found if pair[1].state == "running"]
+        if going:
+            return max(going, key=lambda pair: (pair[0].created, pair[0].path.name))
+        return max(found, key=lambda pair: (pair[0].status and pair[0].status.heartbeat)
+                   or pair[0].created)
 
     def _publish_runs(self, found: list[tuple[runs.Run, runs.Liveness]]) -> None:
         """Turn the runs' records into the state and events runs of this
         session would have had."""
-        if not found:
+        left = []
+        if self.folder and self._seen is not None and not self._seen.path.exists():
+            # the run on screen was cleared away: the newest one left is shown
+            self._picked_run = None
+            left = self._recorded()
+        if not found and not left:
             if self._seen is not None and not self._seen.path.exists():
                 # the project was removed or made again, and its runs with it
                 self._seen = self._series_files = None
@@ -276,20 +318,27 @@ class WatchSession(GuiSession):
             return
         # two scripts can fit one project at once: the window is about the
         # newest run still going, and with none going about the last to end
-        going = [pair for pair in found if pair[1].state == "running"]
-        shown, says = going[-1] if going else max(
-            found, key=lambda pair: (pair[0].status and pair[0].status.heartbeat)
-            or pair[0].created)
-        for run, _ in found:
-            if run.path != shown.path:
-                self._tell(run)
-        self._publish_run(shown, says)
+        shown = (self._newest(left or found) if self._picked_run is None else
+                 next((pair for pair in found if pair[0].path == self._picked_run), None))
+        with self._cond:
+            # the others' events are told, and the stages and evaluations they
+            # count are not those of the run on screen
+            kept = copy.deepcopy(self._run), self._n_eval
+            for run, _ in found:
+                if shown is None or run.path != shown[0].path:
+                    self._tell(run)
+            self._run, self._n_eval = kept
+            self._cond.notify_all()
+        if shown is not None:
+            # an old run left on screen is not told as though it were going on now
+            self._publish_run(*shown, tell=any(run.path == shown[0].path for run, _ in found))
 
     def _tell(self, run: runs.Run) -> None:
         """Hand on what ``run`` has logged since it was last read."""
         name = run.path
         if name not in self._tails:
-            self._push({"kind": "run", "t": run.created, "data": {"label": run.label}})
+            self._push({"kind": "run", "t": run.created, "run": run.run_id,
+                        "data": {"label": run.label}})
         offset, inode = self._tails.get(name, (0, None))
         tail = runs.tail_events(run.path / runs.EVENTS_FILE, offset, inode=inode,
                                 max_events=EVENT_RING, from_end=offset == 0)
@@ -297,14 +346,16 @@ class WatchSession(GuiSession):
         for event in tail.events:
             if "kind" not in event:  # the log's first record names the run
                 continue
-            self._push(event)
+            self._push({**event, "run": run.run_id})
             data = event.get("data") or {}
             if event["kind"] == "stage_start" and data.get("index"):
-                self._stage_at = data["index"]
+                self._stage_at[name] = data["index"]
             elif event["kind"] == "stage_end":
-                self._stage_ends.setdefault(name, {})[data.get("stage")] = self._stage_at
+                self._stage_ends.setdefault(name, {})[data.get("stage")] = (
+                    self._stage_at.get(name, 1))
 
-    def _publish_run(self, run: runs.Run, liveness: runs.Liveness) -> None:
+    def _publish_run(self, run: runs.Run, liveness: runs.Liveness,
+                     *, tell: bool = True) -> None:
         if self._seen is None or self._seen.path != run.path:
             self._series_files = None
             with self._cond:
@@ -318,15 +369,14 @@ class WatchSession(GuiSession):
         series = self._series_files
         landed = series.look() if series else None
         curve = self._last_curve()
-        self._tell(run)
+        if tell:
+            self._tell(run)
         says, st = liveness.state, run.status
         with self._cond:
             self._run["kind"] = "series" if series else "fit"
             was = self._state
             if says == "running":
-                # the recorder takes the request file away as it reads it
-                asked = (run.path / runs.CANCEL_FILE).exists() or (st and st.cancelled_by)
-                self._state = "cancelling" if asked else "running"
+                self._state = "cancelling" if _asked_to_stop(run) else "running"
             else:
                 self._state = "idle"
                 self._run.update(status=says, node_id=self._live)
@@ -337,7 +387,12 @@ class WatchSession(GuiSession):
                 if not series:  # whose count is of patterns, read off its events
                     self._run.update(stage=st.stage or self._run["stage"],
                                      n_stages=st.n_stages or self._run["n_stages"])
-            told = {"state": says, "label": run.label, "id": run.run_id,
+                if self._run["stage_index"] is None:
+                    # a run picked while it goes was told before it was shown
+                    at = _progress(st)
+                    self._run.update(stage_index=at["index"], n_stages=at["of"],
+                                     stage=self._run["stage"] or st.series_label)
+            told = {"state": says, **_called(run), "id": run.run_id,
                     "created": run.created,
                     "kind": self._run["kind"], "landed": landed,
                     "drawn": curve and {"stage": curve["stage"], "written": curve["written"],
@@ -386,11 +441,15 @@ class WatchSession(GuiSession):
         log = self._log and "-".join(map(str, self._log))
         if self.folder and self._seen is not None:
             log = self._seen.run_id
+        following, fresh = self._picked is None, self._n_nodes - self._n_followed
+        if self.folder:
+            following = self._picked_run is None
+            fresh = 0 if following else len(self._runs.met - self._followed)
         return {"path": str(self.path), "log": log, "folder": self.folder,
                 "waiting": self.project is None and not (self.folder and self._seen),
                 "drawn_stage": self._drawn_stage(),
-                "following": self._picked is None, "live_head": self._live,
-                "n_nodes": self._n_nodes, "fresh": self._n_nodes - self._n_followed,
+                "following": following, "live_head": self._live,
+                "n_nodes": self._n_nodes, "fresh": fresh,
                 "settings": self._n_settings, "reads": self._n_reads, "run": self._run_says,
                 "unreadable": self._unreadable}
 
@@ -479,9 +538,7 @@ class WatchSession(GuiSession):
             if ref.result_ is not None or not ref.structure.phases:
                 return
             try:
-                with warnings.catch_warnings():
-                    warnings.simplefilter("ignore")
-                    ref._recompute_answer(p.data)
+                ref._recompute_answer(p.data)
             except (ValueError, RuntimeError):
                 # a node no model can be compiled from has no curve; the
                 # pattern is still drawn, as before a first fit
@@ -501,6 +558,50 @@ class WatchSession(GuiSession):
 
     def _look_for_writer(self) -> None:
         """The project has another writer, which is what is being watched."""
+
+    # -- the runs of a folder ---------------------------------------------
+    def run_list(self) -> dict:
+        """The runs of the watched folder, for the bar at the left (WP-2438).
+
+        A row holds facts and no time that passes, so an unchanged folder gives
+        the same answer (WP-1427).  The newest :data:`runs.MAX_RUNS` are listed
+        with those still going and the one on screen, and ``older`` counts the
+        rest.
+        """
+        if not self.folder:
+            raise GuiError("this window watches one project, so it lists no runs",
+                           code="NOT_A_FOLDER", status=409)
+        found = self._recorded()
+        seen = None if self._seen is None else self._seen.path
+        kept = [(run, says) for i, (run, says) in enumerate(found)
+                if i < runs.MAX_RUNS or says.state == "running" or run.path == seen]
+        return {"folder": str(self.path), "older": len(found) - len(kept),
+                "runs": [_run_row(run, says.state) for run, says in kept]}
+
+    def _show_run(self, run_id: str | None) -> dict:
+        """Draw the run of that id, or follow the newest again with ``None``.
+
+        The id is looked up among the runs of the folder, so it names nothing
+        else (:func:`runs.run_id_for`).
+        """
+        with self._reading:
+            found = self._recorded()
+            if run_id is None:
+                pair = self._newest(found) if found else None
+            else:
+                pair = next((p for p in found if p[0].run_id == run_id), None)
+                if pair is None:
+                    raise GuiError(f"this folder has no run {run_id!r}",
+                                   code="NOT_FOUND", status=404, where=["run"])
+            with self._cond:
+                self._picked_run = None if run_id is None else pair[0].path
+                if run_id is None:
+                    self._followed = self._runs.met
+                self._cond.notify_all()
+            if pair is not None:
+                # an old run's log is not told as though it were going on now
+                self._publish_run(*pair, tell=False)
+        return self.project_doc()
 
     # -- a run's own views -----------------------------------------------
     def curve(self) -> Packed:
@@ -585,8 +686,16 @@ class WatchSession(GuiSession):
 
     # -- the verbs -------------------------------------------------------
     def show(self, body: dict) -> dict:
-        """Draw ``node_id``, or follow the live head again when it is null."""
+        """Draw ``node_id``, or follow the live head again when it is null.
+
+        In a watched folder ``run`` names a run in the same way.
+        """
         node = body.get("node_id")
+        if self.folder and node is None:
+            return self._show_run(body.get("run"))
+        if "run" in body:
+            raise GuiError("this window watches one project, and shows a step of "
+                           "it by `node_id`", where=["run"])
         with self._reading:
             self._need_project()
             if node is not None and node not in self.project.history.nodes:
@@ -601,9 +710,16 @@ class WatchSession(GuiSession):
                 raise GuiError(self._unreadable, code="PROJECT_ERROR", status=409)
         return self.project_doc()
 
-    def cancel(self) -> dict:
-        """Ask the run to stop, through the file ``rietx watch`` writes."""
-        run = self._seen
+    def cancel(self, body: dict | None = None) -> dict:
+        """Ask the run on screen to stop, through the file ``rietx watch`` writes.
+
+        ``run`` is the one the person was asked about.  The window can have
+        followed another since, and that one is not stopped in its place.
+        """
+        run, named = self._seen, (body or {}).get("run")
+        if named is not None and (run is None or run.run_id != named):
+            raise GuiError("another run is on screen now, so nothing was stopped",
+                           code="NOT_RUNNING", status=409, where=["run"])
         if run is None or runs.liveness_of(run).state != "running":
             raise GuiError("nothing is running", code="NOT_RUNNING", status=409)
         fresh = runs.read_run(run.path) or run
@@ -632,6 +748,45 @@ class WatchSession(GuiSession):
         if answer.get("error"):
             raise GuiError(str(answer["error"]), code="COPY_FAILED", status=409)
         return answer
+
+
+def _asked_to_stop(run: runs.Run) -> bool:
+    # the recorder takes the request file away as it reads it
+    return bool((run.path / runs.CANCEL_FILE).exists()
+                or (run.status and run.status.cancelled_by))
+
+
+def _called(run: runs.Run) -> dict:
+    """The name ``run`` was given, ``None`` where the recorder made one up, and
+    its project.
+
+    The recorder writes its own default as it writes a caller's ``label=``, so
+    the default is worked out again here (``RunRecorder._default_label``).  In a
+    project that is any project folder's name, since a rename or a copy of the
+    folder leaves the old one in its runs.  A run with no ``meta.json`` keeps
+    its label, since the start it would go by is its log's last write.
+    """
+    project = runs.project_of(run.path)
+    if run.meta is None:
+        made_up = False
+    elif project is not None:
+        made_up = run.label.endswith(_about.PROJECT_SUFFIX)
+    else:
+        made_up = bool(run.meta.cwd) and run.label == Path(run.meta.cwd).name
+    return {"name": None if made_up else run.label,
+            "project": None if project is None else project.stem}
+
+
+def _run_row(run: runs.Run, state: str) -> dict:
+    """One run as the bar lists it."""
+    st, going = run.status, state == "running"
+    measured = st is not None and st.rwp is not None and math.isfinite(st.rwp)
+    return {"id": run.run_id, **_called(run), "created": run.created,
+            "state": state, "stopping": going and _asked_to_stop(run),
+            "run": _progress(st) if going else None,
+            # the patterns of a series, whose recorded Rwp is its last one's
+            "patterns": None if st is None else st.series_n,
+            "rwp": st.rwp if measured else None}
 
 
 def _stamp(path: Path) -> tuple | None:

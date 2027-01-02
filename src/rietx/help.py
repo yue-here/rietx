@@ -387,7 +387,8 @@ PARAMETER_HELP: dict[str, HelpEntry] = {
             "low-angle peaks lean toward low 2θ. Refine it on a standard, with "
             "`axial_hl` held at the slit's ratio or tied to this one: swapping the two "
             "gives the same pattern. Refined from zero (or "
-            "from a positive lower bound it sits on), it starts at 0.02, or at 0.01 "
+            "from a positive lower bound it sits on), it starts at 0.02, at 0.015 "
+            "when `axial_hl` is tied to it, or at 0.01 "
             "when `axial_hl` already sits at 0.02, where the fit can see which way to "
             "move it (see `axial_hl`), or lower where that tail would be longer than the "
             "low-angle peaks are wide. `Refinement.suggest` scores it from that start "
@@ -2010,11 +2011,23 @@ CELL_RELATION_HELP: dict[str, HelpEntry] = {
 #: no threshold.
 _CONFIDENCE_GATE = "reference/indexing.html#the-confidence-gate"
 
+#: What the grade ``medium`` says, in the manual's words.  No entry is about
+#: the grade itself, so two that a reader of one meets carry it: the caveat
+#: of a cell some engine missed, and the run no fit tested.
+_MEDIUM_MEANS = (
+    "`medium` means that nothing has been found against the cell so far. Several "
+    "cells can be `medium`, and the true one may not be listed."
+)
+
 INDEXING_CAVEAT_HELP: dict[str, HelpEntry] = {
     "engines_disagree": HelpEntry(
         title="Engines disagree",
         label="engines disagree",
-        description="Some engine that ran did not find this lattice. It caps the grade.",
+        description=(
+            "Some engine that ran did not find this lattice. It caps the grade. A cell "
+            "only one engine found grades low whatever its caveats. That is a label on a "
+            "listed cell, not evidence against it. " + _MEDIUM_MEANS
+        ),
         anchor=_CONFIDENCE_GATE,
     ),
     "geometric_ambiguity": HelpEntry(
@@ -2022,8 +2035,18 @@ INDEXING_CAVEAT_HELP: dict[str, HelpEntry] = {
         label="another cell fits as well",
         description=(
             "The candidate has an ambiguity partner, a different cell that indexes "
-            "the same lines, or the ambiguity walk never reached it. It refutes the "
-            "candidate."
+            "the same lines. It refutes the candidate."
+        ),
+        anchor=_CONFIDENCE_GATE,
+    ),
+    "ambiguity_unchecked": HelpEntry(
+        title="Not checked for another cell",
+        label="not checked for another cell that fits",
+        description=(
+            "Nobody looked for a different cell that indexes the same lines: the "
+            "candidate was outside the checked set, or the run stopped or the check "
+            "refused the cell first. It caps the grade, since an unasked question is "
+            "not evidence against the cell."
         ),
         anchor=_CONFIDENCE_GATE,
     ),
@@ -2032,7 +2055,8 @@ INDEXING_CAVEAT_HELP: dict[str, HelpEntry] = {
         label="figures of merit disagree",
         description=(
             "The figures of merit put different candidates first. It is written on "
-            "every candidate of the run, and it refutes."
+            "every candidate of the run, so it says nothing about one cell. It caps "
+            "the grade."
         ),
         anchor=_CONFIDENCE_GATE,
     ),
@@ -2070,8 +2094,19 @@ INDEXING_CAVEAT_HELP: dict[str, HelpEntry] = {
         title="Whole-pattern check failed",
         label="whole-pattern check failed",
         description=(
-            "The whole-profile fit on this candidate failed or diverged. It refutes "
+            "The whole-profile fit on this candidate ran and diverged. It refutes "
             "the candidate."
+        ),
+        anchor=_CONFIDENCE_GATE,
+    ),
+    "validation_raised": HelpEntry(
+        title="Whole-pattern check stopped with an error",
+        label="whole-pattern check stopped with an error",
+        description=(
+            "The whole-profile fit on this candidate raised an error, so nothing was "
+            "measured. It caps the grade. An error on every candidate points at what the "
+            "fits share, the pattern, `two_theta_limits` and the instrument, not at "
+            "the cells."
         ),
         anchor=_CONFIDENCE_GATE,
     ),
@@ -4080,7 +4115,8 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         description=(
             "The whole-run time limit ended the search, or the validation fits used up "
             "their share of it. Some systems were searched in part, some were never "
-            "reached, and some candidates were not validated. A missing cell or a "
+            "reached, and some candidates were not validated, or not checked for another "
+            "cell that fits as well. A missing cell or a "
             "missing system is then no evidence of absence. Raise the limit, or narrow "
             "the systems to where the cell can live."
         ),
@@ -4155,11 +4191,14 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
     "INDEX_NOT_VALIDATED": HelpEntry(
         title="Candidates were not checked against the pattern",
         description=(
-            "No whole-pattern fit ran, so no candidate was tested against the whole "
-            "profile. The figure-of-merit panel sees only the strongest lines. It is "
+            "No whole-pattern fit ran, or every one that ran stopped with an error, so no "
+            "candidate was tested against the whole profile. The figure-of-merit panel sees only the strongest lines. It is "
             "blind to impurity peaks and to reflections a cell predicts where the "
-            "pattern has none. Every candidate is capped below high confidence. To "
-            "validate them, pass the data and the instrument and leave `validate` on."
+            "pattern has none. Every candidate is capped below high confidence. "
+            + _MEDIUM_MEANS + " To "
+            "validate them, pass the data and the instrument and leave `validate` on. "
+            "Where the fits stopped with an error, read it first, then check "
+            "the pattern, `two_theta_limits` and the instrument."
         ),
     ),
     "INDEX_PREDICTED_BUT_ABSENT": HelpEntry(
@@ -4293,8 +4332,9 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         description=(
             "The whole-pattern fit that validates this candidate raised an "
             "error, so nothing was measured for it. The candidate is neither supported "
-            "nor refuted. A mis-declared instrument profile, or a wavelength on an "
-            "absorption edge, fails every candidate alike. Check those first."
+            "nor refuted, and `validation_raised` caps its grade. Read the error "
+            "first. If every candidate fails alike, check what the fits share: "
+            "the pattern, `two_theta_limits` and the instrument."
         ),
     ),
     "INDEX_VOLUME_TOO_LARGE": HelpEntry(
@@ -5938,9 +5978,10 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
         ),
     ),
     "RESTRAINT_BODY_CONTACTS_UNCHECKED": HelpEntry(
-        title="A torsion turned, and the body's own contacts are not checked",
+        title="A torsion or Z-matrix internal moved, and the body's own contacts are not checked",
         description=(
-            "A rigid body's torsion turned during the run, and the anti-bump checks do not "
+            "A rigid body's torsion turned during the run, or a Z-matrix body's length, "
+            "angle or dihedral moved, and the anti-bump checks do not "
             "search the pairs inside that body's own molecule (its atoms, plus their images "
             "under the site's symmetry when its origin sits on a special position). The builder, "
             "`anti_bump_restraints`, skips those pairs by default, and the end-of-run contact "
@@ -5954,7 +5995,9 @@ DIAGNOSTIC_HELP: dict[str, HelpEntry] = {
             "you allow, add an anti-bump row for that pair, with a minimum you state for it, or "
             "restrain or hold the torsion. Keep such a row off the two end atoms of a torsion: "
             "they sit 2.5 to 3.9 Å apart in real molecules, and a floor there pushes the "
-            "torsion towards anti."
+            "torsion towards anti. A Z-matrix body's internals do the same: a freed dihedral, "
+            "angle or length moves its atoms relative to each other, and the message names "
+            "each internal that moved, with its line and atom."
         ),
     ),
     "RESTRAINT_ON_FIXED_BODY_GEOMETRY": HelpEntry(
@@ -6921,7 +6964,8 @@ STAGE_FIELD_HELP: dict[str, HelpEntry] = {
             "The most cycles of intensity partitioning that run before and after each "
             "solve in `lebail` mode. A Newton iteration of the partition counts as one "
             "cycle. The partition stops earlier once it meets `lebail_tol`, and at a "
-            "tolerance of 0 it runs exactly this many plain cycles. The setting is "
+            "tolerance of 0 it runs exactly this many cycles of the older rule that "
+            "`lebail_tol` describes. The setting is "
             "ignored in `pawley` mode, where the solve refines every intensity from a "
             "flat start, and in `rietveld` mode, where the intensities come from the "
             "structure."
@@ -6939,8 +6983,9 @@ STAGE_FIELD_HELP: dict[str, HelpEntry] = {
             "the pattern. Newton converges quadratically, so the intensities are then "
             "at their fixed point to about the square of this share. Plain cycles start "
             "the partition until one moves 1e-3, so a share of 1e-3 or more stops it "
-            "on a plain cycle, short of the fixed point. 0 switches the solve off, so "
-            "the partition runs exactly `lebail_cycles` plain cycles."
+            "on a plain cycle, short of the fixed point. 0 switches the solve off. "
+            "The partition then runs exactly `lebail_cycles` cycles of an older rule, which "
+            "drops the counts below the background, so intensities read high at low counts."
         ),
         default="1e-7",
         typical="leave as it is",
@@ -8193,6 +8238,16 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
         ),
         anchor="theory/convergence.html#the-stop-on-the-last-stage",
     ),
+    "StageResult.predicted_chi2_reduction": HelpEntry(
+        title="Predicted reduction in χ²",
+        description=(
+            "How far the last step the shift test read was predicted to lower χ², "
+            "as a fraction of χ². Over `predicted_chi2_reduction_tol`, 0.01 by default, "
+            "the test does not stop a stage. `None` means no shift test ran, or a "
+            "result from before 1.16."
+        ),
+        anchor="theory/convergence.html#the-stop-on-the-last-stage",
+    ),
     "StageResult.window_area_tol": HelpEntry(
         title="Profile window fraction",
         description=(
@@ -8284,8 +8339,9 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
             "`exhausted_fp64` when it met its own convergence test. It writes "
             "`slow_descent` when the cost was still falling, but so slowly that "
             "another 300 evaluations would have moved the parameters by less than "
-            "one esd. It writes `shift_over_esd` when no free parameter's undamped "
-            "shift reached the stage's `shift_over_esd_tol` of its esd. All three "
+            "one esd. It writes `shift_over_esd` when every free parameter's undamped "
+            "shift was under `shift_over_esd_tol` of its esd and the step's predicted "
+            "fall in cost was within `predicted_chi2_reduction_tol`. All three "
             "have `status` `converged`, and `STAGE_SLOW_DESCENT` names "
             "a stage stopped the slow way. It writes `max_nfev`, with `status` "
             "`max_iter`, when the budget ran out. `solver=\"trf\"` writes "
@@ -8312,7 +8368,7 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
             "How many trial cells this stage's residual refused as degenerate, with "
             "zero or negative volume, pushing the solver back rather than failing. The "
             "cell parameters carry no bounds of their own, so an underdetermined cell "
-            "can reach one often. Zero means this stage never did."
+            "can reach one often."
         ),
     ),
     "StageResult.n_lapack_fallbacks": HelpEntry(
@@ -8321,7 +8377,7 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
             "How many matrix decompositions this stage repeated with LAPACK's "
             "QR-iteration driver because the default driver stopped without "
             "converging (`optimize.lapack`). The answer is the one a converging build "
-            "computes. Zero means none needed it."
+            "computes."
         ),
     ),
     "StageResult.held": HelpEntry(
@@ -8443,9 +8499,9 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
         title="Rows lifted before solving",
         description=(
             "Each row this stage moved before solving, with the value it started at. An "
-            "axial ratio the stage newly frees at zero starts at 0.02 (`axial_sl`) or 0.01 "
-            "(`axial_hl`, or a tied pair), or lower where that tail would be longer than "
-            "the low-angle peaks are wide. A freed row sitting on a floor starts at the "
+            "axial ratio the stage newly frees at zero starts at 0.02 (`axial_sl`), 0.01 "
+            "(`axial_hl`) or 0.015 (a tied pair), or lower where that tail would be longer "
+            "than the low-angle peaks are wide. A freed row sitting on a floor starts at the "
             "stage's `seed`, and an all-zero "
             "Stephens block is put on its isotropic ray by `strain_seed`, as is a block "
             "moved there because it started outside its cone (`strain_start_moved`). An "
@@ -8811,6 +8867,16 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
             "threshold is applied. `None` where nothing was held; a path reads `None` "
             "where no fit could free it, the data cannot see it, or the measurement "
             "itself failed."
+        ),
+    ),
+    "SeriesEntry.ties_and_restraints_dropped": HelpEntry(
+        title="Ties and restraints dropped",
+        description=(
+            "Each tie and restraint this pattern was fitted without, because `prepare` or "
+            "`constrain` removed the background term, atom or phase it named, or because "
+            "symmetry fixes or ties the tied parameter on this pattern. Its values come from "
+            "another model than its neighbours', so read this list before comparing them. "
+            "Empty where none was dropped. `None` in a series saved before the field."
         ),
     ),
     "SeriesEntry.pattern_paths": HelpEntry(

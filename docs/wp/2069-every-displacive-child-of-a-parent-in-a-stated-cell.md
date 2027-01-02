@@ -53,6 +53,10 @@ From issue #1225 (mustachefeeling, 2026-10-29), "Kind: machinery" in #1224's sen
   same constant. No tabulated setting is known to reach the fault. It is placed here because chunk A
   (`subgroups.in_cell`, draft PR #1962) uses the same step, and one such class loses its whole list there.
   WP-1919, which built `maximal`, is closed. The displacive path is Mike's.
+  **Fixed 2026-12-28**: the bound is 144 × index, the 1/24 grid times 6, the largest elementary divisor of
+  I − W over the 230 types. The old one also raised for a P -1 parent on an odd 1/24 at every 5-fold cell
+  or larger. The 10 560 subgroups of the 564 tabulated settings are the same as before. `in_cell`
+  inherits it through `_standardise`.
 - **2026-11-01, from [WP-1919](1919-maximal-subgroups-generated-from-the-operators.md)'s close: the soft dependency is delivered.** `subgroups.maximal(group)` and `wyckoff_splitting` are merged (PR #1189, PR #1239), so a parent's subgroups can be walked down to a stated child cell with their (P, p).
 
 ## Non-goals
