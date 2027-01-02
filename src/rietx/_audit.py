@@ -3083,10 +3083,12 @@ ROWS: tuple[Row, ...] = (
                   "shift: on 1,080 made lists the true error was 1.1 to 4 times the spread at "
                   "the median, where about 0.7 is expected, and lists with no shift passed "
                   "three of it in 9 to 55 % of cases (#1059). It printed the window as the "
-                  "shift before, 1.1 to 1.6 times it on 11 of 22 measured lists (#1059). "
+                  "shift before, 1.1 to 1.6 times it on 11 of 22 measured lists; on the "
+                  "other 11 the shift was zero within its error (#1059). "
                   "The approval below is older than this text"),
-        grounds=("It gives the window a shift needs, its size plus three standard errors, and "
-                 "each law's pair count. It prints the best-agreeing law and does not call it "
+        grounds=("It gives the window the search used, the shift's size plus three times the "
+                 "spread of its pairs, and each law's pair count. It prints the best-agreeing "
+                 "law and does not call it "
                  "the cause, which the pairs cannot settle. Ruled by Mike on #1059, 2026-12-27: "
                  "the message takes the tier of the number behind it.")),
     Row("INDEX_SHIFT_MODEL_AMBIGUOUS", "code", tier=3, ambiguity=3, approved="2026-12-27",
@@ -9755,29 +9757,36 @@ ROWS: tuple[Row, ...] = (
         evidence=("base lines for a cell with one or two free parameters. On 282 made "
                   "tetragonal, hexagonal and trigonal lists, this engine alone, eight finds 254 "
                   "and the parameters plus four (six) finds 224; eight loses none that six finds "
-                  "(#1059). Its failing side is a short axis, which few of the first lines carry "
-                  "an index of: tetragonal P 10 x 10 x 3.1 and 10 x 10 x 2.9 A and hexagonal "
-                  "12 x 12 x 2.8 A are found from eight and missed from six, and the search "
-                  "reads complete both times "
-                  "(test_trial_error_finds_a_cell_with_one_short_axis, 2027-01-02). 28 of the "
-                  "282 are still missed from eight; no larger number was tried on them"),
-        grounds=("Search heuristic: how many of the lowest lines the engine draws base sets "
-                 "from. Too few loses a true cell in silence, and more spends the clock. Eight, "
-                 "and that it covers one and two free parameters, are rietx's own choice. The "
-                 "approval is owed by Mike.")),
+                  "(#1059). Failing case of a smaller number: a short axis, whose index few of "
+                  "the first lines carry. Tetragonal P 10 x 10 x 3.1 and 10 x 10 x 2.9 A and "
+                  "hexagonal 12 x 12 x 2.8 A are found from eight "
+                  "(test_trial_error_finds_a_cell_with_one_short_axis) and were missed from six, "
+                  "and the search read complete both times (2027-01-02). 28 of the 282 are "
+                  "missed from eight too. Nothing separates the numbers on cubic lists: 18 of 18 "
+                  "made ones are found from eight and from five. No measured list separates them "
+                  "either: half and twice move no known cell on SRM 660c, fluorite and zincite "
+                  "(the search sweep of 2026-12-26 (docs/wp/2007-batch/README.md))"),
+        grounds=("rietx's own number, as is its reach of one and two free parameters. Too small, "
+                 "it loses a true cell while the search reads complete; larger, it spends the "
+                 "clock. The approval is owed by Mike.")),
     Row("rietx.indexing.trial_error.BASE_POOL_SPARE", "constant", tier=3, value=4,
         evidence=("base lines beyond the free parameters, for three parameters and up: seven "
                   "orthorhombic, eight monoclinic, ten triclinic. On 36 made orthorhombic lists, "
-                  "this engine alone, seven lines find 33 true cells and eight find 18 (#1059, "
-                  "which gives the clock as the cause on an earlier set of 36). Monoclinic needs its eighth line: the six "
-                  "lowest lines of (8.875, 16.408, 7.137, beta = 93.84) fix no beta "
+                  "this engine alone, seven lines find 33 true cells and eight find 18 (#1059). "
+                  "That is a gain under a time limit, since the base sets of seven are among "
+                  "those of eight. Default searches of an earlier 36 found 23 against 22, and 20 "
+                  "against 13 on a loaded machine; 46 measured lists gave 29 both ways (#1059). "
+                  "The monoclinic cell (8.875, 16.408, 7.137, beta = 93.84) needs its eighth "
+                  "line: six fix no beta "
                   "(test_the_base_pool_must_reach_a_line_with_a_cross_term). Failing case: a "
-                  "short axis. Orthorhombic 9 x 11 x 3.8 A is missed from seven lines and found "
-                  "from eight, and the search reads complete both times (2027-01-02). No other "
-                  "number was tried on monoclinic or triclinic lists"),
-        grounds=("Search heuristic: the spare lines let some base set miss an impurity and reach "
-                 "a line that fixes every parameter. Four is rietx's own choice. It can lose a "
-                 "flat orthorhombic cell with no word of it. The approval is owed by Mike.")),
+                  "short axis. Orthorhombic P 9 x 11 x 3.8 A is missed from seven lines and "
+                  "found from eight, and the search reads complete both times (2027-01-02). The "
+                  "other two engines still rank it first at the default time, at medium. Short "
+                  "monoclinic and triclinic cells were not tried, nor another number on them"),
+        grounds=("rietx's own number: the spare lines let some base set miss an impurity and "
+                 "reach a line that fixes every parameter. It can lose a flat orthorhombic cell "
+                 "while the search reads complete, and nothing says so. The approval is owed by "
+                 "Mike.")),
     Row("rietx.indexing.trial_error.DOMINANT_ZONE_MAX_DOF", "constant", tier=3,
         approved="2026-12-27", value=2,
         evidence=("not reached by the lists of the search sweep of 2026-12-26 "
@@ -14739,7 +14748,8 @@ ROWS: tuple[Row, ...] = (
         evidence=("1.5 and 6 change nothing on the lists of SRM 660c, fluorite and zincite (the "
                   "search sweep of 2026-12-26 (docs/wp/2007-batch/README.md)). Mike leaves it "
                   "open until a made-up case reaches it, since no test names it (#1059, "
-                  "2026-12-27)")),
+                  "2026-12-27). On 1,080 made lists the true error of a shift was 1.1 to 4 times "
+                  "the standard error this multiplies, at the median (#1059)")),
     Row("rietx.schemas.indexing.SMITH_VOLUME_C1", "constant", tier=2, value=0.6,
         evidence=("Smith (1977), J. Appl. Cryst. 10, 252, eq. (2): V = 0.60 d^3/(1/N - a), "
                   "fitted to and tested on known triclinic cells in Table 1 (average "
