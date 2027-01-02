@@ -2935,7 +2935,7 @@ class StageResult(Base):
     #: itself starts an FCJ axial ratio the stage newly frees on zero at
     #: :data:`~rietx.model.forward.AXIAL_SL_START` (S/L) or
     #: :data:`~rietx.model.forward.AXIAL_HL_START` (H/L), never at its
-    #: partner's value, and a tied pair at the smaller of the two
+    #: partner's value, and a tied pair at the mean of the two
     #: (:func:`~rietx.model.forward.apertures_to_lift`, WP-1955), both less
     #: where the pattern's peaks are too narrow or too low for that tail
     #: (:func:`~rietx.model.forward.axial_start_scale`, WP-2012), on every
