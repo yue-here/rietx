@@ -10521,10 +10521,10 @@ class Refinement:
                 # beside a standard the free cell is not what keeps λ fixed
                 also = ("" if table.wavelength_blocked(moving=asked)
                         else f" and {cell[0]} {how}")
+                refusal = _or_unset_wavelength(
+                    table.wavelength_refusal(lam_set[0], cell[0], moving=asked))
                 raise ValueError(
-                    f"{lam_set[0]} is set to refine (vary=True){also}.  "
-                    + _or_unset_wavelength(
-                        table.wavelength_refusal(lam_set[0], cell[0], moving=asked)))
+                    f"{refusal}  {lam_set[0]} is set to refine (vary=True){also}.")
             self._refuse_undecided_wavelength(plan, mode, lam_set)
         pmodes = phase_modes(self.structure, mode)
         if _force_fixes(pmodes):

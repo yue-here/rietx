@@ -175,7 +175,11 @@ def test_a_wavelength_set_to_refine_beside_a_refined_cell_is_refused_before_stag
     ref.instrument.source.lines[0].wavelength.vary = True
     with pytest.raises(ValueError, match="cannot both be free") as info:
         ref.fit(data, plan="mccusker_default", telemetry=False)
-    assert "instrument.source.lines.0.wavelength" in str(info.value)
+    # the fix comes first, the reason after it
+    said = str(info.value)
+    assert said.startswith("instrument.source.lines.0.wavelength and phases.0.cell.")
+    assert said.index("cannot both be free. Fix the cell of a standard") < said.index("d = λ")
+    assert said.index("or fix λ.") < said.index("is set to refine (vary=True)")
     assert ref._head_id is None
 
 

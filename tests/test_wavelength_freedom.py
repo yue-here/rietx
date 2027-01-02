@@ -120,7 +120,7 @@ def test_one_histogram_refuses_a_free_wavelength_beside_a_free_cell():
     assert table.set_vary([WL], True) == [WL] or True
     table.entries[table._paths[WL]].vary = True   # a declared claim, not a glob
     table._rebuild()
-    with pytest.raises(ValueError, match="cannot both be free"):
+    with pytest.raises(ValueError, match=r"cannot both be free\. Fix the cell of a"):
         table.check_wavelength_against_cell()
 
 
@@ -1813,8 +1813,10 @@ def test_a_wavelength_set_to_refine_is_admitted_beside_a_fixed_standard(cu_mixtu
     assert abs(_z(rows[CEO2_A], A_CEO2)) < 3.0
     with pytest.raises(ValueError, match="cannot both be free") as said:
         fit(None)
-    assert 'hold("phases.0.cell.*")' in str(said.value)
-    assert "exactly flat" not in str(said.value)
+    text = str(said.value)
+    assert 'cannot both be free. Fix the cell of a standard' in text
+    assert text.index('hold("phases.0.cell.*")') < text.index("d = λ")
+    assert "exactly flat" not in text
 
 
 @pytest.mark.xdist_group("wavelength-mixture")
@@ -2186,10 +2188,14 @@ def test_a_wavelength_set_to_refine_is_refused_before_the_fit(cu_mixture, case):
     ref = Refinement(st, ins)
     with pytest.raises(ValueError, match="is set to refine") as said:
         ref.fit(cu_mixture, plan=plan)
-    assert says in str(said.value) and "beside a cell you fixed" in str(said.value)
+    assert says in str(said.value) and "Beside a cell you fixed" in str(said.value)
     if case == "undecided":      # the free cell is not what keeps λ fixed
         assert "phases.1.cell" not in str(said.value)
-    assert str(said.value).endswith("Or fix λ: set its vary to None or False.")
+    # the cell and its call come first, the condition and the fact after them
+    text = str(said.value)
+    assert text.startswith(f"{WL} cannot be free here.  ")
+    assert text.index(says) < text.index("Beside a cell you fixed")
+    assert text.index("Or fix λ: set its vary to None or False.") < text.index("is set to refine")
     assert ref.history is None or len(ref.history.order) <= 1      # nothing ran
     assert ref.structure.phases[1].cell.a.value == st.phases[1].cell.a.value
 

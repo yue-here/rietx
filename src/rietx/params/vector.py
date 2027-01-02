@@ -4258,7 +4258,8 @@ class ParameterTable:
                   else f"{lam} cannot be free")
         notes = "".join(f"{n}  " for n in self.unpinned_notes(moving=moving))
         if self.wavelength_blocked(moving=moving):
-            return f"{lam} cannot be free here: {_BESIDE_A_STANDARD}.  {notes}Or fix λ"
+            return (f"{lam} cannot be free here.  {notes}"
+                    f"{_BESIDE_A_STANDARD[0].upper()}{_BESIDE_A_STANDARD[1:]}.  Or fix λ")
         why = ("d = λ/(2 sin θ) fixes only the product, so scaling λ and every "
                "reciprocal lattice length together leaves every computed "
                "position unchanged — an exactly flat direction no amount of "
@@ -4273,9 +4274,10 @@ class ParameterTable:
                "a certified standard is for, and how a wavelength is calibrated: "
                "one fixed cell pins the scale for the other phases, each free or "
                "fixed by you too), or fix λ.  ")
+        # the fix first: an absent standard's is in the notes
         return (
-            f"{beside}: no phase in the pattern has its whole cell fixed by "
-            f"you, and {why}.  {notes}{fix}"
+            f"{beside}.  {fix or notes}No phase in the pattern has its whole "
+            f"cell fixed by you, and {why}.  {notes if fix else ''}"
             "Across several patterns of one specimen sharing a cell, N − 1 "
             "wavelengths are measurable: rietx.refine_joint")
 
