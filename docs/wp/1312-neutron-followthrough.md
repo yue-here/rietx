@@ -124,6 +124,89 @@ issue #113 saying its (a) slice landed — #113 stays open for the fenced
 
 ## Handover log
 
+### 2027-01-02 — a number that is no width is refused by name (ghostshift runner, branch `small-fixes-0102b`)
+
+`constant_wavelength_neutron(fwhm_deg=-0.3)` built the same instrument as 0.3, because `w` is the width's square. It now raises
+before the square is taken. Zero, nan, infinity and a width outside `w`'s box raised already, in pydantic's words about `w`; they now
+name `fwhm_deg` and the range. No file reader passes a width, so no file is refused that `main` reads.
+
+*Settled by Claude under Rule 4, "A new API"*, with a blind `decision-check` that agreed on every line but the last:
+
+- `StephensStrain.isotropic` squares its argument too, and refuses a negative, infinite or nan strain. It keeps 0, the zero block
+  that `Stage.strain_seed` lifts before a fit.
+- `ProfileTCHZ.coarse` refuses what it refused, and now names the width. The check proposed this; my first list left it out.
+- `delta_q_fwhm` and `apparent_size` still take an infinite width and return its limit. Nothing in `src` calls them.
+
+*Not built.* A negative `Stage.strain_seed` is ignored without a word, and `StageSpec.strain_seed` has no `ge=0` where its neighbours do.
+
+### 2027-01-01 — a neutron instrument with no width given starts at 0.5° (ghostshift runner, PR #2776)
+
+A neutron refinement set up without a peak width now finds its lines. Before, it started from a synchrotron's width, and
+about one test fit in four stopped at a wrong answer that looked finished. The WP stays closed: this entry records a
+later ruling on the constructor its first task is about.
+
+**Ruled by the maintainer, 2027-01-01.** `Instrument.constant_wavelength_neutron()` starts at 0.5° FWHM when `fwhm_deg` is
+left out. He was shown the table below and the other options: require the argument, warn at the call, or leave it. He was
+told that no measured pattern had lines as sharp as D2B's, about 0.1°. The ruling covers this constructor only.
+
+*Measured before the ruling.* 24 measured patterns of seven compounds from D1B, D1A, G4.1, BT-1 and HB-2A, all development
+data. Two Rietveld presets (`mccusker_default`, `mccusker_structural`) and two Pawley ones (`pawley_default`,
+`instrument_calibrate`), two starting cells (right, and 0.1 % long), two automatic backgrounds: 384 fits per start. A fit
+is lost when its Rwp is over 1.5 times the best that any start gave the same fit.
+
+| start | 0.03° (before) | 0.1° | 0.2° | 0.3° | 0.5° | 1.0° | 2.0° | 3.0° | observed |
+|---|---|---|---|---|---|---|---|---|---|
+| lost of 384 | 94 | 30 | 44 | 17 | 0 | 0 | 14 | 17 | 0 |
+
+Of the 94, 88 had `status` `converged` and `usable` true. The losses at 0.1° to 0.3° are all on Co₃O₄ from D1B, whose
+lines are 0.6° and wider. Those at 2° and 3° are nearly all on Ba₂FeSbSe₅, in Pawley, where lines overlap. With three
+calculated patterns added, 432 fits took 334 s in all from 0.5° and 888 s from 0.03°. Where the 0.03° fit was not lost, 18 of 1840 cell and atom
+values were over 1 esd from the 0.5° answer, 13 of them in one Cr₂WO₆ fit.
+
+*Measured after it: sharp lines.* Calculated patterns of corundum, CeO₂, Nd₂Ru₂O₇, PbSO₄ and Ba₂FeSbSe₅ at 1.594 Å, 5-160°
+in steps of 0.05°, corundum also at 0.025°, with Poisson noise. U, V and W come from Caglioti, Paoletti & Ricci's (1958)
+collimator formula at D2B's take-off of 135° with collimations of 5′, 10′ and 5′ and a mosaic of 10′, scaled so the
+narrowest line is 0.100°. The collimations are assumed. The same four presets and two backgrounds, with the cell right or
+0.1 % long or short, give 144 fits per start. From 0.5° and from 0.1° every fit ended at the Rwp of a start on the true
+curve (ratio at most 1.003), and the 840 cell and atom values compared agreed within 0.04 esd. In 24 of the 144
+`instrument_calibrate` held a cell that was 0.1 % wrong, so those fits are poor from any start. BT-1's annealed CeO₂, the sharpest measured pattern (0.18°), ended alike
+from 0.18° and 0.5° in 24 of 24.
+
+*Measured after it: a plan that holds the instrument's widths.* The maintainer had not seen this when he ruled. Shown it on
+2027-01-02, he confirmed 0.5°.
+`sample_refine` and `series_sample_refine` are for a calibrated instrument and never free W. On the 24 measured patterns,
+`sample_refine` with the right cell and two backgrounds lost 25 of 48 fits with the instrument left at 0.5°, against 13
+at 0.03° and 34 at the width of the narrowest strong line, each against the best fit of that pattern under it or
+`mccusker_default`. The phase's own broadening can widen a line and cannot sharpen one, so 0.5° is worse here than 0.03°
+for every line sharper than 0.5°: BT-1's annealed CeO₂ reads Rwp 0.69 against 0.31, where the best is 0.10. A flat width
+is wrong at some angle whatever its value, so none of the three is sound. The manual, the docstring and the skill say to
+load a calibrated profile for these plans. Nothing warns at the call, which is a question for the maintainer.
+
+*Indexing keeps what it did.* `seed_widths` gives a candidate's check the picked lines' measured width where the declared
+one is over three times off. At 0.03° that was every neutron pattern. 0.5° is within three times of any line from 0.17° to
+1.5°, so it would have stood, and `validate_by_pawley(freeze_profile=True)` read GoF 5 on the true cell of CeO₂
+(`/code-review` found it). A width nobody declared is now always replaced, and the same call reads 1.02.
+
+*Tests that moved.* Six, all in the fast tier, and each fits or computes a pattern at the constructor's own width. None has a
+measured reference value, so there is no side to report. Each now states 0.03° itself, and its number is unchanged: the
+parameter-table hash in `test_tof_refine.py`; two pinned moments in `test_magnetic_flat_hold_live_cell.py`; two intensity
+ratios in `test_projects_fullprof_overall_b.py`, where 0.5° lines overlap; and `test_magnetic.py`'s azimuth whose turn
+cannot be written, where from 0.2° the same flat rotation is reported as `MOMENT_ANGLE_FLAT_ROTATION` and the angle has no
+esd, in place of `FLAT_DIRECTION`.
+
+*Nothing else moves.* `read_gsas_prm`, `read_gsas2_instprm` and the `to_instrument` of the GSAS-II, FullProf and TOPAS
+readers gave the same instrument to the last digit with the constructor at 0.03° and at 0.5°, since each writes all five widths. The
+Jana and TOPAS structure code builds one only to read symmetry ties. A stored instrument carries its own widths. Picked peaks
+barely move, because the picker rescales the width to the data: on seven patterns the count changed by 0 to 2 of 31 to 194 lines,
+and by 9 of 357 on calculated PbSO₄.
+
+*Settled by Claude, checked blind by `decision-check`.* An explicit `fwhm_deg=None` raises, naming both ways
+out. Grounds: the signature is now a number, the other constructors' numeric arguments refuse `None` too, and DESIGN-RULES Rule 4
+has a call that cannot be honoured raise. The alternative was to read `None` as "not given" and start at 0.5°. The check
+picked the same.
+
+*Not tried.* A measured pattern with lines under 0.18°.
+
 ### 2026-10-02 — the resonant-absorber flag now says where the resonance is
 
 A neutron refinement of a structure holding Cd, Sm, Eu, Gd or Yb used to be

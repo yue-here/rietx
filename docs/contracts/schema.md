@@ -1609,3 +1609,8 @@ refuses a document carrying either key.  ``termination`` keeps its words, and
 Also in 0.65 (WP-2439): ``SeriesEntry.ties_and_restraints_dropped``, each tie and restraint a
 pattern was fitted without because ``prepare`` or ``constrain`` took away what it named, or because
 symmetry sets the tied parameter there.  Empty where none was, ``None`` in a document stored before the field.  An older build refuses a series holding the key.
+
+Also in 0.65 (WP-2427): ``ShiftTemplateFit.stderr`` and ``.r2`` can be ``None``, where they
+were 0 and nothing had been computed.  ``stderr`` is ``None`` where fewer than two reflection
+pairs agree, and ``r2`` from reflection pairs and where every shift is 0.  A stored 0 still
+opens and keeps its value.  An older build refuses a record holding the ``None``.

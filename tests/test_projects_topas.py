@@ -2388,7 +2388,7 @@ def test_a_stated_tensor_the_caller_did_not_ask_for_is_refused_not_seeded(tmp_pa
 
 def test_the_opt_in_builds_the_tensor_in_the_cif_u_convention(tmp_path):
     """`aniso=True` builds the `AnisoU` block; biso becomes the schema's inert
-    record (vary False), valued at the file's beq where stated, else 8π²·U_eq
+    record, which nobody fixed (vary None), valued at the file's beq where stated, else 8π²·U_eq
     from the trace — the CIF path's own fallback — never the 0.5 seed."""
     import math
 
@@ -2400,7 +2400,21 @@ def test_the_opt_in_builds_the_tensor_in_the_cif_u_convention(tmp_path):
     assert atom.aniso.u11.value == pytest.approx(0.013)
     assert atom.aniso.u23.value == pytest.approx(0.0)
     assert atom.biso.value == pytest.approx(8 * math.pi ** 2 * 0.013)  # 1.026
-    assert atom.biso.vary is False
+    assert atom.biso.vary is None
+
+
+def test_switching_a_read_tensor_off_leaves_its_biso_to_the_plan(tmp_path):
+    """WP-2435, follow-up 6: the record was written ``vary=False``, so the Biso
+    came back as one a person had fixed, and no plan would refine it."""
+    inp = _inp(tmp_path, "adp.inp",
+               'str\nphase_name "NaCl"\nspace_group "Fm-3m"\na 5.64\n'
+               'site Na1 x 0 y 0 z 0 occ Na+1 1 ' + ADP_TAIL + "\n")
+    ref = rx.Refinement(to_structure(read_topas_inp(inp), aniso=True),
+                        rx.Instrument.debye_scherrer(wavelength=1.5406), history=False)
+    structure = ref.structure.model_copy(deep=True)
+    structure.phases[0].atoms[0].aniso = None
+    ref.edit(structure=structure)
+    assert ref.structure.phases[0].atoms[0].biso.vary is None
 
 
 def test_a_beq_beside_the_tensor_keeps_both_numbers(tmp_path):
@@ -3946,8 +3960,8 @@ def test_write_topas_inp_round_trips_cell_atoms_and_refine_flags(tmp_path):
 def test_write_topas_inp_round_trips_anisotropic_adps(tmp_path):
     """A stated tensor comes back the same tensor, each component's own
     ``vary`` intact, and ``biso`` — the schema's inert record for an
-    anisotropic site — held regardless of what the source structure gave it,
-    matching what :func:`to_structure` itself always builds."""
+    anisotropic site — written held and read back as nobody's fix, whatever
+    the source structure gave it."""
     cell = rx.Cell.cubic(5.62)
     na = rx.Atom(
         label="Na1", species="Na1+",
@@ -3976,7 +3990,8 @@ def test_write_topas_inp_round_trips_anisotropic_adps(tmp_path):
     for key in ("u11", "u22", "u33", "u12", "u13", "u23"):
         _assert_parameter_equal(getattr(na.aniso, key), getattr(ba.aniso, key))
     assert ba.biso.value == na.biso.value
-    assert ba.biso.vary is False
+    assert "beq !" in out.read_text(encoding="utf-8")
+    assert ba.biso.vary is None
 
 
 def test_write_topas_inp_writes_ions_sign_first(tmp_path):
