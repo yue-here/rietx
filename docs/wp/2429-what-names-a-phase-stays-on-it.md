@@ -146,6 +146,22 @@ Yue approved the widening and the refusals on 2026-12-31, which covers 1, 2 and 
 
 ## Handover log
 
+- **2027-01-02** — a merge of two history branches now also names a value that a tie takes back. One branch ties a
+  parameter to another, the other branch changes its value, and the merge prefers the first. The value was written onto
+  the tied parameter, and the next call wrote the tie's over it. The Python warning of 2027-01-01 now names the path.
+  The merged model is the same as before, and a series says nothing, since it runs no merge.
+
+  *Settled by Claude* under Design Rule 1 (an act is recorded) and the blind check of 2027-01-01 (shift call F3), which chose
+  a Python warning and no new diagnostic code. Only a value the merge took from the other branch is named, and only where the
+  tie gives another value. Where both branches tie alike, or the tied displacement leaves a merged coordinate where it is,
+  nothing is said. Alternative: name every tied path the other branch changed.
+
+  *Found, not fixed.* A merge can write a model that no later call accepts. One branch makes a phase cubic, the other
+  changes its `b`, and the merge records `a` = 3.6 and `b` = 3.7. The merge raises nothing, and the next call raises a
+  `ValueError` that names `b`. `tests/test_phase_references.py` holds the case.
+
+  *Next.* Nothing in this WP.
+
 - **2027-01-01** — a merge of two history branches now says which values it leaves out. Before, a phase or a
   background that only one branch had took the other branch's changes with it, and nothing said so. The merged model is
   the same as before. A series still says nothing where a new atom starts from the declared values.
