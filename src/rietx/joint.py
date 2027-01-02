@@ -159,6 +159,7 @@ from .refine import (
     _column_separation,
     _compile_for,
     _composed_phases,
+    _configuration_assumed_diagnostics,
     _constraint_diagnostics,
     _counts_follow_bodies,
     _covariance_diagnostics,
@@ -178,6 +179,7 @@ from .refine import (
     _flag_plan,
     _flat_moment_scan,
     _form_factor_range_diagnostics,
+    _g_not_stated_diagnostics,
     _geometry_unstated_diagnostics,
     _guard_diagnostics,
     _harmonic_diagnostics,
@@ -496,6 +498,18 @@ DIAGNOSTIC_SCOPES: dict[str, tuple[tuple[str, ...], str]] = {
                           "hump width per pattern, correlations, bounds and "
                           "ADPs for the joint solve"),
     # -- once: the shared structure ------------------------------------------
+    "_configuration_assumed_diagnostics": (
+        (SPECIMEN,), "a 5d moment's configuration is the one structure's, so "
+                     "it is told once, where any pattern is a neutron's"),
+    "_configuration_assumed_row": (
+        (SPECIMEN,), "one site's row of _configuration_assumed_diagnostics, "
+                     "which solve_magnetic also builds for its sites"),
+    "_g_not_stated_diagnostics": (
+        (SPECIMEN,), "a 5d moment's g is the one structure's, so its absence "
+                     "is told once, where any pattern is a neutron's"),
+    "_g_not_stated_row": (
+        (SPECIMEN,), "one site's row of _g_not_stated_diagnostics, which "
+                     "solve_magnetic also builds for its sites"),
     "_restraints_not_applied_diagnostics": (
         (SPECIMEN,), "a declared row is the one structure's and the mode is the "
                      "one fit's; a path counts as moved when any pattern's "
@@ -3646,6 +3660,10 @@ class JointRefinement:
             self._drain_twin_findings()
             + _symmetry_silence_diagnostics(self.mtable.structures[0], mode,
                                             orbit_splits[0])
+            + _configuration_assumed_diagnostics(
+                self.mtable.structures[0], self.mtable.instruments, mode)
+            + _g_not_stated_diagnostics(
+                self.mtable.structures[0], self.mtable.instruments, mode)
             + _joint_fixed_literals(plan.stages, self.mtable)
             + _joint_site_globs(plan.stages, self.mtable))
         # the anti-bump phases as the run starts, which the stale-pair search

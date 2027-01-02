@@ -24,7 +24,7 @@ from rietx.crystallography.magnetic.supercell import magnetic_supercell
 from rietx.io.exporters import refinement_cif_doc
 from rietx.model.forward import compile_model
 from rietx.schemas.common import Parameter
-from rietx.schemas.structure import Phase
+from rietx.schemas.structure import AnisoU, Phase
 from tests import test_magnetic_k_trials as K
 from tests import test_magnetic_solve as S
 from tests import test_modulation as Q
@@ -64,6 +64,9 @@ def magnetic_perovskite(mu: float) -> Phase:
 
 
 KW = dict(sites=["Mn1"], ion="Mn3+", k=(0, 0, 0))
+
+#: what a neutral or singly charged 5d site with no g is told, in the order a solve says it
+FIVE_D = ["MAGNETIC_CONFIGURATION_ASSUMED", "MAGNETIC_G_NOT_STATED"]
 
 
 @pytest.fixture(scope="module")
@@ -120,6 +123,36 @@ def test_the_magnetic_phase_may_be_listed_second(index):
     assert [p.name for p in trial._structure.phases] == ["Al", "perovskite"]
     assert trial._structure.phases[0].magnetic_symmetry is None
     assert trial.n_moment_parameters == 3      # the class alone has three
+
+
+def test_what_a_5d_site_leaves_open_is_said_beside_a_kept_tie():
+    """The two rows a solve returns for an ``Ir1+`` site with no g name the site where the caller's fit has it, in the
+    second phase, and stand beside the caveat on a tie of that fit (#1824, #2623)."""
+    truth = S.candidate_named("P n m a", S.MN_SITE, (0, 0, 0), S.A_TYPE_BNS)
+    data = pattern([aluminium(1.0), S.stated_re("Ir1+", "Ir1+", truth, (2.0, 0.0, 0.0), 2.0)])
+    ref = rx.Refinement(rx.Structure(phases=[aluminium(1.0), S.perovskite_re("Ir1+")]), S.neutron())
+    ref.add_variable("w", 0.0, vary=False)      # the width the pattern was drawn with
+    ref.tie("instrument.profile.x", "vars.w")
+    ref.fit(data, plan=PLAN)
+    solution = rx.solve_magnetic(ref, data, phase=-1, k=(0, 0, 0))
+    assert solution.verdict == "solved", solution.reason
+    assert [c for c in solution.caveats if "names instrument.profile.x, vars.w" in c]
+    assert [(d.code, d.where) for d in solution.diagnostics if d.code in FIVE_D] == [
+        (FIVE_D[0], ["phases.1.atoms.RE1.moment.ion"]), (FIVE_D[1], ["phases.1.atoms.RE1.moment.g"])]
+
+
+def test_what_a_5d_site_leaves_open_is_said_where_every_class_is_refused():
+    """An anisotropic displacement block refuses every class at k ≠ 0, and the solution still carries both rows: they
+    are about the site, not about a trial."""
+    def phase():
+        atoms = [a if a.label != "Mn1" else a.model_copy(update={
+            "species": "Ir1+", "aniso": AnisoU.from_values([0.005, 0.005, 0.006, 0.0, 0.0, 0.0])})
+            for a in K.tetragonal().atoms]
+        return K.tetragonal().model_copy(update={"atoms": atoms})
+    data = pattern([phase()])
+    solution = rx.solve_magnetic(fitted([phase()], data), data, sites=["Mn1"], k=(0, 0, "1/2"))
+    assert solution.trials and all("anisotropic" in t.refusal for t in solution.trials)
+    assert [d.code for d in solution.diagnostics if d.code in FIVE_D] == FIVE_D
 
 
 def test_the_descent_audit_restates_the_magnetic_phase_on_its_own_index(monkeypatch):

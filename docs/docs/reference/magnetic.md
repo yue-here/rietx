@@ -158,11 +158,18 @@ An ion the table does not carry is refused by name rather than mapped to a neigh
 State the charge: an ion is `"Fe3+"`.
 The neutral atom is written with a 0, in the configuration `approximation_name` names: `"Ru0"` is neutral Ru 4d<sup>7</sup>5s, not Ru<sup>+</sup>, and `"Pd0"` is neutral Pd 4d<sup>9</sup>5s <sup>3</sup>D.
 A bare symbol (`"Fe"`) is refused, in a magCIF, a `solve_magnetic` site and `Moment.ion` alike, because the moment depends on the oxidation state and the symbol leaves it open.
-The refusal lists the ions the table carries for the element, each with its share of that element's reports in one ICSD census {cite}`ding2020`, and the neutral spelling.
+The refusal lists the ions the table carries for the element, each with its share of that element's reports in one ICSD census {cite}`ding2020` (a 5d element has no share), and the neutral spelling; an ion it leaves out carries no moment or has no row.
 The shares say how often each ion is reported, not which one your site is.
 The table serves every row on s = sinθ/λ ≤ {{ TABLE_S_MAX }} Å<sup>−1</sup> and refuses a reflection past it at the stage compile (the rows, footing and free-ion caveat are in {eq}`int-ff-tail`'s theory section).
+A neutral or singly charged W, Re, Os or Ir (`"Ir1+"`) is served on its ground configuration, and a fit or a `solve_magnetic` result then warns how much the moment changes on the others (`MAGNETIC_CONFIGURATION_ASSUMED`).
 Leave `Moment.g` as `None` for a 3d or 4d ion, where the spin-only g = 2 makes the ⟨j<sub>2</sub>⟩ term of the dipole approximation vanish.
-Set it for a 4f or 5f ion, where that term does not vanish: an absent g there is refused, because a default would drop a term worth tens of per cent at high angle.
+A 5d ion also defaults to 2, which leaves its orbital moment out, so state its g where you know it.
+A fit or a `solve_magnetic` result warns until you do, and sizes the effect for that ion ([`MAGNETIC_G_NOT_STATED`](diagnostics-moments.md#magnetic_g_not_stated)); `g=2.0` states spin only.
+In `solve_magnetic`, name the site (`g={"Ir1": 1.6}`), since one number is every site's g.
+Here g only sets how much ⟨j<sub>2</sub>⟩ enters: 2/g − 1 is the orbital share of the moment, positive where the orbital moment lies along the spin and negative where it opposes a larger spin moment.
+It is not always the g of a magnetisation or resonance measurement: an ideal J<sub>eff</sub> = ½ doublet has 2 there and 1.2 here.
+The effect is zero at s = 0 and grows with s, until the form factor crosses zero between 0.27 and 0.44 Å<sup>−1</sup>.
+Set `Moment.g` for a 4f or 5f ion, where the ⟨j<sub>2</sub>⟩ term does not vanish: an absent g there is refused, because a default would drop a term worth tens of per cent at high angle.
 
 ### Refused declarations
 
@@ -304,7 +311,7 @@ solution.write_magcifs("candidates/")
 |---|---|---|
 | `phase` | 0 | the index of the phase to solve; the others stay in every trial |
 | `sites`, `species` | every site whose species is a magnetic form-factor key; a site whose species is a bare element that could carry a moment is refused until `ion` states it | the sites that carry a moment, by label or by species |
-| `ion`, `g` | the site's species where the form-factor table carries it; g = 2 for a 3d or 4d ion and the free-ion g for a 4f or 5f ion the species states | the form-factor key and Landé g, one value or a mapping from label or species (one `ion` is read only for the sites `sites` or `species` names, and with neither it is refused where the species of a site taken that way states another ion); a g it had to assume is reported as [`LANDE_G_ASSUMED`](diagnostics-structures.md#lande_g_assumed) |
+| `ion`, `g` | the site's species where the form-factor table carries it; g = 2 for a 3d, 4d or 5d ion and the free-ion g for a 4f or 5f ion the species states | the form-factor key and Landé g, one value or a mapping from label or species (one `ion` is read only for the sites `sites` or `species` names, and with neither it is refused where the species of a site taken that way states another ion); a g it had to assume is reported as [`LANDE_G_ASSUMED`](diagnostics-structures.md#lande_g_assumed), a 5d site left at 2 as [`MAGNETIC_G_NOT_STATED`](diagnostics-moments.md#magnetic_g_not_stated), and the configuration a neutral or singly charged W, Re, Os or Ir is served on as [`MAGNETIC_CONFIGURATION_ASSUMED`](diagnostics-moments.md#magnetic_configuration_assumed) |
 | `k` | chosen from the satellite evidence | the propagation vector, when a single crystal has given it |
 | `top_k`, `k_trials`, `k_tie_width` | 3, 2, 10.0 | how many ranked k to carry, how many to refine in full, and the ΔBIC gap below which two k are not separated |
 | `d_min` | 1.5 Å | the d limit the equivalence classes are a statement about |

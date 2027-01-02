@@ -67,8 +67,10 @@ def _r2_from_table(ion: str) -> float:
 
 def test_every_brown_ion_has_both_orders_and_no_ion_is_served_twice():
     assert set(ff._J0) == set(ff._J2)
-    assert not set(ff._J0) & set(ff._TABLE_KEY)
-    assert set(ff.magnetic_ions()) == {ff._public(k) for k in set(_ALL_J0) | set(ff._TABLE_KEY)}
+    assert set(ff._J0_KOBAYASHI) == set(ff._J2_KOBAYASHI)
+    stores = (set(ff._J0), set(ff._TABLE_KEY), set(ff._J0_KOBAYASHI))
+    assert all(not a & b for i, a in enumerate(stores) for b in stores[i + 1:])
+    assert set(ff.magnetic_ions()) == {ff._public(k) for k in set().union(*stores)}
 
 
 # ============================================================= A. normalisation
@@ -205,8 +207,9 @@ _TABLE_SHA256 = "bc35092c77fb1fa6233112525bed1ed5270ff3dba42d3ad871f0dd7ec879e98
 #: ``tools/magnetic_form_factors/write_data_file.py`` from the curves its README lists, and checked against them
 #: (every value within the file's 5e-8 rounding) when it was written. Any change to the file fails here.
 #: Re-derived for #1806 (round 1, point 11) on a header line alone: the file rebuilt from all 106 regenerated
-#: curves is this file byte for byte.
-_DATA_SHA256 = "b500a4784c6f7610b965a1a9bdcf0a3d594d21f997715af9196930b8daf917ab"
+#: curves is this file byte for byte. Re-derived for #1824 (WP-1918 I-e), which added the 44 5d tail blocks and two
+#: header lines; the 106 earlier blocks are byte-identical to the #1806 file's.
+_DATA_SHA256 = "c45b04dadd92785f373efc0446f47635e07a3356a7226a8d6eb10f0d65851b18"
 
 
 def _canonical_table() -> bytes:

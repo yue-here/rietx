@@ -1567,6 +1567,54 @@ def _ff_range_silent() -> list:
     return _form_factor_range(0.7) + _form_factor_range(2.4)
 
 
+def _configuration(ion: str) -> list:
+    """``MAGNETIC_CONFIGURATION_ASSUMED`` from
+    ``refine._configuration_assumed_diagnostics`` on the rutile cell of
+    ``tests/test_magnetic_form_factor_5d.py``, an Ir site whose moment's ion
+    is ``ion``."""
+    import rietx as rx
+    from rietx.refine import _configuration_assumed_diagnostics
+    from tests.test_magnetic_form_factor_range import FEF2_CELL, _rutile
+
+    return _configuration_assumed_diagnostics(
+        rx.Structure(phases=[_rutile("Ir", ion, FEF2_CELL)]),
+        [rx.Instrument.constant_wavelength_neutron(2.4)], "rietveld")
+
+
+def _configuration_fires() -> list:
+    """``Ir1+``, which Kobayashi et al. print in two configurations."""
+    return _configuration("Ir1+")
+
+
+def _configuration_silent() -> list:
+    """``Ir4+``, printed once."""
+    return _configuration("Ir4+")
+
+
+def _g_not_stated(ion: str, g: float | None) -> list:
+    """``MAGNETIC_G_NOT_STATED`` from ``refine._g_not_stated_diagnostics`` on
+    the same cell, the moment's g as given."""
+    import rietx as rx
+    from rietx.refine import _g_not_stated_diagnostics
+    from tests.test_magnetic_form_factor_range import FEF2_CELL, _rutile
+
+    phase = _rutile("Ir", ion, FEF2_CELL)
+    phase.atoms[0].moment.g = g
+    return _g_not_stated_diagnostics(
+        rx.Structure(phases=[phase]),
+        [rx.Instrument.constant_wavelength_neutron(2.4)], "rietveld")
+
+
+def _g_not_stated_fires() -> list:
+    """``Ir4+`` with no g."""
+    return _g_not_stated("Ir4+", None)
+
+
+def _g_not_stated_silent() -> list:
+    """The same ion with g stated as 2, and a 3d ion with none."""
+    return _g_not_stated("Ir4+", 2.0) + _g_not_stated("Fe2+", None)
+
+
 # ------------------------------------------------------------ the restraint compile
 
 
@@ -3658,6 +3706,12 @@ SILENCE: dict[str, Pair] = {
         _low_angle_fires, _low_angle_silent, "tests/test_low_angle_asymmetry.py"),
     "MAGNETIC_FORM_FACTOR_COMPUTED_TAIL": Pair(
         _ff_range_fires, _ff_range_silent, "tests/test_magnetic_form_factor_range.py"),
+    "MAGNETIC_CONFIGURATION_ASSUMED": Pair(
+        _configuration_fires, _configuration_silent,
+        "tests/test_magnetic_form_factor_5d.py"),
+    "MAGNETIC_G_NOT_STATED": Pair(
+        _g_not_stated_fires, _g_not_stated_silent,
+        "tests/test_magnetic_form_factor_5d.py"),
     "MODULATION_MORE_THAN_ONE_VECTOR": Pair(
         lambda: _modulation_codes(lambda: _mod(n=2)),
         lambda: _modulation_codes(lambda: _mod(n=1)), "tests/test_modulation.py"),

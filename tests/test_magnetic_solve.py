@@ -1226,6 +1226,76 @@ def test_a_bare_spectator_with_no_ion_that_carries_a_moment_is_not_refused():
         _magnetic_sites(phase, ["Y1"], None, None)
 
 
+def test_a_stated_5d_ion_is_a_magnetic_site_and_a_bare_one_is_refused():
+    """With no ``sites=`` a species that states an ion of the table is a magnetic site, so the 5d rows (#1824) bring
+    Ir4+ in beside Mn3+ as a 4d ion already came in; a bare Ir there is refused as every bare label is. Naming the
+    3d site leaves the 5d one out."""
+    from rietx.strategy.magnetic import _magnetic_sites
+
+    def phase(b_site):
+        return Phase(name="p", space_group="P 1", cell=_cell(7.0, 7.0, 7.0), atoms=[
+            _atom("Mn1", "Mn3+", (0.0, 0.0, 0.0)), _atom("B1", b_site, (0.5, 0.5, 0.5))])
+    for ion in ("Ir4+", "Ru4+"):
+        assert [c[1:] for c in _magnetic_sites(phase(ion), None, None, None)[0]] == [("Mn1", "Mn3+"), ("B1", ion)]
+        assert [c[1:] for c in _magnetic_sites(phase(ion), ["Mn1"], None, None)[0]] == [("Mn1", "Mn3+")]
+    with pytest.raises(ValueError, match="'B1' \\(Ir\\) have a bare element as species.*'Ir4\\+'"):
+        _magnetic_sites(phase("Ir"), None, None, None)
+
+
+def test_a_named_site_with_no_row_is_offered_the_ions_of_its_own_element_only():
+    """The refusal of a named site whose species is no form-factor key lists the table's ions of that element. It
+    matched on the symbol's first letters, so once the 5d rows were in (#1824) an oxygen site was offered the Os ions
+    and an iodine one the Ir ions. O and I have no row; W6+ has none either, but W has others."""
+    from rietx.strategy.magnetic import _magnetic_sites
+
+    def refusal(species):
+        phase = Phase(name="p", space_group="P 1", cell=_cell(7.0, 7.0, 7.0), atoms=[_atom("X1", species, (0.0, 0.0, 0.0))])
+        with pytest.raises(ValueError, match="'X1' was named as a magnetic site") as err:
+            _magnetic_sites(phase, ["X1"], None, None)
+        return str(err.value)
+    for species in ("O2-", "O", "I1-", "F1-", "P5+"):
+        assert "the table has nothing for this element" in refusal(species), species
+    assert "the table has ['W0', 'W1+', 'W2+', 'W3+', 'W4+', 'W5+']" in refusal("W6+")
+
+
+@pytest.mark.parametrize("ion, g, said", [
+    ("Ir1+", None, ["MAGNETIC_CONFIGURATION_ASSUMED", "MAGNETIC_G_NOT_STATED"]),
+    ("Ir4+", None, ["MAGNETIC_G_NOT_STATED"]),
+    ("Ir4+", 2.0, [])])
+def test_a_solve_says_once_per_site_what_a_5d_ion_leaves_open(ion, g, said):
+    """The ruling on #1824 has the caller warned, so a solve on ``Ir1+`` carries ``MAGNETIC_CONFIGURATION_ASSUMED``
+    beside ``LANDE_G_ASSUMED``: once per site, not once per trial, and in a fit's own words. ``Ir4+`` has one printed
+    configuration and does not. A 5d site with no g carries ``MAGNETIC_G_NOT_STATED`` the same way, and ``g=`` ends
+    it, 2 included."""
+    from rietx.refine import _configuration_assumed_row, _g_not_stated_row
+
+    instrument = neutron()
+    phase = perovskite_re(species=ion)
+    data = simulate(phase, instrument)
+    solution = rx.solve_magnetic(nuclear_fit(phase, data, instrument), data, sites=["RE1"], k=(0, 0, 0), g=g)
+    assert len(solution.trials) > 1
+    rows = [d for d in solution.diagnostics if d.code in ("MAGNETIC_CONFIGURATION_ASSUMED", "MAGNETIC_G_NOT_STATED")]
+    site = "phases.0.atoms.RE1.moment"
+    assert [d.code for d in rows] == said
+    assert rows == [row for row in (_configuration_assumed_row("RE1", ion, f"{site}.ion"),
+                                    _g_not_stated_row("RE1", ion, g, f"{site}.g")) if row is not None]
+
+
+def test_the_g_a_5d_warning_asks_for_leaves_the_other_sites_theirs():
+    """The call the warning suggests names its site. One float is every site's g, so ``g=2.0`` for an Ir⁴⁺ site would
+    also put 2 on the Nd³⁺ beside it, whose free-ion g is 0.727, and end the row that says so."""
+    from rietx.refine import _g_not_stated_row
+    from rietx.strategy.magnetic import _magnetic_sites
+
+    phase = Phase(name="p", space_group="P 1", cell=_cell(7.0, 7.0, 7.0), atoms=[
+        _atom("Nd1", "Nd3+", (0.0, 0.0, 0.0)), _atom("Ir1", "Ir4+", (0.5, 0.5, 0.5))])
+    assert "`g={'Ir1': …}` in `solve_magnetic`" in _g_not_stated_row("Ir1", "Ir4+", None, "w").suggestion
+    _, g_map, assumed = _magnetic_sites(phase, None, None, None, {"Ir1": 2.0})
+    assert g_map == {"Nd1": pytest.approx(8 / 11), "Ir1": 2.0} and set(assumed) == {"Nd1"}
+    _, g_map, assumed = _magnetic_sites(phase, None, None, None, 2.0)
+    assert g_map == {"Nd1": 2.0, "Ir1": 2.0} and not assumed
+
+
 def test_one_ion_with_no_site_named_is_refused_as_that():
     """``ion="Dy3+"`` is read for the sites the caller names.  With none named the
     refusal says so; it said the site \"was not given one\", and before the
