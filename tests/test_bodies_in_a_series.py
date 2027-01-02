@@ -1285,11 +1285,13 @@ def test_a_value_restraint_follows_its_body():
     assert result.trajectory(f"{BODY}.origin.x").value == pytest.approx([0.31], abs=8e-4)
 
 
-def test_a_phase_out_of_sight_hands_on_its_bodies_in_their_own_order():
+@pytest.mark.parametrize("renamed", [False, True])
+def test_a_phase_out_of_sight_hands_on_its_bodies_in_their_own_order(renamed):
     """Pattern 1 does not see the phase and keeps its cold rung, so pattern 2
     starts it from pattern 0, whose hook left the two bodies in another order.
     Read in pattern 1's order, each body started and ended at the other's pose, 70°
-    off, at the same Rwp."""
+    off, at the same Rwp.  Where the hook renames the phase as well, the finding names
+    the pattern that last saw it."""
     other = _turned(Q_TRUE, 70.0, (1, 0, 0))
 
     def model(a, *, seen=True, off=0.0):
@@ -1311,6 +1313,8 @@ def test_a_phase_out_of_sight_hands_on_its_bodies_in_their_own_order():
                 getattr(structure.phases[1].cell, c).value = 4.20
         if index == 1:
             structure.phases[0].rigid_bodies.reverse()
+            if renamed:
+                structure.phases[0].name = "renamed"
 
     series = SequentialRefinement(model(4.101, off=2.0), INS)
     result = series.fit(
@@ -1320,8 +1324,9 @@ def test_a_phase_out_of_sight_hands_on_its_bodies_in_their_own_order():
             Stage("body", [*BODY_GLOBS, "phases.1.cell.a"], max_iter=200)]))
     unseen = result.entries[1]
     assert unseen.rung == "cold"
-    assert "PHASE_UNCONSTRAINED" in {d.code for d in unseen.diagnostics}
-    series.results_[2].plot(path=str(OUT / "bodies_series_phase_out_of_sight.png"))
+    (said,) = [d.message for d in unseen.diagnostics if d.code == "PHASE_UNCONSTRAINED"]
+    assert f"last seen in {result.entries[0].label}" in said
+    series.results_[2].plot(path=str(OUT / f"bodies_series_out_of_sight_{renamed}.png"))
     for body, truth in zip(series.fitted_structures[2].phases[0].rigid_bodies,
                            (Q_TRUE, other), strict=True):
         assert _angle_deg(body.orientation, truth) < 0.5
@@ -1418,10 +1423,18 @@ def test_a_dummy_z_matrix_line_keeps_its_fitted_value():
     for k, r in ((1, 1.1), (2, 1.2)):
         fitted.phases[0].rigid_bodies[1].zmatrix[k].r.value = r
     fitted.phases[0] = place_body_atoms(fitted.phases[0])
-    # past a hook that hands back a re-validated copy, and with none
-    hooked = Structure.model_validate(declared.model_dump())
-    there, _ = value_moves(declared, hooked, handed_over(declared))
-    for source, moved in ((_Source(fitted, INS), None),
-                          (_Source(fitted, INS, {p: p for p in there}), there)):
-        values = _values_onto(source, declared, moved)
-        assert [values[f"phases.0.rigid_bodies.1.zmatrix.{k}.r"] for k in (1, 2)] == [1.1, 1.2]
+    base = "phases.0.rigid_bodies.1.zmatrix"
+    values = _values_onto(_Source(fitted, INS), declared)
+    assert [values[f"{base}.{k}.r"] for k in (1, 2)] == [1.1, 1.2]
+    # past a hook that hands back a re-validated copy with one more dummy, and past
+    # one that puts a new dummy for the second: nothing goes by place
+    dump = declared.model_dump()
+    dump["phases"][0]["rigid_bodies"][1]["zmatrix"].append(
+        ZLine(atom=None, b=0, c=1, r=value(0.9), angle=value(80.0)).model_dump())
+    there, _ = value_moves(declared, Structure.model_validate(dump), handed_over(declared))
+    assert [there[f"{base}.{k}"] for k in (1, 2)] == [f"{base}.1", f"{base}.2"]
+    was, handed = declared.model_copy(deep=True), handed_over(declared)
+    declared.phases[0].rigid_bodies[1].zmatrix[2] = ZLine(
+        atom=None, b=0, c=1, r=value(0.9), angle=value(80.0))
+    there, _ = value_moves(was, declared, handed)
+    assert there[f"{base}.1"] == f"{base}.1" and there[f"{base}.2"] is None

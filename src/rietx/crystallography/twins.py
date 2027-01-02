@@ -1016,17 +1016,19 @@ _IN_BODY = ("torsions", "zmatrix")
 def _same_in_body(held: str, was: Sequence, now: Sequence,
                   known: Mapping[int, int] | None = None) -> dict[int, int]:
     """``{old index: new index}`` of what two lists of a rigid body share, for the
-    values they hold: ``known`` first, then a torsion by :func:`_same_items`.
+    values they hold, by :func:`_same_items`: a torsion by its name, a Z-matrix line
+    by its atom.  ``known`` is what a hook left standing, and ``None`` where none ran.
 
-    A Z-matrix line is the one of its atom.  Dummy lines name none, so they pair in
-    order, where both lists hold as many.
+    A dummy line names no atom.  Where no hook ran it is the line in its place, and
+    past a hook only the same object or the same contents say which it is.
     """
-    if held == "torsions":
-        return _same_items(was, now, "name", contents_first=known is not None, known=known)
-    pairs = dict(known or {})
-    _pair_off(pairs, *([(line.atom,) for line in lines] for lines in (was, now)),
-              in_order=True)
-    return pairs
+    if known is None and held == "zmatrix":
+        pairs: dict[int, int] = {}
+        _pair_off(pairs, *([(line.atom,) for line in lines] for lines in (was, now)),
+                  in_order=True)
+        return pairs
+    return _same_items(was, now, "name" if held == "torsions" else "atom",
+                       contents_first=known is not None, known=known)
 
 
 def _body_path(i: int, b: int) -> str:

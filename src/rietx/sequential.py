@@ -3700,9 +3700,9 @@ class SequentialRefinement:
                 numbers = {ip: _number_in(last[0], fitted, ip, onto)
                            for ip in put_back} if last else {}
                 # a phase this pattern's hook renamed was seen under its old name
-                seen_as = {fitted.phases[ip].name: seen_phases[was]
-                           for ip, io in numbers.items()
-                           if (was := last[0].phases[io].name) in seen_phases}
+                seen_phases.update({
+                    fitted.phases[ip].name: seen_phases[was] for ip, io in numbers.items()
+                    if (was := last[0].phases[io].name) in seen_phases})
                 if not cancelled and position + 1 < n:
                     # a narrow ``carry`` hands on neither, so nothing is said
                     entry.diagnostics = _say_next_start(
@@ -3710,7 +3710,7 @@ class SequentialRefinement:
                         {ip for ip in put_back if all(
                             _carried(renumber_entry(p, moves), self.carry)
                             for p in (f"phases.{ip}.cell.a", f"phases.{ip}.scale"))},
-                        seen_phases | seen_as)
+                        seen_phases)
                 unseen = _unseen_phases(best.diagnostics)
                 seen_phases.update({p.name: (names[k], p.cell.a.value)
                                     for ip, p in enumerate(fitted.phases)

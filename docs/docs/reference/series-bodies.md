@@ -29,6 +29,7 @@ A body is the same one if its name is the same or if only its name changed, so a
 A different body under a new name stops the series where a restraint, or a tie of the `Refinement` the series started from, names the old one.
 Where a hook swaps the names of two bodies, the poses and those ties stay with the bodies, and restraints and curves go with the names.
 Reorder bodies in a `prepare` hook or on a copy given to `Refinement.edit`: bodies reordered in `ref.structure` itself, or in a `constrain` hook, leave a tie or a restraint on the place, now another body's, with no message.
+So does one change that swaps the names of two phases and also reorders or removes the bodies of one, for a restraint: make the two changes one after the other.
 A path in the results numbers the bodies as the declared structure does, then each new name in the order met; `SeriesEntry.pattern_paths` gives the path in that pattern's own fitted structure, which is the one a hook or a plan uses, where the two differ.
 A body the hook renames gets a path and a trajectory of its own, whose turn starts again at 0.
 `SeriesResult.body_trajectory` is the turn against `x`, with no point for a body no fit measured, and `plot_trajectory` takes its path, the body's with `.turn` added; `SeriesResult.body_names` lists the bodies' paths.
