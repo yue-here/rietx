@@ -1503,8 +1503,8 @@ def test_a_verb_refusing_an_unknown_path_names_the_nearest(verb, arg):
      "Declare it with phase.extinction = 0.0."),
     ("phases.0.atoms.B.u11",
      "; it is a parameter of an anisotropic displacement tensor, which atom B "
-     "of phase 0 does not declare. Declare it with atom.biso.vary = False; "
-     "atom.aniso = AnisoU.isotropic(atom.biso.value / (8 * math.pi**2), "
+     "of phase 0 does not declare. Declare it with atom.biso.vary = None if "
+     "atom.biso.vary else atom.biso.vary; atom.aniso = AnisoU.isotropic(atom.biso.value / (8 * math.pi**2), "
      "phase.cell)."),
     # no phase 3: the declaration could not create it, so no hint
     ("phases.3.extinction", ""),

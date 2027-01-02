@@ -1100,6 +1100,16 @@ measured number.
 
 ## Handover log
 
+- **2027-01-02 (clause 9's refusal is shorter, ghostshift runner, branch `small-fixes-0102b`)** — The error for a wavelength
+  refined beside a free cell gave its fix last, after the whole derivation. It now names the two rows, then the fix, then one
+  sentence of reason. The solve's own refusal (`check_wavelength_against_cell`) changed with it. Both conditions are as they were.
+  - *Where it is cut.* The GUI's status bar holds a message to half its width and ends it with an ellipsis (`.run` in
+    `gui/src/next/Frame.svelte`). Its tooltip and the Console have the whole text. No `rietx` command runs a fit, so no command
+    cuts it.
+  - *Settled by Claude under Rule 3 and the 2026-11-21 ruling on attention*, with a blind check that picked the same: one sentence of
+    reason stays. The alternative was the fault and the fix alone. The joint-fit way out is in `reference/instrument.md`.
+  - *For PR #1575 (WP-2148):* it rewrites both texts and will conflict here.
+
 - **2026-12-25 (a trial that can free nothing says so, #1649)** — `predict_then_verify` applies one
   suggested step in a trial fit. Where the caller had fixed every parameter the step names, the trial
   freed nothing and answered "+0.00%; rolled back", which reads as a step that did not help. It now runs

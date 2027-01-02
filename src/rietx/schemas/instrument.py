@@ -1792,8 +1792,12 @@ def _declared_box(name: str) -> Parameter:
 
 def _tchz_width(name: str, value: float | None = None) -> Parameter:
     lo, hi = TCHZ_BOUNDS[name]
-    return Parameter(value=TCHZ_DEFAULTS[name] if value is None else value,
-                     min=lo, max=hi, unit=_TCHZ_UNITS[name])
+    if value is None:
+        value = TCHZ_DEFAULTS[name]
+    elif not lo <= value <= hi:
+        raise ValueError(f"ProfileTCHZ.coarse: {name}={value!r} lies outside bounds "
+                         f"[{lo:g}, {hi:g}] {_TCHZ_UNITS[name]}")
+    return Parameter(value=value, min=lo, max=hi, unit=_TCHZ_UNITS[name])
 
 
 class BackgroundChebyshev(Base):
@@ -2995,7 +2999,8 @@ class Instrument(_InheritsDeclaredDefaults):
         144 fits from 0.5° ended where a start on the true curve did.  A plan
         that holds the instrument's widths, such as ``sample_refine``, keeps
         0.5° as the instrument's width, so give it a calibrated profile.
-        ``None`` is refused.
+        ``None`` is refused, and so is a number that is no width: zero, a
+        negative one, nan, infinity, or one outside ``w``'s box.
 
         The seeded profile is a flat Gaussian of ``fwhm_deg`` at every angle,
         with ``x`` left at its negligible default: the width you pass is
@@ -3036,6 +3041,13 @@ class Instrument(_InheritsDeclaredDefaults):
             raise ValueError(
                 "fwhm_deg=None states no width to start the peaks at: pass the width "
                 f"you observe, in degrees, or leave fwhm_deg out to start at {NEUTRON_FWHM_DEG:g}")
+        # asked before the square, which makes a negative width a positive one
+        lo, hi = (math.sqrt(bound) for bound in TCHZ_BOUNDS["w"])
+        if not lo <= fwhm_deg <= hi:
+            raise ValueError(
+                f"fwhm_deg={fwhm_deg!r} is not a peak width: pass the width you observe, "
+                f"in degrees, from {lo:g} to {hi:g}, or leave fwhm_deg out to start at "
+                f"{NEUTRON_FWHM_DEG:g}")
         orders = [] if harmonics is False else list(harmonics)
         inst = cls(source=NeutronSource(
                        wavelength=wavelength,

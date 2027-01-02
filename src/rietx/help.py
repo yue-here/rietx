@@ -1616,11 +1616,13 @@ OPT_IN: tuple[OptIn, ...] = (
     OptIn("Stephens anisotropic strain", "phases.*",
           ("phases.*.microstrain.s*", "phases.*.microstrain.dof.*"),
           "phase.microstrain = StephensStrain.isotropic(1000, phase.cell)"),
-    # the tensor replaces biso, and the assignment raises while biso is free
+    # the tensor replaces biso, and the assignment raises while biso is free; a
+    # Biso a person fixed stays False, which an edit carries to the tensor
     OptIn("an anisotropic displacement tensor", "phases.*.atoms.*",
           (*(f"phases.*.atoms.*.u{ij}" for ij in ("11", "22", "33", "12", "13", "23")),
            "phases.*.atoms.*.adp.*"),
-          "atom.biso.vary = False; atom.aniso = AnisoU.isotropic("
+          "atom.biso.vary = None if atom.biso.vary else atom.biso.vary; "
+          "atom.aniso = AnisoU.isotropic("
           "atom.biso.value / (8 * math.pi**2), phase.cell)"),
     OptIn("monochromator box", "instrument.profile",
           ("instrument.profile.box_a", "instrument.profile.box_b"),

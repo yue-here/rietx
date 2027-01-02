@@ -247,7 +247,7 @@ assert bt1.source.dispersion is None
 
 Pass `fwhm_deg`, the peak width you see in the pattern, in degrees.
 It sets `ProfileTCHZ.w` to the square of that width and leaves `x` at its default, so the starting profile is a Gaussian of that width at every angle.
-Left out, it is 0.5°, and `None` raises.
+Left out, it is 0.5°. `None` raises, and so does a number that is no width, such as zero or a negative one.
 
 The evaluation windows of each stage are sized from the starting width, so a fit started far too narrow can miss the lines and stop at a wrong answer.
 From 0.5° none of 384 test fits did, over 24 measured patterns whose narrowest lines are 0.2° to 1.0° wide.
