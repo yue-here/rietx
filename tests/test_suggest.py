@@ -1137,8 +1137,13 @@ def test_suggest_is_read_only(truth, monkeypatch):
 def test_lebail_mode_fixed_paths_never_enumerate(truth):
     """In Le Bail mode no .atoms./.scale path is a candidate, and everything
     refinable-but-held was either scored or skipped.  An emission line's
-    weight is a candidate since WP-2002 lifted its force-fix (2026-10-20)."""
+    weight is a candidate since WP-2002 lifted its force-fix (2026-10-20).  It starts
+    at 0.4, the truth being 0.5: at the truth it was offered too until #1552, on a
+    gain that was the extraction's bias."""
     r, data = _refinement(truth, free=("instrument.background.*",))
+    at_truth = r.suggest(data, mode="lebail")
+    assert "instrument.source.lines.1.weight" not in _member_paths(at_truth)
+    r.instrument.source.lines[1].weight.value = 0.4
     res = r.suggest(data, mode="lebail")
     reported = (_member_paths(res) + [p.path for p in res.non_separable]
                 + res.skipped)

@@ -125,6 +125,7 @@ Only a `stage` node can be cherry-picked.
 `Refinement.merge` combines another node's parameter values into the current one, path by path, against the latest node both descend from.
 A value changed on one side only takes that side's value, and one changed on both takes the side `prefer` names (`"theirs"` by default).
 The phases, background, free set and mode come whole from the preferred side, so read `Refinement.structure` back after a merge across a model edit.
+A value the other side changed or added is left out where the preferred side has no such parameter, and a Python warning names its path.
 
 ## Keep the history between sessions
 

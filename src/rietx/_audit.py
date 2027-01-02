@@ -798,6 +798,7 @@ OTHER_RECORD_FIELDS: frozenset[str] = frozenset({
     "rietx.schemas.results.StageResult.held_reach",
     "rietx.schemas.results.StageResult.n_iterations",
     "rietx.schemas.results.StageResult.name",
+    "rietx.schemas.results.StageResult.predicted_chi2_reduction",
     "rietx.schemas.results.StageResult.rwp",
     "rietx.schemas.results.StageResult.shift_over_esd",
     "rietx.schemas.results.StageResult.status",
@@ -6852,6 +6853,16 @@ ROWS: tuple[Row, ...] = (
                   "2.3 % for W held 50 % off (WP-2336 handover). A record with no "
                   "threshold, code or action (series rule 5): whether a calibration still "
                   "fits depends on the experiment")),
+    Row("rietx.schemas.sequential.SeriesEntry.ties_and_restraints_dropped", "action", tier=1, ambiguity=1,
+        evidence=("records each tie and restraint a pattern's fit ran without because the "
+                  "model it names a parameter of no longer has that parameter (WP-2439, "
+                  "WP-2429): a tie on c3 of a Chebyshev background that prepare replaced with a "
+                  "spline has no term to hold. A tie whose target symmetry fixes or ties on that "
+                  "pattern is listed too. The drop is arithmetic, holds no number, and was "
+                  "said only in a Python warning that names no pattern "
+                  "(tests/test_entry_references.py). Where the model does not say whether the "
+                  "parameter is gone the series is refused (EntryMoves.refuse, "
+                  "refuse_unplaced), so nothing is dropped on a guess (2027-01-01)")),
     Row("rietx.schemas.sequential.SeriesEntry.pattern_paths", "action", tier=1, ambiguity=1,
         evidence=("WP-1991, Yue's ruling of 2026-11-01: a series writes every entry path in one "
                   "numbering (sequential._SeriesNumbering, the declared structure's, extended by "
@@ -10622,7 +10633,9 @@ ROWS: tuple[Row, ...] = (
                   "and the third is a spare. An iteration costs 0.1-0.4 s at 2 900-4 000 "
                   "reflections. tests/test_lebail_cycles.py::"
                   "test_a_settled_misfit_stops_the_partition_after_a_streak checks the counting; "
-                  "no test holds a real dip (2026-12-23, Windows)"),
+                  "no test holds a real dip (2026-12-23, Windows). On eight traced again after "
+                  "#1552 (2027-01-01) one iteration ends up to 0.66 % off, two, three and ten "
+                  "0.20, 0.20 and 0.13 %"),
         grounds=("Arithmetic accuracy (DESIGN-RULES Rule 5): it guards LEBAIL_GAP_TOL's bound "
                  "against a prediction that reads low for one iteration. No dissenter found, "
                  "since more iterations only cost time. Settled by Claude (generality judge: "
@@ -10635,7 +10648,7 @@ ROWS: tuple[Row, ...] = (
                   "the data's variance per unit of intensity; "
                   "tests/test_lebail_cycles.py::test_the_tolerance_meets_its_bar compares each "
                   "fit's answer with a solve stopped on rounding alone (the constant at 0) on "
-                  "six patterns, 1e-8 to 4e-6 sigma against a bar of 0.1, and "
+                  "six patterns, 1e-9 to 6e-6 sigma against a bar of 0.1 (2027-01-01), and "
                   "test_the_answer_does_not_read_the_datas_units holds #740's pattern scaled "
                   "by 1e-9 to 1e-6 sigma")),
     Row("rietx.model.forward.LEBAIL_NEWTON_START_SHARE", "constant", tier="invariant",
@@ -13180,13 +13193,18 @@ ROWS: tuple[Row, ...] = (
                   "labels a non-lowering pass converged; WP-2017 group Q (2026-11-16, Linux "
                   "x86_64): 1e-3, 1e-4 and 1e-5 under mccusker_default() at five passes are "
                   "bit-identical on LaB6+cBN, FAP and cpd-1a, because no pass's gain fell between "
-                  "them: LaB6+cBN and cpd-1a stop at a second pass that raised Rwp (13.609 to "
+                  "them (the old partition, here and in the re-run): LaB6+cBN and cpd-1a stop at a second pass that raised Rwp (13.609 to "
                   "13.649 %; 22.561 to 33.879 %), and FAP still gained 1.3 % at its last pass "
                   "(10.108 to 8.710 % over five), so the constant was reached on none of three "
-                  "families. Re-run 2026-12-23, after WP-2316's Newton partition: the same reading, still "
-                  "unreached (LaB6+cBN 13.633 to 13.670 %, cpd-1a 25.686 to 26.786 %, FAP 10.555 to "
+                  "families. Re-run 2026-12-23, after WP-2316's Newton partition: the same reading, "
+                  "unreached on these three (LaB6+cBN 13.633 to 13.670 %, cpd-1a 25.686 to 26.786 %, FAP 10.555 to "
                   "8.869 %), and lebail_tol at 1e-6 and 1e-9 is bit-identical to shipped on all three "
-                  "(docs/wp/2017-batch/group_q_20261223_summary.md)"),
+                  "(docs/wp/2017-batch/group_q_20261223_summary.md). After #1552's whole-pattern partition "
+                  "(2027-01-01, Windows, 26 development patterns, five starts, 130 fits at ten "
+                  "passes): 70 ended on this constant, 44 on a pass that raised Rwp, 9 above the "
+                  "background alone and 7 at the cap. At 1e-3 in Rwp, twice GSAS-II's, the kept "
+                  "Rwp would be at most 0.15 % higher on 129 of them and 13 % on corundum from a zero "
+                  "background"),
         grounds=("Stops the alternation, a default since 2026-12-26, once a pass no longer lowers "
                  "Rwp. Settled again that day by Claude under the 2026-12-12 delegation "
                  "(docs/rulings.md), checked blind: GSAS-II stops on a relative 1e-3 in chi2 and "
@@ -13742,7 +13760,10 @@ ROWS: tuple[Row, ...] = (
                   "it takes 26-39 % of the time of Stage.lebail_tol's stop (66 of 250 s, 73 of "
                   "187 s; loaded Windows PC, "
                   "2026-12-23). tests/test_fitreport_layers.py::"
-                  "test_the_gap_stops_within_its_bound_where_peaks_crowd"),
+                  "test_the_gap_stops_within_its_bound_where_peaks_crowd. After "
+                  "#1552's whole-pattern partition 13 were traced again (8 standards, simulated "
+                  "cells of 294 to 2 102 reflections; 2027-01-01): at most 0.20 % low, 0.26 % at "
+                  "0.002, after 38-53 % of the time above 1 000 reflections"),
         grounds=("Arithmetic accuracy (DESIGN-RULES Rule 5): the ratio is held as accurately as "
                  "it is read, and the report spends no wait past that. It moves no threshold, no "
                  "fit and no intensity. Dissent: a refiner who "
@@ -15924,6 +15945,42 @@ ROWS: tuple[Row, ...] = (
                   "at 1.8x the iterations); esd read at "
                   "chi2_red capped at 1, since tutorial 05's warm 2 % jump stopped at chi2_red 632 "
                   "(Rwp 0.966) on the scaled esd")),
+    Row("rietx.schemas.plan.PREDICTED_CHI2_REDUCTION_TOL", "constant", tier=3, value=0.01,
+        evidence=("the shift test does not stop a stage while its undamped step is predicted to "
+                  "lower chi2 by more than this fraction of it (#2721). The form is MINUIT's stop "
+                  "on the predicted fall (James & Roos 1975, Comput. Phys. Commun. 10, 343-367; "
+                  "TMinuit.cxx), and GSAS-II and TOPAS stop on a fall already made, at 0.001, "
+                  "TOPAS for three cycles and by a measure its manual does not state to be "
+                  "relative (docs/practice.md, When a fit stops). The number is rietx's own. Measured "
+                  "2027-01-01 (docs/wp/2317-probe/joint_shift/esd_left.py) on #2721's fit, "
+                  "one simulated case: the widest reported esd is 1.0-1.3 % too wide with 1 % of "
+                  "chi2 left, 3 % with 2 %, 8-11 % with 5 % and 43-54 % with 12 %; with 3.2 times "
+                  "the points, all background, 1.2-1.3 % at 1 % and 17-27 % at 5 %. PowderLine's "
+                  "LaB6, the one real case, read wider: 0.8 % left, an esd 2.3 % too wide. On "
+                  "fluorapatite and 11-BM NAC a step worth 1 % moves a parameter by over 0.6 esd, "
+                  "so the shift test does not pass there; SRM 660c gave no usable reading, cause "
+                  "not found. Measured 2026-12-31 on development data "
+                  "(docs/wp/2317-probe/joint_shift/RESULTS.md): of 277 stops of the shift test in "
+                  "the acceptance suites and R6's bench none left over 1 %, one 0.48 % and the next "
+                  "0.0017 %, so no ordinary fit there reaches it. The synthetic case that "
+                  "does is #2721's, a scale and two B values on two reflections: 12 % predicted, "
+                  "chi2_red 1.2067 to 1.0608, esds 45 % too wide before "
+                  "(tests/test_shift_stop.py)"),
+        grounds=("Rule 5 Intent: the limit is read off the quantity it protects, the esd a user "
+                 "quotes. It can only delay a stop, and a stage it keeps going still ends on the "
+                 "solver's own tests. 1 % of chi2 still allows a combined shift of "
+                 "sqrt(0.01 dof) esd, 3.7 at 1400 points, so a quantity built from correlated "
+                 "parameters can be off while every single shift passes; real stops but LaB6 read "
+                 "0.52 or less. It fails where the linear model misreads the fall, and where "
+                 "the fit crawls along a degenerate direction: PowderLine's LaB6 with a background "
+                 "hump its polynomial can already draw leaves 0.48 %, and a limit of 0.1 % runs "
+                 "it to its evaluation limit, 46 to 416, for an esd 2.3 % smaller. Two blind "
+                 "checks differed as leans: the first took 0.1 %, GSAS-II's number, and the second "
+                 "1 %. The measurement and the choice of 1 % are Claude's, under the delegation of "
+                 "2026-11-27 (WP-2317, R0 clarified); the maintainer approved the rule at 1 % on "
+                 "2027-01-01. The generality judge read the row as holds on its second "
+                 "reading, after the measurement replaced an assumed ground."),
+        approved="2027-01-01"),
     Row("rietx.schemas.plan.PlanSpec:stages", "default", tier=1, ambiguity=1, value=(),
         evidence="arithmetic: the empty container; resolve_plan supplies every plan a fit runs"),
     Row("rietx.schemas.plan.PlanSpec:correlation_guard", "default", tier=2, ambiguity=3, value=0.98,
@@ -16092,7 +16149,7 @@ ROWS: tuple[Row, ...] = (
         evidence=("every surveyed program with Le Bail re-extracts once per least-squares cycle "
                   "or iteration, and one rietx pass re-extracts only between solves "
                   "(docs/practice.md § Structure-free fitting). A cap: the passes stop at the "
-                  "first that does not lower Rwp, usually the second, and 5 of 112 fits "
+                  "first that does not lower Rwp, and under the old partition 5 of 112 fits "
                   "reached it. Ten is the block of cycles Jana2006's cookbook runs (checked "
                   "(manual)); GSAS-II's default is three cycles a refinement and FullProf's "
                   "is the user's. GSAS-II's three-cycle default can stop while chi2 still falls: "
@@ -16101,13 +16158,20 @@ ROWS: tuple[Row, ...] = (
                   "[dev], development data) on 26 patterns and five starts, 112 fits "
                   "(pawley_default plus an axial stage; six patterns are one CuCr2O4 series, three "
                   "are calculated): a more "
-                  "than 2 esd from the best Pawley fit's in 37 at one pass and 28 at ten, "
-                  "Pawley's own 3, lost fits (Rwp over 3x Pawley's) included; 1.8x the time at the median, 6.7x at most. Failing cases: "
+                  "than 2 esd from the best Pawley fit's in 37 at one pass and 27 at ten, "
+                  "Pawley's own 2 (CuCr2O4's a and b matched, recounted 2027-01-01), lost fits (Rwp over 3x Pawley's) included; 1.8x the time at the median, 6.7x at most. Failing cases: "
                   "17 fits are lost at either cap, 10 of them from widths a third of the true "
                   "ones with the cell 0.1 % off; SRM 660c's a moved from 0.1 to 2.0 esd "
-                  "(5 ppm) off Pawley's, and one CuCr2O4 start's from 4.7 to 10. Le Bail's "
+                  "(5 ppm) off Pawley's. Le Bail's "
                   "settings are Claude's to settle (docs/rulings.md, 2026-12-12), checked "
-                  "blind. 1 until 2026-12-26")),
+                  "blind. 1 until 2026-12-26. Measured again on #1552's whole-pattern partition "
+                  "(2027-01-01, the same patterns, every start, 130 fits): 7 reached the cap and "
+                  "the median fit ran three passes; a more than 2 esd off in 41 at one pass and 25 "
+                  "at ten, Pawley's own 12; 18 lost at either cap, 11 of them from widths a third of the "
+                  "true ones, Pawley's own 12, the four traced of them from widths too narrow for the data; "
+                  "2.7x the time at the median, 9.8x at most. Failing cases on it: SRM 660c's a "
+                  "moves from 0.1 to 2.1 esd off Pawley's with the passes, from all five starts, and "
+                  "one corundum start's from 1.4 to 2.5")),
     Row("rietx.schemas.plan.PlanSpec:phase_support_sigma", "default", tier=3, ambiguity=1, value=3.0,
         evidence=("WP-1523: 3 sigma, = indexing ABSENT_SIGMA by test; 20 blank fits read 1 phase "
                   "seen, 9 at the old 1 sigma; fails on a real phase at ~1/16 000 of a strong "
@@ -16197,7 +16261,9 @@ ROWS: tuple[Row, ...] = (
                   "(LEBAIL_CYCLES_AT_CAP); the report's Le Bail gap has the same cap (WP-2004): "
                   "at most 362 cycles over 9 standards, 9 round-robin patterns and simulated "
                   "cells to 877 reflections (2026-12-23, Windows), and LeBailGap.settled says "
-                  "where it was met; "
+                  "where it was met; on #1552's whole-pattern partition (2027-01-01, Windows) the "
+                  "dearest ran 116 on LaMnO3, 39 on #740 at 2 % scale, 25 on FAP and 160 on "
+                  "bigcell-lebail's whole range, and the gap's at most 227 to 2 102 reflections; "
                   "GSAS-II's DoLeBail runs a fixed 10 (GSASIIstrMain.py:761, checked)"),
         grounds=("B11 (ruled 2026-10-19): repeat until the intensities stop changing, with a cap, "
                  "and a budget is treated as not affecting the answer once a test confirms its "
@@ -16221,7 +16287,13 @@ ROWS: tuple[Row, ...] = (
                   "LaB6+cBN 0.0002 plain esd and FAP 0.0095 and 0.0005, and cpd-1a 0.76 and "
                   "0.82 plain esd (corundum a), at 516 and 517 evaluations against 474; the report's "
                   "Le Bail gap reads an Rwp and no intensity, and stops earlier on "
-                  "report.schemas.LEBAIL_GAP_TOL in 344 of 504 partitions (WP-2004)"),
+                  "report.schemas.LEBAIL_GAP_TOL in 344 of 504 partitions (WP-2004); measured again "
+                  "on #1552's whole-pattern partition (2027-01-01, Windows): max|dy|/sigma 6e-6 on "
+                  "#740, 1e-8 at its 2 % scale, 3e-8 on corundum, 4e-8 on FAP, 8e-10 on NAC and "
+                  "2e-8 on LaMnO3, and whole fits at 1e-7 and 1e-12 differ by at most 9e-6 plain "
+                  "esd on those six. 0 is no tighter stop: it runs a fixed count of the rule before "
+                  "#1552, which drops the counts below the background, so that a step stored before "
+                  "1.12 replays exactly"),
         grounds=("B11 (ruled 2026-10-19): repeat until the intensities stop changing, with a cap.  "
                  "The method, a Newton solve of the partition's fixed point, is the maintainer's "
                  "ruling of 2026-11-29 (WP-2316 angle 5), the date below; he approved 1e-7 "
@@ -16466,6 +16538,23 @@ ROWS: tuple[Row, ...] = (
         grounds=("run_stage:window_area_tol's grounds: a stage driven by hand costs what the "
                  "same stage in a plan costs (WP-2222); R6 ruled 2026-11-27."),
         approved="2026-11-27"),
+    Row("rietx.refine.Refinement.run_stage:predicted_chi2_reduction_tol", "default", tier=3,
+        ambiguity=1, value=0.01,
+        evidence=("PREDICTED_CHI2_REDUCTION_TOL's row; a plan's last stage runs at the same value and "
+                  "has no setting for it. The keyword is here so that cherry_pick and a node's "
+                  "printed line run a stage as it ran: None, the shift test alone, for every node "
+                  "written before it"),
+        grounds=("PREDICTED_CHI2_REDUCTION_TOL's grounds. Kind 1: no refiner would report a fit as "
+                 "converged with more than 1 % of chi2 still to come in the next step. "
+                 "No dissenter found on going on; McCusker et al. 1999 7 and FullProf test each "
+                 "shift alone and do not see the case, and GSAS-II would go on to 0.1 % within its 3 "
+                 "cycles a call. The judge read this row as weak because no field says that the "
+                 "check delayed a stop, which Rule 4 asks of a kind-1 action. The maintainer ruled "
+                 "2027-01-01 that a caller running one stage may change the limit, that the value is "
+                 "kept in the history, and that no flag is added. The name is Claude's, by Rule 5, "
+                 "Conflicts: MINPACK's text says 'predicted relative reductions in the sum of "
+                 "squares'."),
+        approved="2027-01-01"),
     Row("rietx.refine.Refinement.run_stage:events", "default", tier="invariant", ambiguity=1, value=None,
         evidence=("answer-invariant: an observation channel; "
                   "tests/test_answer_invariant_defaults.py asserts the answer bit-identical with it"

@@ -8258,7 +8258,8 @@ def _register_arms(refinement, instrument: Instrument
       vary=True)`` asked for it free.
     - ``fix``: every built path whose new model says fixed and that the free
       register still names, from the old parameter of that name or from one
-      an earlier cut removed. Kept, it would come back free.
+      an earlier cut removed, or that the edit frees with the rest of a
+      replaced background. Kept, it would come back free.
     - ``ended``: every path whose old parameter the edit removed or
       redefined, where a pending edit typed against the old model no longer
       applies.
@@ -8275,7 +8276,9 @@ def _register_arms(refinement, instrument: Instrument
     rename of an atom (``Refinement.edit``, #1264), which a comparison by
     path would undo.
     """
+    from ..crystallography.twins import instrument_lists, instrument_moves
     from ..params.vector import ParameterTable
+    from ..refine import _free_background
 
     try:
         new = {e.path: e for e in ParameterTable(refinement.structure, instrument).entries}
@@ -8306,6 +8309,12 @@ def _register_arms(refinement, instrument: Instrument
     hold: list[str] = []
     free = sorted(p for p in built if new[p].vary)
     declared = set(refinement._free_paths)
+    if rebased:
+        # the rows the edit itself frees with the rest of the background
+        was = instrument_lists(refinement.instrument)
+        declared.update(_free_background(
+            refinement._free_paths, refinement._ties, was, before, after,
+            instrument_moves(was, instrument_lists(instrument))) or ())
     fix = sorted(p for p in built if not new[p].vary and p in declared)
     return release, free, fix, sorted(ended), False, hold, renamed
 
