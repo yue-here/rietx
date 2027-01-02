@@ -8559,7 +8559,11 @@ class Refinement:
         merging a phase-added branch into a phase-removed one path-by-path is
         not meaningful.  A value the other side changed or added, on a parameter
         that side does not have, is left out, and a ``UserWarning`` names its path.
-        Returns the merge node's id.
+        So is a value it changed on a parameter that side ties to others.
+
+        A merged model that has no parameter table is refused with ``ValueError``, as
+        :meth:`edit` refuses one: a cubic phase given the other branch's ``b``, say.
+        Nothing has moved then, and no step is recorded.  Returns the merge node's id.
         """
         self._before_write()
         self._settle_phases()
@@ -8596,24 +8600,30 @@ class Refinement:
         left_out = [p for p, now in onto(other_id, kept).items()
                     if now not in recorded[kept] and began.get(p) != recorded[other_id][p]]
 
+        merged = dict(values_ours if prefer == "ours" else values_theirs)
+        taken: dict[str, float] = {}        # from the other side
+        for path in set(values_base) & set(values_ours) & set(values_theirs):
+            b, o, t = values_base[path], values_ours[path], values_theirs[path]
+            here, there = (o, t) if prefer == "ours" else (t, o)
+            if there != b and here == b:
+                merged[path] = taken[path] = there
+            # both changed → keep the preferred side (already in `merged`)
+
+        try:
+            self._try_merged(merged, None if prefer == "ours" else theirs_id)
+        except ValueError as exc:
+            swap, first = (("theirs", "") if prefer == "ours"
+                           else ("ours", f"checkout({kept!r}), then "))
+            raise ValueError(
+                f"the merge of {theirs_id} into {ours_id} is refused rather than recorded: "
+                f"{kept}'s model cannot hold the values that {other_id} changed since {base}. "
+                f"prefer={swap!r} keeps {other_id}'s model instead. To keep {kept}'s, give it "
+                f"the values you want with {first}set_values(). The reason: {exc}") from None
+
         # composition from the preferred side
         if prefer == "theirs":
             self._move_to(theirs_id)
-        merged = dict(values_ours if prefer == "ours" else values_theirs)
-        for path in set(values_base) & set(values_ours) & set(values_theirs):
-            b, o, t = values_base[path], values_ours[path], values_theirs[path]
-            if o != b and t == b:
-                merged[path] = o
-            elif t != b and o == b:
-                merged[path] = t
-            # both changed → keep the preferred side (already in `merged`)
-
-        table = ParameterTable(self.structure, self.instrument)
-        self._declare_variables(table)
-        for e in table.entries:
-            if e.path in merged:
-                e.value = merged[e.path]
-        self._write_back(table)
+        self._take_merged(merged)
         self._invalidate_fit()
 
         node = tree.add(
@@ -8622,15 +8632,66 @@ class Refinement:
                               name=label or f"merge {theirs_id} (prefer {prefer})"),
             state=self._edit_state(), label=label)
         self._head_id = node.id
-        if left_out:
-            warnings.warn(
-                f"the merge left out values that {other_id} changed or added since "
-                f"{base}, because {kept}, the side it prefers, has no such parameter: "
-                + _name_paths(_whole_phases(left_out, recorded[other_id],
-                                            tree[other_id].state.structure), 10)
-                + f". The paths are {other_id}'s.",
-                UserWarning, stacklevel=2)
+        for paths, why, whose in (
+                (_whole_phases(left_out, recorded[other_id], tree[other_id].state.structure),
+                 "has no such parameter", other_id),
+                (self._set_by_ties(taken), "ties the parameter to others", kept)):
+            if paths:
+                warnings.warn(
+                    f"the merge left out values that {other_id} changed or added since "
+                    f"{base}, because {kept}, the side it prefers, {why}: "
+                    f"{_name_paths(paths, 10)}. The paths are {whose}'s.",
+                    UserWarning, stacklevel=2)
         return node.id
+
+    def _take_merged(self, values: Mapping[str, float]) -> None:
+        """Write a merge's ``values``, by path, onto the working models."""
+        table = ParameterTable(self.structure, self.instrument)
+        self._declare_variables(table)
+        for e in table.entries:
+            if e.path in values:
+                e.value = values[e.path]
+        self._write_back(table)
+
+    def _try_merged(self, values: Mapping[str, float], node_id: str | None) -> None:
+        """Raise ``ValueError`` where step ``node_id``'s model with ``values`` has no
+        parameter table; ``None`` is the working model (WP-1035's check, for a merge).
+
+        On a copy, since the working models and the history's head move only once
+        the merge is accepted.
+        """
+        with _refined_state(), warnings.catch_warnings():
+            warnings.simplefilter("ignore")     # the merge itself says them
+            tree = self._require_history()
+            state = self if node_id is None else tree[node_id].state
+            trial = Refinement(state.structure, state.instrument, history=False)
+            if node_id is None:
+                # as they stand: a constructor completes a model, and a merge does not
+                trial.structure = self.structure.model_copy(deep=True)
+                trial.instrument = self.instrument.model_copy(deep=True)
+                trial._variables = {n: v.model_copy(deep=True)
+                                    for n, v in self._variables.items()}
+            else:
+                trial._restore_state(state)
+                keep_body_sites(trial.structure,
+                                _body_sites_began(tree, tree[node_id], state.structure))
+            trial._take_merged(values)
+            ParameterTable(trial.structure, trial.instrument)
+
+    def _set_by_ties(self, values: Mapping[str, float]) -> list[str]:
+        """The paths of ``values`` that a user's tie gives another value at the next
+        table (WP-2429).  A row that is only computed from others, as a moment's
+        component is from its modulus and angles, was merged through them."""
+        if not values:
+            return []
+        table = ParameterTable(self.structure, self.instrument)
+        self._declare_variables(table)
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")     # a tie that does not apply: the next call says so
+            tied = self._apply_ties(table)
+        table.refresh_ties()
+        return [e.path for e in table.entries if e.path in tied and e.path in values
+                and not math.isclose(e.value, values[e.path], rel_tol=1e-9, abs_tol=1e-12)]
 
     def cherry_pick(self, node_id: str, data: PatternData) -> RefinementResult:
         """Re-run another node's *stage action* on top of the current state.

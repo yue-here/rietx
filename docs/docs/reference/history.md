@@ -460,9 +460,12 @@ It merges parameter values one dot-path at a time against the two nodes' common 
 The model's composition comes whole from the preferred side: which phases exist, which background, the free set and the mode.
 The merge node records both parents and has no metrics.
 `Refinement.merge` raises `RuntimeError` when this refinement has committed nothing, and `ValueError` when the two nodes share no ancestor or `prefer` is neither word.
+It also raises `ValueError` where the merged model is one no fit could start from, such as a cubic phase given the other side's `b`.
+Nothing has moved then and no node is added, and the message names both nodes and the two ways on.
 
 Only values merge, so a merge across a model edit can drop a phase without raising.
 Where the other side changed or added a value that the preferred side has no parameter for, a `UserWarning` names its path, and a whole phase as `phases.1.* ('Si')`.
+It also names a path whose merged value is lost because the preferred side ties that parameter: the tie sets the value at the next call.
 In the walkthrough the CaF₂ impurity arrives in a model edit, and merging the Pawley node into the last one with `prefer="theirs"` returns a one-phase model.
 Read `Refinement.structure` back after any merge that crosses a model edit.
 
