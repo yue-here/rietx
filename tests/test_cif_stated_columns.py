@@ -5,7 +5,7 @@ quoted to four decimals with each coordinate rounded on its own can sit 2e-4
 from its special position (the 6e site of rhombohedral-axes hematite,
 x + y = 1.5002), which the orbit tolerance (1e-4) reads as a general position:
 twice the oxygen, absorbed by a displacement parameter, with the file's own
-``_atom_site_symmetry_multiplicity 6`` beside it.  And a stated
+stated multiplicity of 6 beside it.  And a stated
 ``_atom_site_B_iso_or_equiv 0.000`` or occupancy 0 was read as "absent", giving
 0.5 Å² and 1.
 
@@ -18,10 +18,12 @@ from __future__ import annotations
 from decimal import Decimal
 from pathlib import Path
 
+import gemmi
 import numpy as np
 import pytest
 
 import rietx as rx
+from rietx.crystallography import cif as cifmod
 from rietx.crystallography.symmetry import get_spacegroup, site_orbit
 
 CELL = """data_corundum_type
@@ -69,10 +71,15 @@ def _multiplicity(phase, label):
 
 
 MULT = "_atom_site_symmetry_multiplicity"
+#: The current name of that item, which rietx writes.  The core dictionary
+#: (3.3.0) deprecates the other, "because of historical inconsistencies in
+#: practice": SHELXL-97 put the order of the site symmetry in it.
+CURRENT = "_atom_site_site_symmetry_multiplicity"
 
 
-def test_a_stated_multiplicity_puts_a_rounded_site_on_its_position(tmp_path):
-    phase, found = _read(tmp_path, _cif([FE, O_ROUNDED], {MULT: ["4", "6"]}))
+@pytest.mark.parametrize("tag", [MULT, CURRENT, "_atom_site.site_symmetry_multiplicity"])
+def test_a_stated_multiplicity_puts_a_rounded_site_on_its_position(tmp_path, tag):
+    phase, found = _read(tmp_path, _cif([FE, O_ROUNDED], {tag: ["4", "6"]}))
     assert _multiplicity(phase, "O1") == 6
     assert _multiplicity(phase, "Fe1") == 4
     o = next(a for a in phase.atoms if a.label == "O1")
@@ -81,6 +88,87 @@ def test_a_stated_multiplicity_puts_a_rounded_site_on_its_position(tmp_path):
     [snap] = [d for d in found if d.code == "SITE_SNAPPED_TO_SPECIAL_POSITION"]
     assert snap.level == "warning" and snap.where == ["phases.0.atoms.O1"]
     assert "O1" in snap.message and "multiplicity 6" in snap.message
+
+
+@pytest.mark.parametrize("current, old, multiplicity", [
+    ("6", "12", 6), ("12", "6", 12),      # two numbers: the current name's
+    ("6", "1", 6),                        # an order under the old name
+    ("?", "6", 12),                       # never one column filled from the other
+])
+@pytest.mark.parametrize("first", [MULT, CURRENT])
+def test_the_current_name_is_read_before_the_deprecated_one(
+        tmp_path, first, current, old, multiplicity):
+    """A part-occupied site, so the merge of coinciding images leaves it alone
+    and the stated number alone decides."""
+    stated = {CURRENT: ["4", current], MULT: ["4", old]}
+    phase, found = _read(tmp_path, _cif([FE, O_ROUNDED], {
+        **{tag: stated[tag] for tag in sorted(stated, key=lambda t: t != first)},
+        "_atom_site_occupancy": ["1", "0.3"]}))
+    assert _multiplicity(phase, "O1") == multiplicity
+    assert ("SITE_SNAPPED_TO_SPECIAL_POSITION" in [d.code for d in found]
+            ) is (multiplicity == 6)
+
+
+def test_a_current_column_of_nulls_leaves_the_deprecated_one_to_be_read(tmp_path):
+    phase, _ = _read(tmp_path, _cif([FE, O_ROUNDED], {
+        CURRENT: ["?", "."], MULT: ["4", "6"], "_atom_site_occupancy": ["1", "0.3"]}))
+    assert _multiplicity(phase, "O1") == 6
+
+
+@pytest.mark.parametrize("dotted, current, multiplicity", [
+    ("6", "12", 6), ("12", "6", 12), ("?", "6", 6), ("6", "?", 6), ("6", "6", 6)])
+def test_a_dotted_multiplicity_is_read_as_it_was_beside_a_different_current_one(
+        tmp_path, dotted, current, multiplicity):
+    """A release before this one read the dotted number here.  Refusing the file,
+    the rule for every other item, waits for the maintainer (WP-1933)."""
+    phase, _ = _read(tmp_path, _cif([FE, O_ROUNDED], {
+        "_atom_site.site_symmetry_multiplicity": ["4", dotted],
+        CURRENT: ["4", current], "_atom_site_occupancy": ["1", "0.3"]}))
+    assert _multiplicity(phase, "O1") == multiplicity
+
+
+def test_a_magnetic_files_current_multiplicity_is_left_unread(tmp_path):
+    """magCIF reading is Mike's to rule (``docs/rulings.md``), and the number may
+    count the magnetic group's positions; the deprecated one is read as it was."""
+    moment = ("loop_\n_atom_site_moment.label\n_atom_site_moment.crystalaxis_x\n"
+              "_atom_site_moment.crystalaxis_y\n_atom_site_moment.crystalaxis_z\n"
+              "Fe1 0 0 0\n")
+    for tag, unread in ((CURRENT, True), (MULT, False)):
+        text = _cif([FE, O_ROUNDED], {
+            tag: ["4", "6"], "_atom_site_occupancy": ["1", "0.3"]}) + moment
+        block = gemmi.cif.read_string(text).sole_block()
+        assert cifmod._magnetic_content(text)
+        cifmod._read_ddlm_names(block, "s.cif", magnetic=True)
+        stated = cifmod._site_statements(block)["O1"]["multiplicity"]
+        assert stated == (None if unread else 6)
+
+
+@pytest.mark.parametrize("position, su, written", [
+    ((1 / 3, 2 / 3, 0.25), (0.02, 0.02, None), 2),
+    ((0.1587, 0.3174, 0.25), (0.02, 0.04, None), 6),
+    ((0.1587, 0.3174, 0.0571), (0.02, 0.04, 0.022), 12),
+], ids=["thirds", "x,2x,1/4", "x,2x,z"])
+@pytest.mark.parametrize("occupancy", [0.05, 0.3])
+def test_our_own_file_of_a_poorly_measured_site_reads_back_at_its_multiplicity(
+        tmp_path, position, su, written, occupancy):
+    """An su of 0.02 leaves three decimals, and 0.159, 0.317 is 1e-3 off x, 2x:
+    the site read back as 24 atoms a cell for the 12 the file states."""
+    def p(value, stderr=None):
+        return rx.Parameter(value=value, stderr=stderr)
+
+    x, y, z = (p(v, s) for v, s in zip(position, su, strict=True))
+    cell = rx.Cell(a=p(5.7), b=p(5.7), c=p(9.1), alpha=p(90.0), beta=p(90.0),
+                   gamma=p(120.0))
+    phase = rx.Phase(
+        name="site", space_group="P 63/m m c", cell=cell,
+        atoms=[rx.Atom(label="Fe1", species="Fe", x=x, y=y, z=z, occ=p(occupancy))])
+    path = tmp_path / "back.cif"
+    rx.Structure(phases=[phase]).to_cif(path)
+    text = path.read_text(encoding="utf-8")
+    assert f"{position[0]:.3f}(20)" in text and CURRENT in text
+    back, _ = _read(tmp_path, text)
+    assert _multiplicity(phase, "Fe1") == written
+    assert _multiplicity(back, "Fe1") == written
 
 
 def test_without_a_stated_multiplicity_the_snap_is_not_the_one_that_acts(tmp_path):

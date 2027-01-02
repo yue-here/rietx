@@ -1450,7 +1450,8 @@ _DDLM_NAMES: dict[str, tuple[str, ...]] = {
         "label", "type_symbol", "fract_x", "fract_y", "fract_z", "occupancy",
         "U_iso_or_equiv", "B_iso_or_equiv", "Wyckoff_symbol",
         "disorder_assembly", "disorder_group")},
-    "_atom_site.site_symmetry_multiplicity": ("_atom_site_symmetry_multiplicity",),
+    "_atom_site.site_symmetry_multiplicity": (
+        "_atom_site_site_symmetry_multiplicity", "_atom_site_symmetry_multiplicity"),
     **{f"_atom_site_aniso.{n}": (f"_atom_site_aniso_{n}",) for n in (
         "label", "U_11", "U_22", "U_33", "U_12", "U_13", "U_23",
         "B_11", "B_22", "B_33", "B_12", "B_13", "B_23")},
@@ -1458,6 +1459,10 @@ _DDLM_NAMES: dict[str, tuple[str, ...]] = {
     "_atom_type_scat.dispersion_real": ("_atom_type_scat_dispersion_real",),
     "_atom_type_scat.dispersion_imag": ("_atom_type_scat_dispersion_imag",),
 }
+
+
+#: The current DDL1 name of a site's multiplicity, which rietx writes.
+_MULTIPLICITY_TAG = "_atom_site_site_symmetry_multiplicity"
 
 
 #: The key of each category a CIF loops over, under its DDL1 and DDLm names.
@@ -1858,9 +1863,15 @@ def _read_ddlm_names(block, path: str, *, magnetic: bool = False) -> dict[str, s
     nuclear group comes from its magnetic operators, and an ordinary symbol
     gemmi can read would take their place
     (:func:`~rietx.crystallography.magcif.resolve_nuclear_symmetry`).
+
+    :data:`_MULTIPLICITY_TAG` was not read before 1.16.  Two cases keep that
+    reading until they are ruled on (WP-1933): beside a different dotted number
+    the dotted one is read, and a ``magnetic`` file's column is not read.
     """
     null = _states_nothing
     _join_split_loops(block)
+    if magnetic and (unread := block.find_values(_MULTIPLICITY_TAG)):
+        unread.erase()
     spelled: dict[str, str] = {}
     for ddlm, aliases in _DDLM_NAMES.items():
         dotted = block.find_values(ddlm)
@@ -1919,6 +1930,11 @@ def _read_ddlm_names(block, path: str, *, magnetic: bool = False) -> dict[str, s
                     taken += 1
             if what is not None and ddlm.startswith("_atom_type"):
                 continue               # nothing here reads atom types
+            if what is not None and alias == _MULTIPLICITY_TAG and len(ours) == len(theirs):
+                for k, value in enumerate(ours):
+                    if not null(value):
+                        other[k] = value
+                continue
             if what is not None:
                 raise ValueError(
                     f"{path}: {dotted.tag} and {other.tag} are one item in the "
@@ -3269,7 +3285,7 @@ def format_su(value: float, esd: float | None, *, decimals: int = 6) -> str:
 
 
 #: How far :func:`structure_from_cif` will move a site to reach the special
-#: position the file's own ``_atom_site_symmetry_multiplicity`` states.  The
+#: position the file's own ``_atom_site_site_symmetry_multiplicity`` states.  The
 #: orbit tolerance (``symmetry.SITE_TOL``, 1e-4) reads a site further off as a
 #: general position of twice the multiplicity.  This is as far as a print to
 #: three decimals takes a site: each coordinate is off by at most 5e-4, a row
@@ -3290,31 +3306,33 @@ def _site_statements(block) -> dict[str, dict]:
     are not told apart there.  Returns ``{label: {"iso": bool, "occ": bool, "occ_su": float,
     "multiplicity": int | None, "wyckoff": bool, "printed": tuple | None}}`` read from the block
     itself; a null (``.`` or ``?``) is not a statement.  The multiplicity comes
-    from ``_atom_site_symmetry_multiplicity``, else the number leading a
-    ``_atom_site_Wyckoff_symbol`` (``6e``), and ``wyckoff`` says it was the
-    second.  ``printed`` is the three fractional
+    from ``_atom_site_site_symmetry_multiplicity``, or from its older name
+    ``_atom_site_symmetry_multiplicity`` where that column states nothing: the
+    core dictionary deprecates the older one because programs disagreed about
+    what it holds, so the two are never mixed in one file.  Else it is the
+    number leading a ``_atom_site_Wyckoff_symbol`` (``6e``), and ``wyckoff``
+    says so.  ``printed`` is the three fractional
     coordinates as the file prints them, esd dropped, which is what
     :func:`_within_printed_rounding` reads the file's precision from; ``None``
     where any of the three is not a plain decimal.
     """
     table = block.find("_atom_site_", [
         "label", "?U_iso_or_equiv", "?B_iso_or_equiv", "?occupancy",
-        "?symmetry_multiplicity", "?Wyckoff_symbol",
+        "?site_symmetry_multiplicity", "?symmetry_multiplicity", "?Wyckoff_symbol",
         "?fract_x", "?fract_y", "?fract_z"])
     out: dict[str, dict] = {}
+    current = any(not gemmi.cif.is_null(v) for v in block.find_values(_MULTIPLICITY_TAG))
     for row in table:
         def stated(k):
             return row.has(k) and not gemmi.cif.is_null(row[k])
         multiplicity, wyckoff = None, False
-        if stated(4):
-            digits = re.match(r"\d+", gemmi.cif.as_string(row[4]).strip())
-            multiplicity = int(digits.group()) if digits else None
-        if multiplicity is None and stated(5):
-            digits = re.match(r"\d+", gemmi.cif.as_string(row[5]).strip())
-            multiplicity = int(digits.group()) if digits else None
-            wyckoff = multiplicity is not None
+        for k in (4 if current else 5, 6):
+            if multiplicity is None and stated(k):
+                digits = re.match(r"\d+", gemmi.cif.as_string(row[k]).strip())
+                multiplicity = int(digits.group()) if digits else None
+                wyckoff = k == 6 and multiplicity is not None
         printed = tuple(_printed_decimal(gemmi.cif.as_string(row[k]))
-                        if stated(k) else None for k in (6, 7, 8))
+                        if stated(k) else None for k in (7, 8, 9))
         out.setdefault(gemmi.cif.as_string(row[0]), {
             "iso": stated(1) or stated(2), "occ": stated(3),
             "occ_su": _printed_su(row[3]) if stated(3) else 0.0,

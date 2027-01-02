@@ -233,9 +233,11 @@ def test_a_rich_file_reads_the_same_in_either_dictionary(tmp_path):
     the structure and the diagnostics the DDL1 file gives."""
     dotted = _RICH
     for ddlm, aliases in cifmod._DDLM_NAMES.items():
-        dotted = dotted.replace(f"\n{aliases[0]}\n", f"\n{ddlm}\n").replace(
-            f"\n{aliases[0]} ", f"\n{ddlm} ")
+        for alias in aliases:
+            dotted = dotted.replace(f"\n{alias}\n", f"\n{ddlm}\n").replace(
+                f"\n{alias} ", f"\n{ddlm} ")
     assert "_atom_site.disorder_group" in dotted and "_cell.length_a" in dotted
+    assert "_atom_site.site_symmetry_multiplicity" in dotted
     classic, classic_diagnostics = _read(tmp_path, _RICH, aniso=True)
     ddlm, ddlm_diagnostics = _read(tmp_path, dotted, aniso=True)
     assert ddlm.model_dump() == classic.model_dump()
