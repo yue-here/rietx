@@ -429,7 +429,7 @@ are out of its reach.
     to 0.75 % off one fit gave 65/0/19. In 11 of the 270 right answers the kept cell is 1.3 to 4.8 % off, and only
     `relative_cell_change` shows it. The counts on the 38 patterns stand, and so do this branch's own.
   - *The window of 0.55* is in its audit row: 0.526 to 0.585, one pattern on each edge. Starts further off than ±1 % were not tried.
-  - *Gates* (Windows, `[dev]`, main at `6bb2e6cab4` merged). Fast suite: @FAST@. `lint` is red at the audit step until 0.55
+  - *Gates* (Windows, `[dev]`, main at `6bb2e6cab4` merged). Fast suite: 30 212 passed, 668 skipped, 31 xfailed. `lint` is red at the audit step until 0.55
     has a date.
   - *Next:* unchanged, Mike's two dates.
 
