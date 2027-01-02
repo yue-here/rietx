@@ -194,7 +194,7 @@ def fit_shift_model(two_theta: np.ndarray, deviation_deg: np.ndarray,
         fits.append(ShiftTemplateFit(
             name=name, coefficient=float(coef[0]),
             stderr=float(np.sqrt(max(ss / dof / gram, 0.0))),
-            r2=float(1.0 - ss / ss_tot) if ss_tot > 0 else 0.0,
+            r2=float(1.0 - ss / ss_tot) if ss_tot > 0 else None,
             residual_ss=ss))
 
     ranked = sorted(fits, key=lambda f: f.residual_ss)
@@ -347,11 +347,11 @@ def screen_shift_from_pairs(two_theta: np.ndarray,
 
     fits = [ShiftTemplateFit(
         name=name, coefficient=float(v["amplitude"]),
-        stderr=float(v["esd"]) if np.isfinite(v["esd"]) else 0.0,
+        stderr=float(v["esd"]) if np.isfinite(v["esd"]) else None,
         # r² has no meaning for a cluster count; residual_ss carries the
         # concentration so the ordering downstream code reads is still "smaller is
         # better", and `separable` is decided on the counts, not on this.
-        r2=0.0, residual_ss=1.0 / max(v["k"], 1))
+        r2=None, residual_ss=1.0 / max(v["k"], 1))
         for name, v in res.per_template.items()]
     # `prediction_spread_deg` is defined over the templates
     # that fit *comparably* (schema), so a template reaching a third of the
