@@ -166,6 +166,10 @@ Yue approved the widening and the refusals on 2026-12-31, which covers 1, 2 and 
   (`HISTORY_CELL_TIE_CORRECTED`, WP-2150). One difference stays: a forbidden tensor in such a step is accepted after a
   checkout, since a checkout takes a recorded tensor as a fit's answer (`keep_landed_tensors`, WP-2418).
 
+  *Measured* (Windows 11, `[dev]`, Python 3.12, no jax). Fast suite: 30200 passed, 668 skipped, 31 xfailed, none failed.
+  One test was replaced by six, and all six fail on `1e7892a2dd`. `tests.reader_output`: unchanged. `/code-review high`:
+  no findings. The slow suite was not run.
+
   *Next.* Nothing in this WP.
 
 - **2027-01-02** — a merge of two history branches now also names a value that a tie takes back. One branch ties a
