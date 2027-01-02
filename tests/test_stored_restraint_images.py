@@ -537,6 +537,10 @@ def _then_the_closing_stage(nodes):
     nodes["n0003"]["action"].update(name="closing", window_area_tol=1e-3)
 
 
+def _after_the_closing_stage(nodes):
+    nodes["n0001"]["action"].update(name="closing", window_area_tol=1e-3)
+
+
 def _each_run_alone(nodes):
     """As 1.12 recorded every ``run_stage``."""
     for step in ("n0001", "n0003"):
@@ -552,6 +556,7 @@ def _to_its_own_tolerance(nodes):
     (_accepted, None, "n0003 restrained"),             # the first call ended there, so the second counted its own list
     (_within_a_plan, None, None),                      # one call of two stages, which kept its list
     (_then_the_closing_stage, None, None),
+    (_after_the_closing_stage, "0.61", "n0003 restrained"),   # nothing follows it in a plan
     (_each_run_alone, "0.61", "may have restrained"),
     (_to_its_own_tolerance, None, "may have restrained"),
     (_within_a_plan, "0.60", "n0003 restrained"),      # before 1.12 each stage counted

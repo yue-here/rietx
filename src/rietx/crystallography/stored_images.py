@@ -311,7 +311,7 @@ def settle(steps: Sequence[Any], written: str, accepted: Collection[str] = ()
         (:data:`_ONCE_A_CALL`, :data:`_KEPT_BETWEEN_CALLS`).  Between those two
         it matters whether two stages on end were one call.  They were two where
         the first ends a call whose answer was accepted (``accepted``, noted
-        from 1.13).  They were one where the first ran as a stage of a plan with
+        from 1.13), or is a plan's closing stage.  They were one where the first ran as a stage of a plan with
         more to come: such a stage records the plan's looser tolerance
         (:data:`_PLAN_FTOL`) or windows sized for a refit (``movement_slack``).
         They were one too where the second is a plan's closing stage, by its name.
@@ -338,10 +338,11 @@ def settle(steps: Sequence[Any], written: str, accepted: Collection[str] = ()
                 behind = None
             elif version < schema_key(_KEPT_BETWEEN_CALLS):
                 last = by_id[start[0]]
-                if last.action.kind != "stage" or last.id in accepted:
+                in_plan = last.action.ftol == _PLAN_FTOL or last.action.movement_slack
+                if (last.action.kind != "stage" or last.id in accepted
+                        or last.action.name == _CLOSING_STAGE and not in_plan):
                     behind = None
-                one_call = (last.action.ftol == _PLAN_FTOL or last.action.movement_slack
-                            or item.action.name == _CLOSING_STAGE
+                one_call = (in_plan or item.action.name == _CLOSING_STAGE
                             and item.action.window_area_tol is not None)
             else:
                 while behind is not None and by_id[behind[0]].action.kind != "stage":

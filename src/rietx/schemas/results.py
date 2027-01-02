@@ -1686,8 +1686,8 @@ class GeometryDistance(Base):
         measure the distance but not each parameter behind it.
     symmetry_1, symmetry_2
         Where each atom sits, as a CIF symmetry code such as ``2_655``. ``.`` is the
-        position in the structure. ``None`` where the atom is more than 4 cells
-        away, which the code cannot say.
+        position in the structure. ``None`` where the atom is more than 5 cells
+        down or 4 cells up an axis, which the code cannot say.
     bonded
         ``True`` where the distance is at most the sum of the two covalent radii
         plus ``GeometryTable.bond_slack``. Two metal atoms are never counted as
