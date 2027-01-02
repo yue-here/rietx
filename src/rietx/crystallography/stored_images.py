@@ -40,8 +40,9 @@ each restraint a saved fit held at an image it was not written for
 (:class:`OtherImage`).
 
 A structure saved on its own has no steps, so nothing can settle it later.  It
-opens on the image an earlier release fitted from the same file and warns
-(:func:`on_codes`).
+opens on the image an earlier release fitted from the same file
+(:func:`on_codes`) and warns, with what the restraint measures at each image it
+could mean (:func:`open_line`).
 """
 
 from __future__ import annotations
@@ -55,9 +56,14 @@ import numpy as np
 from .. import _symcode
 from ..schemas.migrate import schema_key
 from ..schemas.structure import (
+    _RESTRAINT_KIND,
+    AngleRestraint,
+    BondRestraint,
     Phase,
+    PlanarityRestraint,
     Restraint,
     Structure,
+    TorsionRestraint,
     restraint_atoms,
     restraint_images,
     restraint_with_images,
@@ -132,9 +138,22 @@ def _said(op: int, shift, lists: Sequence[tuple[int, ...]]) -> str:
     return _symcode.either([_symcode.write_held(m, shift) for m in ops or [op]])
 
 
-def on_codes(phase: Phase, k: int, images, *, stored: bool) -> tuple[Restraint, list[str]]:
+class OpenImage(NamedTuple):
+    """One image a structure saved alone does not state."""
+
+    field: str
+    entry: int | None
+    #: the codes it could mean, ``None`` for the nearest image
+    codes: tuple[str | None, ...]
+    #: the one it was read as
+    read: str | None
+    #: the stored shift that names no operation, where that is what is open
+    shift: tuple[int, ...] | None = None
+
+
+def on_codes(phase: Phase, k: int, images, *, stored: bool) -> tuple[Restraint, list[OpenImage]]:
     """Restraint ``k`` of ``phase``, its stored image numbers written as codes,
-    and a sentence for each image the file left open and this read chose.
+    and each image the file left open and this read chose.
 
     ``images`` is what ``schemas.structure._old_images`` read.  In a
     ``stored`` history every number with two readings keeps both, for
@@ -150,11 +169,10 @@ def on_codes(phase: Phase, k: int, images, *, stored: bool) -> tuple[Restraint, 
     every = tuple(range(len(rot)))
     labels = [a.label for a in phase.atoms]
     codes: dict[tuple[str, int | None], str | None] = {}
-    chosen: list[str] = []
+    chosen: list[OpenImage] = []
     same = next((m for m in every if np.array_equal(rot[m], np.eye(3))
                  and not tran[m].any()), None)
     for field, entry, op, shift in images:
-        name = field if entry is None else f"{field}[{entry}]"
         if op is None and entry == 0:      # the atom as stored, plus its shift
             op = same
             codes[field, entry] = _symcode.write_held(op, shift)
@@ -163,10 +181,8 @@ def on_codes(phase: Phase, k: int, images, *, stored: bool) -> tuple[Restraint, 
             codes[field, entry] = _symcode.write_held(None, shift) if stored else None
             if not stored:
                 moved = None if same is None else _symcode.write(same, shift)
-                chosen.append(
-                    f"{name}: a stored shift of ({','.join(map(str, shift))}) cells names no "
-                    "operation. It was read as the nearest image, as releases up to 1.14 "
-                    "read it" + (f"; {moved!r} is the atom moved by that shift" if moved else ""))
+                chosen.append(OpenImage(field, entry, (None, *([moved] if moved else [])),
+                                        None, tuple(shift)))
             continue
         label = _imaged_atom(r, field, entry)
         lists = [every]
@@ -176,11 +192,54 @@ def on_codes(phase: Phase, k: int, images, *, stored: bool) -> tuple[Restraint, 
         said = _said(op, shift, lists)
         if not stored and _symcode.two_readings(said):
             both, said = _symcode.readings(said), _said(op, shift, [own])
-            chosen.append(f"{name}: a stored number could mean "
-                          f"{' or '.join(map(repr, both))}. It was read as {said!r}, as "
-                          "release 1.15 read it")
+            chosen.append(OpenImage(field, entry, tuple(both), said))
         codes[field, entry] = said
     return restraint_with_images(r, codes), chosen
+
+
+def open_line(phase: Phase, k: int, chosen: Sequence[OpenImage], sites) -> str:
+    """The warning's line for restraint ``k`` of ``phase``: what it measures at
+    each image in ``chosen``, beside the restraint's target where it has one.
+
+    ``sites`` is the phase's orbit split, ``None`` where its group resolves to
+    none and nothing can be measured.  The values are shown and nothing is
+    chosen by them: a restraint can be met at a copy it was not written for.
+    """
+    from ..model.restraints import contact_value
+
+    r = phase.restraints[k]
+    unit, places = ("°", 1) if isinstance(r, (AngleRestraint, TorsionRestraint)) else (" Å", 3)
+
+    def said(value):
+        return "not defined" if value is None else f"{value:.{places}f}{unit}"
+
+    parts = []
+    for image in chosen:
+        name = image.field if image.entry is None else f"{image.field}[{image.entry}]"
+        at = []
+        for code in image.codes:
+            one = restraint_with_images(r, {(image.field, image.entry): code})
+            value = None if sites is None else contact_value(phase, one, sites)
+            at.append(f"{'nearest image' if code is None else repr(code)} {said(value)}")
+        why = ""
+        if image.shift is not None:
+            moved = image.codes[1:]
+            why = (f" (a stored shift of ({','.join(map(str, image.shift))}) cells names no operation"
+                   + (f", and {moved[0]!r} is the atom moved by it" if moved else "") + ")")
+        read = "the nearest image" if image.read is None else repr(image.read)
+        parts.append(f"{name} {' or '.join(at)}{why}, read as {read}")
+
+    head = (f"restraint {k} ({_RESTRAINT_KIND[type(r).__name__]} on "
+            f"{', '.join(label for _, label in restraint_atoms(r))})")
+    if isinstance(r, BondRestraint):
+        head += f", target {said(r.target)}"
+    elif isinstance(r, (AngleRestraint, TorsionRestraint)):
+        head += f", target {said(r.target_deg)}"
+    elif isinstance(r, PlanarityRestraint):
+        head += ", largest distance of an atom from the plane"
+    if len(chosen) > 1:
+        head += ", each image with the others as read"
+    return f"{head}: {'; '.join(parts)}"
 
 
 def _imaged_atom(r: Restraint, field: str, entry: int | None) -> str:

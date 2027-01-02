@@ -144,6 +144,9 @@ documents opens on its old contact or is named.
     `lor_strain.vary=False`. Followed in a step of its own, that would fix S too. `None` passes the same check.
   - *The way back.* Taking the block off returns `lor_strain` as it was left, and the checker picked that.
 
+- **2027-01-02** — the warning of a structure saved alone gives, per restraint, what it measures with each copy it could mean, and its
+  target where it has one (Yue, on PR #2748). The values are shown and nothing is chosen by them: on step n0002 the angle's 90° target is
+  nearer the copy it was not written for. 288 named restraints open in 0.06 s on a Mac.
 - **2027-01-02** — three follow-ups from Yue's review of PR #2748 (1 to 3 in the list of 2026-12-31), merged with PR #2761.
   - *A saved fit that already held the wrong contact* opened with no note. `HISTORY_OTHER_IMAGE_RESTRAINED` now names each such
     restraint while its atoms stand where that fit put them, with both codes, the value at each and the step to fit again from. Which list

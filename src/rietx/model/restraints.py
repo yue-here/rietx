@@ -419,6 +419,33 @@ def resolve_phase_restraints(phase, ip: int, sites, cell,
     return out
 
 
+def contact_value(phase, restraint, sites) -> float | None:
+    """What ``restraint`` of ``phase`` measures at the stored coordinates, or
+    ``None`` where it is not defined there.
+
+    A length in Å, an angle or torsion in degrees, and for a plane the largest
+    distance in Å of one of its atoms from it.  ``sites`` is as in
+    :func:`resolve_phase_restraints`, which places the images.
+    """
+    cell = phase.cell.lengths_angles()
+    one = phase.model_copy(update={"restraints": [restraint]})
+    try:
+        with np.errstate(divide="ignore", invalid="ignore"):
+            (it,) = resolve_phase_restraints(one, 0, sites, cell)
+            values = _phase_values(phase, 0, cell)
+            if isinstance(it, _Plane):
+                value = np.abs(_plane_geometry_np(it, values)[0]).max()
+            elif isinstance(it, _Torsion):
+                value = _torsion_geometry_np(it, values)[0]
+            elif isinstance(it, _Angle):
+                value = _angle_value_np(it, values)
+            else:
+                value = _bond_value_np(it, values)
+    except ValueError:  # a straight torsion or a plane with no normal
+        return None
+    return float(value) if math.isfinite(value) else None
+
+
 def _fixed_body_findings(phase, k: int, kind: str, atoms: list,
                          images: list) -> list:
     """``RESTRAINT_ON_FIXED_BODY_GEOMETRY``: restrained or refined, never both.

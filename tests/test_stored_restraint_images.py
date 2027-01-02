@@ -1106,8 +1106,9 @@ def test_a_structure_saved_alone_opens_on_the_image_release_1_15_fitted_and_warn
     with pytest.warns(UserWarning) as said:
         structure = rx.Structure.model_validate_json(json.dumps(doc))
     (w,) = said
-    assert f"restraint 0 (bond on Mn, O1), symmetry_j: a stored number could mean {both}. It was read as {code!r}" in (
-        str(w.message))
+    first, other = (c.strip("'") for c in both.split(" or "))
+    assert f"symmetry_j '{first}' " in str(w.message) and f" or '{other}' " in str(w.message)
+    assert f", read as {code!r}" in str(w.message)
     assert Path(w.filename).name == Path(__file__).name
     assert _codes(structure) == [[code]]
     with warnings.catch_warnings():            # saved again, it states its image
@@ -1119,7 +1120,7 @@ def test_a_structure_saved_alone_opens_on_the_image_release_1_15_fitted_and_warn
 @pytest.mark.parametrize("dx", [0.012, 3.7e-5, 0.0])
 def test_a_shift_with_no_operation_saved_alone_opens_on_the_nearest_image_and_warns(dx):
     """Releases up to 1.14 ignored such a shift, so the saved fit held the nearest image; 1.15 refused the file."""
-    with pytest.warns(UserWarning, match=r"shift of \(0,0,1\) cells names no operation.*nearest image.*'1_556' is") as said:
+    with pytest.warns(UserWarning, match=r"nearest image [0-9.]+ Å or '1_556' [0-9.]+ Å.*shift of \(0,0,1\) cells names no operation") as said:
         phase = rx.Phase.model_validate(_old_document(dx, None, (0, 0, 1)))
     assert len(said) == 1 and phase.restraints[0].symmetry_j is None
 
@@ -1134,12 +1135,98 @@ def test_one_warning_names_every_restraint_and_atom_the_file_left_open():
     with pytest.warns(UserWarning) as said:
         phase = rx.Phase.model_validate(doc)
     (w,) = said
-    for text in ("restraint 0 (bond on Mn, O1), symmetry_j", "restraint 1 (torsion on Mn, O1, O2, La), symmetries[1]",
-                 "symmetries[2]: a stored shift of (1,0,0)"):
+    for text in ("restraint 0 (bond on Mn, O1), target 2.100 Å: symmetry_j '",
+                 "restraint 1 (torsion on Mn, O1, O2, La), target 0.0°, each image with the others as read: symmetries[1] '",
+                 "symmetries[2] nearest image ", "a stored shift of (1,0,0) cells names no operation"):
         assert text in str(w.message)
     assert "symmetries[0]" not in str(w.message) and "restraint 2" not in str(w.message)
     assert [c for *_, c in restraint_images(phase.restraints[1])] == ["1_565", "5_555"]
     assert phase.restraints[2].symmetry_j == "2_555"
+
+
+def _lines(document):
+    """The warning a structure saved alone opens with, as its first line and one line a restraint."""
+    with pytest.warns(UserWarning) as said:
+        structure = rx.Structure.model_validate_json(json.dumps(document))
+    (w,) = said
+    head, *lines = str(w.message).split("\n")
+    return structure, head, lines
+
+
+def _off_plane(points):
+    """The largest distance of a point from the plane of best fit, in A."""
+    c = np.array([_cart(x) for x in points])
+    c -= c.mean(axis=0)
+    return float(np.abs(c @ np.linalg.svd(c)[2][-1]).max())
+
+
+def test_the_warning_gives_the_value_with_each_copy_and_the_target():
+    """Step n0002 of the fixture saved alone.  A bond, an angle and a torsion have a target; a tether, an anti-bump
+    row and a plane have none, so their values stand alone."""
+    structure, head, lines = _lines(STORED["n0002"]["state"]["structure"])
+    assert head == ("phase 'toy': the file does not say which symmetry copy of an atom each restraint below means, so "
+                    "each is read as shown and its value with either copy is given. Check each one, set the other code "
+                    "where that copy was meant, and save the structure again to keep the choice.")
+    xyz, rows = _xyz(structure), structure.phases[0].restraints
+    bond = _measure([xyz["Mn"], _place(xyz["O1"], "2_555")]), _measure([xyz["Mn"], _place(xyz["O1"], "3_555")])
+    assert lines[0] == (f"- restraint 0 (bond on Mn, O1), target 2.122 Å: symmetry_j '2_555' {bond[0]:.3f} Å or "
+                        f"'3_555' {bond[1]:.3f} Å, read as '3_555'")
+    tether = [_measure([xyz["La"], _place(xyz["O1"], c)]) for c in ("4_565", "7_565")]
+    assert lines[1] == (f"- restraint 1 (tether on La, O1): symmetry_j '4_565' {tether[0]:.3f} Å or "
+                        f"'7_565' {tether[1]:.3f} Å, read as '7_565'")
+    bump = [_measure([xyz["O2"], _place(xyz["O1"], c)]) for c in ("3_566", "5_566")]
+    assert lines[2] == (f"- restraint 2 (anti-bump on O2, O1): symmetry_j '3_566' {bump[0]:.3f} Å or "
+                        f"'5_566' {bump[1]:.3f} Å, read as '5_566'")
+    angle = [_measure([_place(xyz["O1"], c), xyz["Mn"], _place(xyz["O2"], rows[3].symmetry_k)])
+             for c in ("2_555", "3_555")]
+    assert lines[3] == (f"- restraint 3 (angle on O1, Mn, O2), target 90.0°: symmetry_i '2_555' {angle[0]:.1f}° or "
+                        f"'3_555' {angle[1]:.1f}°, read as '3_555'")
+
+    def entries(r, code):
+        codes = [r.symmetries[0], code, *r.symmetries[2:]]
+        return [_place(xyz[a], c or ".") for a, c in zip(r.atoms, codes, strict=True)]
+
+    flat = [_off_plane(entries(rows[4], c)) for c in ("2_555", "3_555")]
+    assert lines[4] == (f"- restraint 4 (planarity on Mn, O1, O2, La), largest distance of an atom from the plane: "
+                        f"symmetries[1] '2_555' {flat[0]:.3f} Å or '3_555' {flat[1]:.3f} Å, read as '3_555'")
+    turn = [_measure(entries(rows[5], c)) for c in ("2_555", "3_555")]
+    assert lines[5] == (f"- restraint 5 (torsion on Mn, O1, La, O2), target 60.0°: symmetries[1] '2_555' "
+                        f"{turn[0]:.1f}° or '3_555' {turn[1]:.1f}°, read as '3_555'")
+    assert len(lines) == 6
+
+
+def test_the_warning_keeps_one_line_for_each_of_many_restraints():
+    doc = _old_document(3.7e-5, 1)
+    doc["restraints"] = [dict(doc["restraints"][0], target=2.0 + k / 100) for k in range(60)]
+    _, head, lines = _lines({"phases": [doc]})
+    assert len(lines) == 60 and head.count(". ") == 1
+    assert [line.split(" (")[0] for line in lines] == [f"- restraint {k}" for k in range(60)]
+    assert all(f"target {2.0 + k / 100:.3f} Å" in line and "read as '3_555'" in line for k, line in enumerate(lines))
+
+
+def test_the_warning_gives_the_value_at_the_nearest_image_and_at_the_moved_atom():
+    structure, _, (line,) = _lines({"phases": [_old_document(0.012, None, (0, 0, 1))]})
+    xyz = _xyz(structure)
+    near = min(_measure([xyz["Mn"], _place(xyz["O1"], f"{n}_{k}{j}{i}")]) for n in range(1, 9)
+               for k in range(4, 7) for j in range(4, 7) for i in range(4, 7))
+    moved = _measure([xyz["Mn"], _place(xyz["O1"], "1_556")])
+    assert line == (f"- restraint 0 (bond on Mn, O1), target 2.100 Å: symmetry_j nearest image {near:.3f} Å or '1_556' "
+                    f"{moved:.3f} Å (a stored shift of (0,0,1) cells names no operation, and '1_556' is the atom moved "
+                    "by it), read as the nearest image")
+
+
+def test_a_value_that_is_not_defined_does_not_stop_the_structure_opening():
+    """Mn, La and O2 on one line define no torsion, so the line says so and gives no number."""
+    doc = _old_document(3.7e-5, 1)
+    for a in doc["atoms"]:
+        at = {"Mn": 0.1, "La": 0.2, "O2": 0.3}.get(a["label"])
+        if at is not None:
+            for c in "xyz":
+                a[c]["value"] = at
+    doc["restraints"] = [{"atoms": ["Mn", "La", "O2", "O1"], "target_deg": 0.0, "sigma": 1.0,
+                          "op_indices": [None, None, None, 1], "translations": [[0, 0, 0]] * 4}]
+    _, _, (line,) = _lines({"phases": [doc]})
+    assert "symmetries[3] '2_555' not defined or '3_555' not defined, read as '3_555'" in line
 
 
 def test_an_op_index_is_refused_with_the_code_to_write():
