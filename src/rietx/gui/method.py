@@ -240,7 +240,7 @@ def ticks(ref: Refinement, head: str, target: Structure, phases: Iterable[int],
         reach = table.column_reach()
         modes = ["pawley" if k == i else "rietveld"
                  for k in range(len(was.structure.phases))]
-        moves = numbering_moves(was.structure, target)
+        moves = numbering_moves(was.structure, target, placed=False)
         for path in table.free_paths:
             if not (mode_fixed_column(reach.get(path, [path]), modes)
                     or (whole and path.startswith(f"phases.{i}."))):

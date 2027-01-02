@@ -33,25 +33,25 @@ An area becomes a trigger after two of his reversals, or when he says so.
   third reversal in the area (WP-2003, WP-1944, WP-2080) he asked "would it not be more in
   keeping to notify the caller?" Expect a field, and the caller decides. A tally that no
   single pattern shows, such as a bound hit in 42 of 68 patterns, keeps its summary line (his
-  ruling of 2026-11-03). Demoting such a verdict to a field is not brought. Source: [WP-2080](wp/2080-a-warm-fit-in-a-wrong-basin.md),
+  ruling of 2026-11-03). Demoting such a verdict to a field is not brought. [WP-2080](wp/2080-a-warm-fit-in-a-wrong-basin.md),
   [WP-2238](wp/2238-the-decision-funnel.md).
 - **2026-11-06, Yue.** Visual design questions: colour, type, density, boxes, chips,
   affordances and layout, in the GUI, the manual and rietx.org. In the GUI rebuild he reviews
   whole screens beside the prototype at a review point. Small values are settled under
   `gui/STYLE.md` and the prototype, since he called single-value
   questions "litigating every small change to the old gui". Plot colours, mark styles
-  and GUI table layout are always brought, drawn in the step's real context. Source:
+  and GUI table layout are always brought, drawn in the step's real context.
   [WP-2214](wp/2214-the-gui-rebuild-plan-and-inventory.md),
   [WP-2218](wp/2218-hand-fitting-and-the-other-graphs.md),
   [WP-2240](wp/2240-the-peaks-and-indexing-workflow.md).
 - **2026-11-21, Yue.** Leaving out an affordance a sibling GUI panel has, such as a help box or
   a live preview, to keep a new panel simple. Two reversals on the Text tab. Bring the
-  omission at the review point and name the sibling panel. Source:
+  omission at the review point and name the sibling panel.
   [WP-2231](wp/2231-the-plan-and-text-tabs.md).
 - **2026-11-22, Yue.** A tier-3 row or a tier-2 action in the audit table: which ones keep his
   dated approval, and which the generality judge approves, is
   [generality.md § The rule](milestones/generality.md#the-rule) and CONTRIBUTING.md § A
-  heuristic needs its tier. Source: [WP-2238](wp/2238-the-decision-funnel.md).
+  heuristic needs its tier. [WP-2238](wp/2238-the-decision-funnel.md).
 - **2026-11-04, Mike.** The magnetic path is Mike's: physics, defaults, diagnostics, names,
   reader output and magCIF reading. Since 2026-11-21 he holds the distortion-mode work too
   ("let mike own the distortion modes work"). On both paths a `rietx._audit` row's dated
@@ -59,18 +59,18 @@ An area becomes a trigger after two of his reversals, or when he says so.
   ("B: Mike decides", #1916), magnetic since 2026-12-20 ("mike signs off magnetic", #2335).
   Since 2026-11-28 (#1836) a new ambiguous-input case on a magnetic reader is his (Rule 1).
   Ask before counting distortion-mode readers as magnetic. Yue keeps anything that reaches a non-magnetic fit, releases, stored
-  formats and deletions. Questions go to Mike on #1075. Source:
+  formats and deletions. Questions go to Mike on #1075.
   [magnetic.md § Who decides](milestones/magnetic.md#who-decides).
 - **2026-12-22, Yue.** A new ambiguous-input case on a non-magnetic reader, his since
   2026-11-28, is narrowed: "settle the ones you can and narrow the ruling". A PR settles a
   refusal itself, with a blind check, when main could not read that file before and the
   error names the fix. Still his: a reader that picks a reading, one that sets a
-  default, and a refusal of a file main reads today. Source:
+  default, and a refusal of a file main reads today.
   [WP-2006](wp/2006-readers-crystallography-gui-and-the-dead-surface.md).
 - **2026-12-09, Yue.** Time-of-flight calls go to Mike: "Send future time of flight calls to
   Mike." A question goes on its issue, or on #1075 where it has none. Since 2026-12-11 the
   dated `approved` on a time-of-flight `rietx._audit` row is his too ("mike approves", PR
-  #2018). Source: [WP-2328](wp/2328-the-tof-bank-fit-t2-t3-follow-ups.md).
+  #2018). [WP-2328](wp/2328-the-tof-bank-fit-t2-t3-follow-ups.md).
 - **2026-12-15, Yue.** Indexing calls go to Mike: "give Mike his indexing calls". That covers
   `src/rietx/indexing/`, `index_pattern`'s defaults and validation fit (PR #1472).
   On 2026-12-16, asked what he keeps on Mike's areas, he set no terms: "decisions on
@@ -79,24 +79,23 @@ An area becomes a trigger after two of his reversals, or when he says so.
 - **2026-11-22, Yue.** He withdrew a rule a session had made of his wording note: "program
   names isn't really a rule, it just felt weird there." A ruling of his applies to the case it
   was given for, and widening one goes to him. A reported defect is
-  different: its siblings are found and fixed. Source: [WP-2227](wp/2227-the-gui-shows-how-a-refine-ran.md),
+  different: its siblings are found and fixed. [WP-2227](wp/2227-the-gui-shows-how-a-refine-ran.md),
   [WP-2238](wp/2238-the-decision-funnel.md).
 
 ## Delegations
 
-Calls left to Claude. Each is recorded in its WP as settled by Claude and listed under
-**Settled for you**.
+Calls left to Claude. Each is recorded in its WP and listed under **Settled for you**.
 
 - **2026-11-23, Yue.** The names of the series declarations and the rest of the joint call,
   judged by Rules 4 and 5, with no weight on how many names a rename touches ("you make the
   calls"). On 2026-12-02 he confirmed it covers only these names. Any other public API name
-  with no standard term goes to him. Source: [WP-2300](wp/2300-a-series-declares-each-parameter.md),
+  with no standard term goes to him. [WP-2300](wp/2300-a-series-declares-each-parameter.md),
   [WP-2305](wp/2305-the-joint-call-speaks-of-patterns.md).
 - **2026-12-12, Yue.** Calls that concern Le Bail alone: "Your call on all le bail stuff". It is
   deprioritised and stays supported. Removing it is his. (recorded here)
 - **2026-11-22, Yue.** Changes to what a reader receives (printed results, reports,
   diagnostic text, result and report fields) are settled in their PR with a blind check. He
-  reads the whole diff once per release. Source: [RELEASING.md](RELEASING.md) step 2.
+  reads the whole diff once per release. [RELEASING.md](RELEASING.md) step 2.
 - **2026-11-22, Yue.** A row settled by Claude under an explicit delegation of his counts as
   his approval: `approved_by` stays `"maintainer"` and its date is the settlement's. A row's
   `approved` date approves that row's own choice, so a ruling on a neighbouring thing does not
@@ -116,7 +115,7 @@ Calls left to Claude. Each is recorded in its WP as settled by Claude and listed
 
 - **2026-10-23, Yue.** Attention is a cost. A number is a record field, and a diagnostic
   fires only where it tells one fit from another. Its level is the response the reader owes,
-  and the default view prints by level. The caller may set a code's level. Source: [WP-2037 § Decisions](wp/2037-attention-is-a-cost.md).
+  and the default view prints by level. The caller may set a code's level. [WP-2037 § Decisions](wp/2037-attention-is-a-cost.md).
 - **2026-11-21, Yue.** "human attention is the most expensive resource in our workflow". A
   call that more thinking resolves cleanly is settled and not brought. "the agent should use its
   judgement, including reading/searching when needed, to resolve questions like this", thinking
@@ -125,7 +124,7 @@ Calls left to Claude. Each is recorded in its WP as settled by Claude and listed
   leaves its number in a field and prints nowhere new. "consider when your suggestions
   include adding more lines to any of our prose, and if that's the best way to achieve that
   aim." Try a check, a cap or a replacement first. Text a step needs lives where only that
-  step reads it. Source: [WP-2238](wp/2238-the-decision-funnel.md).
+  step reads it. [WP-2238](wp/2238-the-decision-funnel.md).
 - **2026-11-04, Yue.** A warning read off the residual that suggests an opt-in correction is
   removed. Findability means documentation, with the skill row "as concise as possible".
   12-23: "Drop both" (two suggestions). 12-27: preferred orientation; harmonic order (WP-1974).
@@ -135,9 +134,9 @@ Calls left to Claude. Each is recorded in its WP as settled by Claude and listed
 - **2026-12-22, Yue.** "A believable value is more important than a better fit. If we're not
   clear about whether or not we should free other things, then I think we just drop that
   information." `Refinement.summary()` no longer counts parameters worth freeing
-  (replaces WP-2350's ruling of 2026-12-09). Source: [WP-2350](wp/2350-the-audit-rows-2002-handed-to-nobody.md).
+  (replaces WP-2350's ruling of 2026-12-09). [WP-2350](wp/2350-the-audit-rows-2002-handed-to-nobody.md).
 - **2026-12-22, Yue.** No print, exit status or GUI badge picks one cell or extinction
-  class: "remove it". A caller may still ask with `best_or_none()`. Source:
+  class: "remove it". A caller may still ask with `best_or_none()`.
   [WP-2007](wp/2007-indexing-codes-constants-and-gates.md).
 - **2026-12-10, Yue.** The agent skill states directions without the evidence behind them:
   "Can't we just put the directions in the skill without loads of unused supporting
@@ -146,7 +145,7 @@ Calls left to Claude. Each is recorded in its WP as settled by Claude and listed
   is a parameter physically meaningful? An agent stops "once
   the fit is good enough to answer the question the experiment was designed to ask". Neutron
   and series rows have their own files: "the core refinement concepts are in
-  the main skill". Source: [WP-2008](wp/2008-the-skill-read-against-the-table.md).
+  the main skill". [WP-2008](wp/2008-the-skill-read-against-the-table.md).
 
 ### Defaults and bounds
 
@@ -154,25 +153,25 @@ Calls left to Claude. Each is recorded in its WP as settled by Claude and listed
   fit reports the degeneracy: "Shouldn't we not limit, but loudly report degeneracies?"
   (10-20). "No need to bound these values. I would like callers to set the bounds
   themselves." A default tested on one family belongs in an opt-in set, which waits until a
-  demotion needs it (parked 2026-11-22). Source:
+  demotion needs it (parked 2026-11-22).
   [the 2002 batch rulings](wp/2002-batch/rulings.md),
   [WP-2020](wp/2020-opt-in-sets-of-bounds-and-defaults-per-scenario.md).
 - **2026-11-19, Yue.** A newly freed parameter is a cold start and runs the staged plan: "yes,
   default to staged if a new parameter is released, it is a cold start". A re-fit of a model
-  already converged runs one stage. Source:
+  already converged runs one stage.
   [WP-2224](wp/2224-a-refit-of-a-converged-model-runs-one-stage.md).
 - **2026-10-23, Yue.** Accuracy comes first: "physics and best practice take precedence over
   our existing workflows". A shipped test or workflow is no reason to keep a choice; a proof
-  from physics is. Source: [WP-2002](wp/2002-the-single-fit-actions.md).
+  from physics is. [WP-2002](wp/2002-the-single-fit-actions.md).
 - **2026-12-07, Yue.** A Rietveld plan that refines the profile refines each phase's scale
   with it: "By intent, it's not really possible to refine the profile in rietveld properly
-  without including the scale." Source: [WP-2320](wp/2320-broadened-peaks-standing-in-for-a-flat-background-read-as-seen.md).
+  without including the scale." [WP-2320](wp/2320-broadened-peaks-standing-in-for-a-flat-background-read-as-seen.md).
 - **2026-12-05, Yue.** A parameter a person or an agent fixed is never freed later by the
   package: "if something is fixed by a user, a human or a machine, they wouldn't expect it to
-  be later freed". On 2026-12-07, for files: a plan replaces a file's
-  flags ("Imported only"), and a fix set in rietx holds. On 2026-12-06,
-  of a loaded calibration: "Clearly, we should hold them on load. Otherwise,
-  why would we even do a calibration?" Source:
+  be later freed". Files (12-07): a plan replaces a file's
+  flags ("Imported only"), and a fix set in rietx holds. A loaded calibration
+  (12-06): "Clearly, we should hold them on load." A fixed Biso switched to a
+  tensor stays fixed (12-31, [WP-2435](wp/2435-a-restraint-names-its-image-by-the-groups-operation.md)).
   [WP-2341](wp/2341-a-parameter-is-refined-fixed-or-left-to-the-plan.md).
 
 - **2026-12-26, Yue.** On a lab flat plate presets refine the displacement and
@@ -184,30 +183,32 @@ Calls left to Claude. Each is recorded in its WP as settled by Claude and listed
 ### Names and stored files
 
 - **2026-11-09, Yue.** Atoms are named by label: "labels for everything, and make sure
-  they're unique". Restraints and series trajectories key on the label, and duplicate labels
-  are refused. Parameter dot-paths key on it too (ruled 2026-12-02, WP-2140 § Findings). Source:
+  they're unique". Restraints, series trajectories and (12-02) dot-paths key on it, and
+  duplicates are refused. On 2026-12-28, on `edit`, `fit` and `run_stage` refusing where a tie's or
+  restraint's atom is unclear (PR #2681): "Atom labels: make it robust for the future, don't
+  worry about any existing fits". A script that breaks is no argument. 12-31: phases, series and
+  history steps too (PR #2685).
   [WP-2121](wp/2121-a-restraint-follows-its-atoms-through-an-edit.md),
-  [WP-2140](wp/2140-every-atom-is-named-by-its-unique-label.md).
+  [WP-2140](wp/2140-every-atom-is-named-by-its-unique-label.md),
+  [WP-2429](wp/2429-what-names-a-phase-stays-on-it.md).
 - **2026-11-23, Yue.** A break is a rename whose old name raises naming the new one: "Rename,
   with refusal", given on the joint fit's `hist.` prefix. Since 2026-10-28 a rename lands
-  once, in one release. Source:
-  [WP-2300](wp/2300-a-series-declares-each-parameter.md),
+  once, in one release. [WP-2300](wp/2300-a-series-declares-each-parameter.md),
   [WP-2062](wp/2062-pawley-is-the-structure-free-default.md).
 - **2026-11-03, Yue.** "old files must always open". A document an older release wrote
   loads, with a diagnostic naming what was skipped. Only a new write is refused. One
   exception was approved on 2026-11-19: a phase saved under schema 0.61 whose distortion
   modes contradict its parent cell fails to open. Whether that is a precedent was not said.
-  Source: [WP-2031](wp/2031-a-history-log-holds-one-tree.md),
+  [WP-2031](wp/2031-a-history-log-holds-one-tree.md),
   [WP-1419](wp/1419-a-child-structure-refined-on-its-mode-amplitudes.md).
-- **2026-12-08, Yue.** A project, its history file and an `.rxt` document may store `"auto"`
-  for the closing stage's window (PR #1854): "Accept both". A project 1.13 wrote keeps the
-  `null` it stored, and opening it rewrites nothing. Source:
+- **2026-12-08, Yue.** Stored files may hold `"auto"` for the closing stage's window
+  (PR #1854): "Accept both". A `null` 1.13 stored stays.
   [WP-1343](wp/1343-the-moment-pays-for-the-width.md).
 - **2026-12-22, Yue.** A CIF without a cell value its symmetry fixes is read with that value,
   and the reader says so: "Fill it in". A value written `?` or `.` too: "Yes, same way". A
   null cell length that symmetry leaves free stays refused (PR #2240), and so does a bare R
   symbol without its angles.
-  Source: [WP-1933](wp/1933-the-cif-module-beyond-the-structure-block.md).
+  [WP-1933](wp/1933-the-cif-module-beyond-the-structure-block.md).
 - **2026-12-24, Yue.** Going back in the history is "fully restoring the previous state", as in
   general software. "I'm not 100% though, since this is new territory for xrd". So a step stores
   its excluded regions, and going back restores its settings and plan (12-26: "yes"). [WP-1990](wp/1990-the-correlation-matrix-reaches-the-result.md).
@@ -220,8 +221,7 @@ Calls left to Claude. Each is recorded in its WP as settled by Claude and listed
   wheel and notifications. History is not rewritten for it. The data's owner may waive it.
   `.claude/hooks/private_terms.py` refuses a push carrying a listed term. (recorded here)
 - **2026-11-09, Yue.** "many users fit humps". Work that speeds or hardens a hump fit stays on
-  the roadmap. Source:
-  [WP-2116](wp/2116-an-extra-components-columns-cost-no-bragg-evaluation.md).
+  the roadmap. [WP-2116](wp/2116-an-extra-components-columns-cost-no-bragg-evaluation.md).
 
 ### Process
 
@@ -231,12 +231,12 @@ Calls left to Claude. Each is recorded in its WP as settled by Claude and listed
   Recount their yield at a model update ([WP-2413](wp/2413-the-merge-path-at-agent-volume.md)).
 - **2026-12-16, Yue.** The root `CLAUDE.md` keeps its rules, and none moves to a core or
   folder rulebook: "Leave it". It re-opens only on new evidence of how a moved
-  rule reaches a subagent. Source:
+  rule reaches a subagent.
   [practice.md](practice.md#an-instruction-file-every-agent-session-loads).
 - **2026-12-08, Yue.** A call whose brief rates it minor never amends
   [DESIGN-RULES.md](DESIGN-RULES.md): "things of minor importance should definitely not change
   our core design rules". Where an option needs an amendment, take one that
-  does not. Source:
+  does not.
   [WP-2308](wp/2308-the-extinction-symbols-against-published-space-groups.md).
 - **2026-11-27, Yue.** Every change to [DESIGN-RULES.md](DESIGN-RULES.md) is reviewed by a
   fresh agent before push. It gets the diff and his words, never the drafter's reasoning.

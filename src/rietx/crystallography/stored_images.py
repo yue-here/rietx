@@ -38,6 +38,10 @@ written in, and then it pulled another contact (issue #2719).  Which list a fit
 counted follows from the release that ran it, so :func:`settle` also returns
 each restraint a saved fit held at an image it was not written for
 (:class:`OtherImage`).
+
+A structure saved on its own has no steps, so nothing can settle it later.  It
+opens on the image an earlier release fitted from the same file and warns
+(:func:`on_codes`).
 """
 
 from __future__ import annotations
@@ -128,35 +132,55 @@ def _said(op: int, shift, lists: Sequence[tuple[int, ...]]) -> str:
     return _symcode.either([_symcode.write_held(m, shift) for m in ops or [op]])
 
 
-def on_codes(phase: Phase, k: int, images, *, stored: bool) -> Restraint:
-    """Restraint ``k`` of ``phase``, its stored image numbers written as codes.
+def on_codes(phase: Phase, k: int, images, *, stored: bool) -> tuple[Restraint, list[str]]:
+    """Restraint ``k`` of ``phase``, its stored image numbers written as codes,
+    and a sentence for each image the file left open and this read chose.
 
     ``images`` is what ``schemas.structure._old_images`` read.  In a
     ``stored`` history every number with two readings keeps both, for
-    :func:`settle` to decide; a structure read alone is decided here.
+    :func:`settle` to decide, and nothing is chosen.  A structure read alone has
+    no step before it, so it takes the image a release fitted from the same
+    file.  A number counts the atom's own list, as release 1.15 counted it.  A shift
+    with no operation is the nearest image, as releases up to 1.14 read it; 1.15
+    refused such a file.
     """
     r = phase.restraints[k]
     group = _group_of(phase)
     rot, tran = _group_arrays(group_key(group))[1:] if group is not None else ((), ())
     every = tuple(range(len(rot)))
     labels = [a.label for a in phase.atoms]
-    codes: dict[tuple[str, int | None], str] = {}
+    codes: dict[tuple[str, int | None], str | None] = {}
+    chosen: list[str] = []
+    same = next((m for m in every if np.array_equal(rot[m], np.eye(3))
+                 and not tran[m].any()), None)
     for field, entry, op, shift in images:
+        name = field if entry is None else f"{field}[{entry}]"
         if op is None and entry == 0:      # the atom as stored, plus its shift
-            op = next((m for m in every if np.array_equal(rot[m], np.eye(3))
-                       and not tran[m].any()), None)
+            op = same
             codes[field, entry] = _symcode.write_held(op, shift)
             continue
         if op is None:
-            codes[field, entry] = _symcode.write_held(None, shift)
+            codes[field, entry] = _symcode.write_held(None, shift) if stored else None
+            if not stored:
+                moved = None if same is None else _symcode.write(same, shift)
+                chosen.append(
+                    f"{name}: a stored shift of ({','.join(map(str, shift))}) cells names no "
+                    "operation. It was read as the nearest image, as releases up to 1.14 "
+                    "read it" + (f"; {moved!r} is the atom moved by that shift" if moved else ""))
             continue
         label = _imaged_atom(r, field, entry)
         lists = [every]
         if every and labels.count(label) == 1:   # otherwise the phase refuses the label
             own, exact = _split(phase, label)
             lists = [own] if exact and not stored else [own, every]
-        codes[field, entry] = _said(op, shift, lists)
-    return restraint_with_images(r, codes)
+        said = _said(op, shift, lists)
+        if not stored and _symcode.two_readings(said):
+            both, said = _symcode.readings(said), _said(op, shift, [own])
+            chosen.append(f"{name}: a stored number could mean "
+                          f"{' or '.join(map(repr, both))}. It was read as {said!r}, as "
+                          "release 1.15 read it")
+        codes[field, entry] = said
+    return restraint_with_images(r, codes), chosen
 
 
 def _imaged_atom(r: Restraint, field: str, entry: int | None) -> str:
@@ -173,19 +197,18 @@ class OtherImage(NamedTuple):
     sure: bool
 
 
-def phase_before(old: Structure, new: Structure, ip: int) -> tuple[int, dict[str, str]] | None:
-    """Phase ``ip`` of ``new`` in the step before, ``old``: its index there and
-    {its label there: the label here}, or ``None`` where that step lacks it or
-    holds it in another group."""
-    from .twins import _phase_pairs, coordinate_snapshot, matched_labels
+def phases_before(old: Structure, new: Structure) -> dict[int, tuple[int, dict[str, str]]]:
+    """Each phase of ``new`` that the step before, ``old``, holds in the same
+    group: its index there and {its label there: the label here}."""
+    from .twins import _matched_atoms, _phase_pairs
 
-    for io, i in _phase_pairs(coordinate_snapshot(old), coordinate_snapshot(new)):
+    out = {}
+    for io, i in _phase_pairs(old, new, placed=False, recorded=True):
         po, pn = old.phases[io], new.phases[i]
-        if i == ip and (po.space_group, po.symmetry_operations) == (
-                pn.space_group, pn.symmetry_operations):
-            lo, ln = [a.label for a in po.atoms], [a.label for a in pn.atoms]
-            return io, {lo[a]: ln[b] for a, b in matched_labels(lo, ln)}
-    return None
+        if (po.space_group, po.symmetry_operations) == (pn.space_group, pn.symmetry_operations):
+            out[i] = io, {po.atoms[a].label: pn.atoms[b].label
+                          for a, b in _matched_atoms(old, io, new, i, placed=False)}
+    return out
 
 
 def settle(steps: Sequence[Any], written: str, accepted: Collection[str] = ()
@@ -204,20 +227,15 @@ def settle(steps: Sequence[Any], written: str, accepted: Collection[str] = ()
         return {}
     by_id = {item.id: item for item in steps}
 
-    @functools.cache
-    def before_of(at: str, ip: int) -> list[tuple[Any, int, dict[str, str]]]:
-        return before(by_id[at], ip)
+    # read before a code is written, since a renamed phase is told by all it holds
+    came = {(parent, item.id): phases_before(by_id[parent].state.structure, item.state.structure)
+            for item in steps for parent in item.parents if parent in by_id}
 
-    def before(item, ip: int) -> list[tuple[Any, int, dict[str, str]]]:
+    def before(at: str, ip: int) -> list[tuple[Any, int, dict[str, str]]]:
         """Each parent's (step, phase index, {its label: the label here}), the
         same phase in the same group."""
-        out = []
-        for parent in item.parents:
-            if parent in by_id:
-                found = phase_before(by_id[parent].state.structure, item.state.structure, ip)
-                if found is not None:
-                    out.append((by_id[parent], *found))
-        return out
+        return [(by_id[parent], *came[parent, at][ip]) for parent in by_id[at].parents
+                if ip in came.get((parent, at), {})]
 
     def rows(phase: Phase, now: dict[str, str] | None = None) -> list[tuple[int, tuple]]:
         """Each restraint's place and what its document said of its atoms and
@@ -237,7 +255,7 @@ def settle(steps: Sequence[Any], written: str, accepted: Collection[str] = ()
         out: dict[tuple[int, str, int | None], list[str]] = {}
         phase = item.state.structure.phases[ip]
         here = rows(phase)
-        for step, io, now in before_of(item.id, ip):
+        for step, io, now in before(item.id, ip):
             old = step.state.structure.phases[io]
             was = rows(old, now)
             if [said for _, said in was] != [said for _, said in here[:len(was)]]:
@@ -257,7 +275,7 @@ def settle(steps: Sequence[Any], written: str, accepted: Collection[str] = ()
         out, seen, ask = [], set(), [(item, ip, label)]
         while ask:
             at, i, name = ask.pop()
-            for step, io, now in before_of(at.id, i):
+            for step, io, now in before(at.id, i):
                 was = next((old for old, new in now.items() if new == name), None)
                 if was is None or (step.id, io, was) in seen:
                     continue
@@ -274,7 +292,7 @@ def settle(steps: Sequence[Any], written: str, accepted: Collection[str] = ()
         item, ip, label = by_id[at[0]], at[1], at[2]
         if len(item.parents) != 1:
             return None
-        return next(((step.id, io, old) for step, io, now in before_of(item.id, ip)
+        return next(((step.id, io, old) for step, io, now in before(item.id, ip)
                      for old, new in now.items() if new == label), None)
 
     def site(at: tuple[str, int, str]) -> tuple[float, ...]:

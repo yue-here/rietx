@@ -136,7 +136,7 @@ export type MenuState = {
 /** A picture a graph draws, offered under Export as `picture:<id>`. */
 export type Picture = { id: string; label: string; disabled?: boolean; title?: string };
 
-const BUSY = "A run is in flight";
+export const BUSY = "A run is in flight";
 
 /** A shortcut as the platform spells it. */
 export const keyLabel = (mac: boolean, id: KeyId): string => keyText(id, mac ? "Mac" : "");

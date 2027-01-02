@@ -116,7 +116,7 @@ curve that depends on its free set, by 4.8e-5 of the strongest peak on 2026-10-2
 
 | Program | At zero | Does a refine flag reach the profile? |
 |---|---|---|
-| rietx | FCJ off when both are 0; sized at 0.02 when free (`forward.AXIAL_SIZING_FLOOR`); a stage that frees one on zero starts S/L at 0.02 and H/L at 0.01, and a tied pair at 0.01 (`forward.AXIAL_SL_START`, `AXIAL_HL_START`; WP-1955), never both at one value, since the pattern is symmetric in the pair; both shrink together until the two starts' tail is no longer than the low-angle peaks are wide (`forward.axial_start_scale`, WP-2012) | yes, at exactly zero only |
+| rietx | FCJ off when both are 0; sized at 0.02 when free (`forward.AXIAL_SIZING_FLOOR`); a stage that frees one on zero starts S/L at 0.02 and H/L at 0.01, and a tied pair at their mean, 0.015 (`forward.AXIAL_SL_START`, `AXIAL_HL_START`; WP-1955, WP-2012), never both at one value, since the pattern is symmetric in the pair; both shrink together until the two starts' tail is no longer than the low-angle peaks are wide (`forward.axial_start_scale`, WP-2012) | yes, at exactly zero only |
 | GSAS-II | never computed: one parameter SH/L = (S+H)/L, floored at 0.002 by value for the profile and its window at every evaluation, refined or not; the Fortran's zero branch gives a stand-in derivative of 0.002·sign(Δ2θ) (checked (source)) | no; windows come from values each evaluation |
 | RIETAN-FP | not described; Gauss-Legendre N between 10 and 100 "depending on τmin", which follows rs and rd (§3.10.3, checked (manual)) | no flag named; the count follows the values |
 | FullProf | not described; S_L and D_L act only below `AsymLim`, an angle (LINE 30 notes, checked (manual)) | no flag named |
@@ -128,7 +128,7 @@ Where a program starts the ratio (surveyed 2026-12-26, WP-2012). None of the fou
 |---|---|
 | GSAS-II 5.8.4 | the value in the instrument file, 0.002 in the built-in synchrotron one, and never under 0.002 in the calculation, the script import or the GUI box (`GSASIIscriptable.py:3858`, `GSASIIpwdGUI.py:3163`; checked (source)). At 0.17 Å that floor is a tail of 0.1 FWHM at 2° 2θ and FWHM 0.034° |
 | FullProf | the user's S_L and D_L (LINE 30, checked (manual)); no advice on a value |
-| TOPAS | the user's slit lengths, in `Finger_et_al(s2, h2)` or `Simple_Axial_Model`. Its limits for a peak width are sized from the data: one iteration may take `pv_fwhm` no higher than twice its value plus 20 calculation steps (Technical Reference v8, Table 2-1; checked (manual)) |
+| TOPAS | the user's slit lengths, in `Finger_et_al(s2, h2)` or `Simple_Axial_Model`; Durham's peak-shape tutorial writes `Simple_Axial_Model(@, 6)`, in mm (read 2027-01-01). Its limits for a peak width are sized from the data: one iteration may take `pv_fwhm` no higher than twice its value plus 20 calculation steps (Technical Reference v8, Table 2-1; checked (manual)) |
 | RIETAN-FP | the user's rs and rd (manual, checked in WP-1421) |
 | Finger, Cox & Jephcoat (1994) | not held on this machine; the tail formula is derived in `profiles/fcj.py` |
 
@@ -235,7 +235,7 @@ centred outside the data. Pawley (1981), read 2026-12-04, says nothing about one
 
 **A line an excluded region or a range end cuts** (read 2026-12-25). GSAS-II's Le Bail step
 divides each line by its profile's sum over the points in range, as rietx does, and counts an
-observed value below the background as zero, as rietx does (`GSASIImpsubs.py`,
+observed value below the background as zero, as rietx did until 1.16 (`GSASIImpsubs.py`,
 `ComputeFobsSqCW`, checked (source)). It drops a reflection only where every one of its points is
 masked, and marks no other. FullProf's `Dum = 3` leaves the reflections within `Wdt` × FWHM of an
 excluded region out of R_Bragg and out of the hkl files. It is opt-in, and it goes by the distance
@@ -277,7 +277,7 @@ is free from the current values, so a re-fit in one stage is what their users do
 
 | Program | Stopping rule | Default |
 |---|---|---|
-| rietx | intermediate stages on the relative change in cost at 1e-6 (`intermediate_ftol`); the last declared stage and the closing stage, unless a stage declares its own `ftol`, once no free parameter's undamped Gauss-Newton shift reaches 0.1 of its esd (`shift_over_esd_tol`, WP-2317 R6, since 1.13.0) | checked (source) |
+| rietx | intermediate stages on the relative change in cost at 1e-6 (`intermediate_ftol`); the last declared stage and the closing stage, unless a stage declares its own `ftol`, once no free parameter's undamped Gauss-Newton shift reaches 0.1 of its esd (`shift_over_esd_tol`, WP-2317 R6, since 1.13.0) and that step is not predicted to lower χ² by more than 1 % (`PREDICTED_CHI2_REDUCTION_TOL`, #2721, since 1.16.0) | checked (source) |
 | GSAS-II 5.8.4 | the relative change in χ², (χ²₀ − χ²₁)/χ²₀ < `min dM/M` = 0.001, tested every cycle, with `max cyc` = 3 cycles per `Refine` call (`GSASIIobj.py:20`; `GSASIImath.py:362, 374`; `GSASIImath.HessianLSQ`, `GSASIImath.py:164-432`) | checked (source) |
 | FullProf | every shift under `Eps` × its esd ("Forced termination when shifts < Eps × e.s.d. A reasonable value is Eps=0.2 or lower", manual PDF p.77, line 9); `NCY` cycles cap it; `Dum = 1` drops the test for profile-matching phases; `Dum = 2` stops at the first cycle where χ² rises | checked (manual) |
 | TOPAS | the change in χ² under `chi2_convergence_criteria` for three consecutive cycles, plus every `stop_when` attribute true (TR v5 p.96; v9 § 20.12); default 0.001, "sufficient for routine refinements", with 0.01-0.1 typical for structure determination (Durham wiki copy of the Technical Reference). Whether the change is relative is not stated | checked (manual) |
@@ -288,6 +288,23 @@ is free from the current values, so a re-fit in one stage is what their users do
 | GSAS-I (EXPGUI, GENLES) | Σ(shift/esd)² over all parameters under the "Convergence Criterion", "Increase with large numbers of parameters" (Toby's GSAS slides, slide 25, checked (manual)); default 0.01 (a 2000 CCP14 reply by a GSAS developer, read only through a search excerpt) | checked (manual); the default recall |
 
 Surveyed 2026-11-27 for WP-2317 (R5(c)), which replaced the GSAS-II, FullProf and TOPAS rows and added the last five.
+
+**Correlated parameters** (2026-12-31, WP-2317, #2721). A test on each parameter's own shift over its
+esd cannot see a step along a well-measured combination of parameters, since correlation widens every
+single esd. Which programs could miss it:
+
+| Program | What the stop reads | Sees a correlated step? | Status |
+|---|---|---|---|
+| FullProf, Jana2020, McCusker et al. (1999) §7 | the largest shift over its own esd | no | as in the table above |
+| GSAS-I | Σ(shift/esd)² with each parameter's own esd ("GSAS considers the refinement to be converged when Σ(shift/ε)² is less than this", Toby's slides, slide 25) | no | checked (manual), re-read |
+| cctbx `lstbx` (Olex2's refinement engine; the link to Olex2 is recall) | the largest shift over its esd under `convergence_as_shift_over_esd` = 1e-5 (`scitbx/lstbx/normal_eqns_solving.py`) | only through its much smaller limit | checked (source) |
+| GSAS-II, TOPAS | the fall in χ² the last cycles made | yes, once a cycle has made it | as in the table above |
+| MINUIT, the particle-physics fitter | the predicted fall to the minimum: stop when "the estimated vertical distance to the minimum (EDM) is less than 0.001\*[tolerance]\*UP", tolerance 0.1, so 1e-4 in χ² (`TMinuit.cxx`, help text of MIGRAD) | yes | checked (source) |
+| R `nls` | the "relative-offset convergence criterion" of Bates & Watts: the part of the residual a step can still remove over the part it cannot, √(ΔᵀAΔ/S) at 1e-5 (`nls.R`, `convCrit`) | yes | checked (source) |
+
+The last two are the joint shift in other units. Both programs outside diffraction that were read use
+it, and no diffraction program read does. rietx reads MINUIT's quantity beside its single shifts since
+1.16.0. It does not stop while the predicted fall is over 1 % of χ². No program read gives that number.
 
 ### What a reported refinement is expected to show
 
@@ -1406,9 +1423,25 @@ was read and run; FullProf and the papers were read.
 | GSAS with EXPGUI (EXPGUI's Le Bail help page) | intensities still update in a run of 0 least-squares cycles | one a cycle | not stated | the page advises several 0-cycle runs before any parameter is freed, and offers a damping of the extraction | checked (manual) |
 | ARITB (Le Bail 2005, p.318) | each iteration: the extracted values become the next iteration's calculated ones while cell and profile refine | one | none stated | none stated | checked (paper) |
 
-GSAS-II's partition drops the counts that lie below the background, as rietx's does
-(`np.where(ratio > 0., …)`, `GSASIImpsubs.py:177`, checked (source), 2026-12-26). On a pattern
-with few counts between the peaks that keeps a Le Bail Rwp above a Pawley one (WP-2062).
+**What a partition does with a count below the background** (read 2027-01-01, issue #1552).
+
+| Program | The ratio it shares by | A channel below the background | Status |
+|---|---|---|---|
+| GSAS-II 5.8.4 | net observed over net calculated | dropped (`np.where(ratio > 0., …)`, `GSASIImpsubs.py:177`) | checked (source) |
+| MAUD 3.07 | whole observed over whole calculated, the background in both and a constant added where the background is negative; the "Use background" box, ticked by default. Unticked: net over net | never arises; unticked, its absolute value counts | checked (source), `sfm/StructureFactorLeBailExtractor.java` |
+| FullProf | net over net, printed as eq. 3.15 of the July 2001 manual; since June 2024 an intensity is floored at 1e-6 of the largest | its sign, as printed; not run | checked (manual) |
+| TOPAS | not stated in Technical Reference v9 § 20.2 | not found | checked (manual) |
+| RIETAN-FP 3.12 | not read | the manual says only that no intensity comes out negative (§10.4) | checked (manual) |
+| Le Bail (2005, p. 318), citing David & Sivia (2002) | net over net | can make an intensity negative, where the background is too high | checked (paper) |
+| rietx since 1.16 | MAUD's default, solved to its fixed point | never arises | |
+
+Dropping them biases the intensities up, and the fewer the counts the more (WP-2062, 22nd session).
+Emission tomography solves the same Poisson problem and met the same bias. Its cures keep the
+background in the calculated total, or add one constant to both sides, or let the data go
+negative, which costs the problem its convexity (Yavuz & Fessler 1998, *Med. Image Anal.* 2, 369;
+Ahn & Fessler 2004, *IEEE Trans. Med. Imaging* 23, 591; abstracts read).
+For the "observed" intensity of a Rietveld fit, which is one step and no fixed point, rietx takes
+FullProf's printed formula, signed.
 
 GSAS-II's acceptance test does the damping. λ starts at 0, which makes the first try a
 Gauss-Newton step. A trial worse than the previous cycle by more than the tolerance sets λ to
@@ -1640,7 +1673,7 @@ holds neither ExtSym paper, so the ExtSym row rests on its abstract and its cata
 
 **The Le Bail partition clamps in GSAS-II too.** `ComputeFobsSqCW` keeps a channel only where the
 observed-over-calculated ratio is positive (`GSASIImpsubs.py:177`, checked (source)), which is the
-channel clamp `lebail_update` applies through `max(net, 0)`. The bias was not measured in
+channel clamp `lebail_update` applied through `max(net, 0)` until 1.16. The bias was not measured in
 GSAS-II, and the two programs' peak windows were not compared.
 
 Not determined: how DASH or TOPAS rank without ExtSym, and what EXPO2014's statistical
@@ -4529,3 +4562,24 @@ observed between determinations at room and reduced temperatures"
 § 12.2.1; checked (manual)). It gives a reason and no test, and a molecular crystal measured
 warm and cold can pass it. So rietx sets no number: it refuses another space group or another
 order of the axes, and reports the cell each pattern was fitted on.
+
+## A list of projects beside the work
+
+Surveyed 2026-12-30 for WP-2438: where a program lists what a person can open, and how it holds
+more than one thing open. Every row was read on the page linked unless marked.
+
+| Program or guide | The list | More than one open | Status |
+|---|---|---|---|
+| VS Code | the left Primary Side Bar, toggled by Ctrl+B. The Explorer in it is used to "browse, open, and manage the files and folders in your project". One click opens a preview tab ([interface](https://code.visualstudio.com/docs/editing/getting-started/userinterface)) | a tab for each file | checked (manual) |
+| VS Code's guide for extensions | 3 to 5 views in a side bar at most, no deep nesting, at most three actions on an item ([side bars](https://code.visualstudio.com/api/ux-guidelines/sidebars), [views](https://code.visualstudio.com/api/ux-guidelines/views)) | not applicable | checked (manual) |
+| JetBrains IDEs | a project widget in the header lists recent projects | the second project asks for this window or a new one. Project tabs exist only on macOS, by merging windows ([projects](https://www.jetbrains.com/help/idea/open-close-and-move-projects.html)) | checked (manual) |
+| Microsoft's NavigationView | a left pane for 5 to 10 destinations. It docks from 1008 px, shows icons from 641 to 1007 px and a button below. Opened in a narrow window it overlays. "Two levels is ideal" ([guidance](https://learn.microsoft.com/en-us/windows/apps/design/controls/navigationview)) | not applicable | checked (manual) |
+| Claude Code, desktop | sessions in a left bar, grouped by project and filtered by status ([desktop](https://code.claude.com/docs/en/desktop)). A row in its agent view names the work, its activity and its age ([agent view](https://code.claude.com/docs/en/agent-view)) | one session shown, others running | checked (manual) |
+| Origin | the Project Explorer docks, floats or hides itself, and lists the inside of one project ([page](https://docs.originlab.com/origin-help/project-explorer/)) | one project a session | checked (manual) |
+| Nielsen Norman Group | a vertical list suits a broad or growing set and costs width ([vertical navigation](https://www.nngroup.com/articles/vertical-nav/)) | few tabs, and no stacked rows of them ([tabs](https://www.nngroup.com/articles/tabs-used-right/)) | checked (manual) |
+| GSAS-II | a tree of the inside of one project | one project a window | recall |
+
+What it adds up to. A left list docks where there is room and overlays where there is not. It stays
+two levels deep. Tabs hold the documents inside a project, and a second project usually gets a
+window. Profex's site states neither a project list nor tabs. Apple's guidance on side bars did not
+load. TOPAS and FullProf were not checked, nor were Cursor and Codex.

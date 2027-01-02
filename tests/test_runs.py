@@ -20,6 +20,7 @@ from pathlib import Path
 import pytest
 
 from rietx import runs
+from rietx._about import LIVE_DIR_NAME, PROJECT_SUFFIX, RUNS_DIR_NAME, STATE_DIR_NAME
 
 try:
     import fcntl
@@ -128,6 +129,73 @@ def test_count_cap_bounds_the_walk(tmp_path):
     for i in range(6):
         _write_run(tmp_path / f"r{i}", events=_event_line("fit_start"))
     assert len(runs.discover(tmp_path, max_runs=3)) == 3
+
+
+def _ran(directory: Path, began: float, ended: float) -> Path:
+    """A finished recorded run, its log last written at ``ended``."""
+    _write_run(directory, events=_event_line("fit_start"),
+               meta={"record": "run", "label": directory.name, "created": began})
+    os.utime(directory / runs.EVENTS_FILE, (ended, ended))
+    return directory
+
+
+@pytest.mark.parametrize("where", [".", f"{STATE_DIR_NAME}/{RUNS_DIR_NAME}",
+                                   f"s{PROJECT_SUFFIX}/{LIVE_DIR_NAME}"])
+def test_the_count_cap_keeps_the_newest_runs(tmp_path, where):
+    """The walk stopped at the cap, so what it dropped was what it met last:
+    the newest, in a folder of runs named by their date."""
+    for i in range(6):
+        _ran(tmp_path / where / f"r{i}", 100.0 + i, 100.5 + i)
+    cache: dict = {}
+    found = runs.discover(tmp_path, max_runs=3, cache=cache)
+    assert [r.label for r in found] == ["r5", "r4", "r3"]
+    # a run left out is not read, on this poll or the next
+    assert {p.name for p in cache} == {"r3", "r4", "r5"}
+
+
+def test_the_count_cap_keeps_a_long_fit_still_writing(tmp_path):
+    """Begun before every other run here, and the one a person is watching."""
+    _ran(tmp_path / "a-long-fit", 1.0, 900.0)
+    for i in range(6):
+        _ran(tmp_path / f"r{i}", 100.0 + i, 100.5 + i)
+    found = runs.discover(tmp_path, max_runs=3)
+    assert [r.label for r in found] == ["r5", "r4", "a-long-fit"]
+
+
+@pytest.mark.parametrize("sidecar", ['{"sample": "LaB6"}', "[1, 2]", "torn {"])
+def test_a_meta_json_that_is_not_a_recorders_hides_no_run(tmp_path, sidecar):
+    """The name is a common one. A folder holding its own was listed as a run,
+    and the runs inside it were not listed at all."""
+    for folder in (tmp_path, tmp_path / "sample"):
+        folder.mkdir(exist_ok=True)
+        (folder / runs.META_FILE).write_text(sidecar, encoding="utf-8")
+        _ran(folder / STATE_DIR_NAME / RUNS_DIR_NAME / f"in-{folder.name}", 1.0, 2.0)
+    assert ({r.label for r in runs.discover(tmp_path)}
+            == {f"in-{tmp_path.name}", "in-sample"})
+    assert runs.read_run(tmp_path) is None
+
+
+def test_a_run_that_has_only_its_meta_json_yet_is_listed(tmp_path):
+    """The recorder writes ``meta.json`` first."""
+    (tmp_path / "r").mkdir()
+    (tmp_path / "r" / runs.META_FILE).write_text(
+        json.dumps({"record": "run", "label": "just begun"}), encoding="utf-8")
+    assert [r.label for r in runs.discover(tmp_path)] == ["just begun"]
+
+
+def test_a_live_folder_that_is_a_run_still_lists_the_runs_inside_it(tmp_path, monkeypatch):
+    """An indexing run logs into a project's ``live/`` itself, and fits record
+    inside it. The folder, or the project, listed that one log alone."""
+    project = tmp_path / f"s{PROJECT_SUFFIX}"
+    live = project / LIVE_DIR_NAME
+    _write_run(live, events=_event_line("fit_start"))
+    os.utime(live / runs.EVENTS_FILE, (2.0, 2.0))
+    _ran(live / "20260101-120000-1", 10.0, 20.0)
+    both = [live / "20260101-120000-1", live]
+    for root in (live, project, tmp_path):
+        assert [r.path for r in runs.discover(root)] == both, root
+    monkeypatch.chdir(project)
+    assert len(runs.discover(".")) == 2
 
 
 def test_pruned_directories_are_never_walked(tmp_path):
@@ -733,6 +801,15 @@ def test_module_main_lists_a_run(tmp_path, capsys):
     # fraction is the report layers' form, for quoting into prose
     assert "8.21%" in out and "0.0821" not in out
     assert "1 run(s)" in out
+
+
+def test_module_main_says_its_list_is_cut(tmp_path, capsys, monkeypatch):
+    for i in range(3):
+        _ran(tmp_path / f"r{i}", 1.0 + i, 2.0 + i)
+    whole = runs._newest
+    monkeypatch.setattr(runs, "_newest", lambda root: whole(root, max_runs=2))
+    assert runs.main([str(tmp_path)]) == 0
+    assert capsys.readouterr().out.rstrip().endswith("newest 2 of 3 run(s)")
 
 
 def test_module_main_names_a_series_member_by_its_pattern(tmp_path, capsys):

@@ -22,7 +22,7 @@ from typing import Any, NamedTuple
 from .. import _atom_paths, _symcode, _writer
 from .._atom_paths import SEGMENT
 from .._nearmiss import check_choice, did_you_mean
-from ..crystallography.stored_images import OtherImage, phase_before, settle
+from ..crystallography.stored_images import OtherImage, phases_before, settle
 from ..crystallography.twins import (
     carry_action_constraints,
     carry_state_constraints,
@@ -714,7 +714,7 @@ def _held_elsewhere(by_id: dict[str, HistoryNode], head: HistoryNode, ip: int,
         out = []
         for parent in by_id[at].parents:
             old = by_id.get(parent)
-            back = old and phase_before(old.state.structure, by_id[at].state.structure, i)
+            back = old and phases_before(old.state.structure, by_id[at].state.structure).get(i)
             if back:
                 out.append((old, back[0], {now: was for was, now in back[1].items()}))
         return out

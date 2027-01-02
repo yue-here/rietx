@@ -206,7 +206,11 @@ def test_the_result_type_has_no_singleton_accessor():
      "medium"),
     ({"pawley": PawleyValidation(rwp=float("inf"), gof=float("inf"),
                                  space_group="P m -3 m", n_reflections=0,
-                                 status="failed")}, "low"),
+                                 status="diverged")}, "low"),
+    # a fit that raised measured nothing, so it caps (Mike, #1059 answer 2)
+    ({"pawley": PawleyValidation(rwp=float("inf"), gof=float("inf"),
+                                 space_group="P m -3 m", n_reflections=0,
+                                 status="failed")}, "medium"),
     ({"fom": [FigureOfMerit(name="indexed_fraction", value=0.5, n_lines=23,
                             n_possible=28, k_sigma=3.0)]}, "low"),
     # capping since Yue's ruling B of 2026-12-03 (WP-2249): a fixed volume
@@ -457,11 +461,61 @@ def test_an_unchecked_candidate_cannot_reach_high():
 
     The expensive checks run on a subset, so a candidate outside it has an
     unasked question, and an unasked question must not read as a clean answer.
+    Nor is it evidence against the cell, so it caps under its own name (Mike,
+    #1059 answer 1); a partner that was found still refutes.
     """
+    from rietx.schemas.indexing import AmbiguityPartner
+
     cand = _candidate(TRUE_A)
     caveats, verdict = _gate(cand, checked=False)
-    assert "geometric_ambiguity" in caveats
+    assert caveats == ["ambiguity_unchecked"]
+    assert verdict == "medium"
+
+    partner = AmbiguityPartner(cell=cand.cell, index=2, system="tetragonal",
+                               transformation=[[1, 0, 0], [0, 1, 0], [0, 0, 2]],
+                               volume=cand.volume)
+    caveats, verdict = _gate(_candidate(TRUE_A, ambiguity=[partner]))
+    assert caveats == ["geometric_ambiguity"]
     assert verdict == "low"
+
+
+def test_a_split_panel_caps_and_refutes_nothing():
+    """One flag for the whole list, seen about as often on true cells as on
+    wrong ones, so it is no evidence against any one of them (Mike, #1059
+    answer 3)."""
+    caveats, verdict = _gate(_candidate(TRUE_A), panel_disagrees=True)
+    assert caveats == ["fom_panel_disagrees"]
+    assert verdict == "medium"
+
+
+def test_three_capping_questions_together_still_only_cap():
+    """The three caps of #1059 on one candidate: the *count* of caveats
+    decides nothing, and one engine still means ``low``."""
+    raised = PawleyValidation(rwp=float("inf"), gof=float("inf"),
+                              space_group="P m -3 m", n_reflections=0,
+                              status="failed")
+    kw = dict(checked=False, panel_disagrees=True, validated=False)
+    caveats, verdict = _gate(_candidate(TRUE_A, pawley=raised), **kw)
+    assert set(caveats) == {"ambiguity_unchecked", "fom_panel_disagrees",
+                            "validation_raised"}
+    assert verdict == "medium"
+    caveats, verdict = _gate(
+        _candidate(TRUE_A, pawley=raised, found_by=["dichotomy"]), **kw)
+    assert not set(caveats) & INDEX_REFUTING_CAVEATS
+    assert verdict == "low"
+
+
+@pytest.mark.parametrize("found_by, says", [
+    (["dichotomy"], "found by dichotomy (one engine found it, so it grades low);"),
+    (["dichotomy", "prior"],
+     "found by dichotomy, prior (one engine found it, so it grades low);"),
+    (["prior"], "found by prior (no engine found it, so it grades low);"),
+    (["dichotomy", "svd"], "found by dichotomy, svd;"),
+])
+def test_a_row_says_when_the_engine_floor_set_its_grade(found_by, says):
+    """The floor is a label on a listed cell, and no caveat names it, so the
+    row does (Mike, #1059 answer 6)."""
+    assert says in str(_result([_candidate(TRUE_A, found_by=found_by)]))
 
 
 def test_an_incomplete_search_caps_the_systems_it_did_not_finish():
@@ -785,7 +839,7 @@ def test_a_candidate_whose_sweep_is_stopped_stays_unasked(cubic_peaks):
                                  index=2, system="triclinic", volume=1.0)]
     first.candidates[0].ambiguity = sentinel
     enumerate_ambiguity(first, cubic_peaks, cancel=_StopsAfter(1 + 2))
-    assert first.ambiguity_checked == []
+    assert first.ambiguity_checked == [] and first.ambiguity_cut == [0, 1]
     assert first.candidates[0].ambiguity == sentinel
 
     # stopped inside the second: the first is answered whole
@@ -793,7 +847,7 @@ def test_a_candidate_whose_sweep_is_stopped_stays_unasked(cubic_peaks):
     second.candidates[1].ambiguity = sentinel
     enumerate_ambiguity(second, cubic_peaks,
                         cancel=_StopsAfter(1 + n_children + 1 + 2))
-    assert second.ambiguity_checked == [0]
+    assert second.ambiguity_checked == [0] and second.ambiguity_cut == [1]
     assert second.candidates[0].ambiguity == full.candidates[0].ambiguity
     assert second.candidates[1].ambiguity == sentinel
 
@@ -820,9 +874,11 @@ def test_a_candidate_whose_sweep_refuses_stays_unasked(cubic_peaks,
         engines_run=sorted(engine_names()))
     enumerate_ambiguity(outcome, cubic_peaks)
     assert outcome.ambiguity_checked == [1]
+    # refused, not cut: more time would not answer it
+    assert outcome.ambiguity_cut == []
     caveats, grade_ = _gate(outcome.candidates[0],
                             checked=0 in outcome.ambiguity_checked)
-    assert "geometric_ambiguity" in caveats and grade_ != "high"
+    assert caveats == ["ambiguity_unchecked"] and grade_ == "medium"
 
 
 # ----------------------------------------------------------------------
@@ -1310,32 +1366,38 @@ def test_a_failed_check_reports_nothing_measured(lab6_pattern, monkeypatch):
 def test_negative_residual_peaks_cannot_serve_as_the_absent_detector(lab6_pattern):
     """The plan's own mechanism, measured false and pinned so it is not retried.
 
-    Le Bail extraction sets each intensity from ``max(y_obs − y_bkg, 0)``, so a
-    reflection predicted where there is nothing gets nothing and leaves **no
-    negative residual to detect**; what lies below the curve by 5σ within
-    0.08° of a tick is noise and shape misfit.  It does so at many of the
-    *certified* cell's reflections, which is the whole content of this test.
+    Le Bail extraction takes each intensity from the counts under its profile, so
+    a reflection predicted where there is nothing gets nothing and leaves **no
+    negative residual to detect**.  A cell twice too long, seven in eight of whose
+    reflections are absent, shows one of 151 reflections 5σ under the curve, and the
+    certified cell none of 28.  Until #1552 the extraction dropped the counts
+    below the background, and 23 of the certified cell's 28 read under −5σ: that was
+    the extraction's bias, and no more a detector.
     """
+    from rietx.indexing.workflow import validation_plan
     from rietx.refine import Refinement
     from rietx.report.layer0 import LAYER0_MATCH_TOL_DEG
 
-    cand = _candidate(TRUE_A)
-    ref = Refinement(structure_from_candidate(cand), _instrument(), history=False)
-    from rietx.indexing.workflow import validation_plan
+    def negative(a):
+        """Reflections 5σ under the curve of the Le Bail fit of a cubic cell a."""
+        cand = _candidate(a)
+        ref = Refinement(structure_from_candidate(cand), _instrument(), history=False)
+        result = ref.fit(lab6_pattern, mode="lebail",
+                         plan=validation_plan(cand, _instrument(),
+                                              two_theta_max=float(
+                                                  max(lab6_pattern.two_theta))))
+        tt = np.asarray(result.two_theta)
+        resid = (np.asarray(result.y_obs) - np.asarray(result.y_calc)) / result.sig()
+        near = [np.abs(tt - t) <= LAYER0_MATCH_TOL_DEG
+                for ticks in result.ticks.values() for t in ticks]
+        return sum(np.min(resid[m]) <= -5.0 for m in near if m.any()), len(near)
 
-    result = ref.fit(lab6_pattern, mode="lebail",
-                     plan=validation_plan(cand, _instrument(),
-                                          two_theta_max=float(
-                                              max(lab6_pattern.two_theta))))
-    tt = np.asarray(result.two_theta)
-    resid = (np.asarray(result.y_obs) - np.asarray(result.y_calc)) / result.sig()
-    n_calc = sum(np.min(resid[np.abs(tt - t) <= LAYER0_MATCH_TOL_DEG]) <= -5.0
-                 for ticks in result.ticks.values() for t in ticks)
-    n_refl = len([r for r in ref.reflection_table() if r.line == 0])
-    assert n_calc > 0.4 * n_refl, (
+    (true_cell, _), (doubled, n_refl) = negative(TRUE_A), negative(2 * TRUE_A)
+    assert true_cell == 0
+    assert doubled < 0.05 * n_refl, (
         "if this ever separates a correct cell from an oversized one, "
         "re-measure before reaching for it — it did not in WP-1024")
-    assert validate_by_pawley(cand, lab6_pattern,
+    assert validate_by_pawley(_candidate(TRUE_A), lab6_pattern,
                               _instrument()).predicted_but_absent == 0
 
 
