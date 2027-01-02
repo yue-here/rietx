@@ -146,7 +146,7 @@ A saved project opens with its numbers turned into codes, and [a diagnostic](../
 [Another](../reference/diagnostics-history.md#history_other_image_restrained) names any restraint that a saved fit held at another contact.
 A `Structure` saved on its own as JSON has no history to settle one, so it opens on the image an earlier release fitted from it.
 A Python warning then gives each such restraint a line: the codes it could mean, what it measures with each, its target where it has one, and the code taken.
-Check the value, set the other code where that copy was meant, and save the structure again.
+Check the value, set another code where a different copy was meant, and save the structure again.
 A number no operation answers to, or a shift outside −5 to +4 cells, is still refused.
 
 ## Restrain a sum across phases
