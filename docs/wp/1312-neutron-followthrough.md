@@ -157,7 +157,8 @@ curve (ratio at most 1.003), and the 840 cell and atom values compared agreed wi
 `instrument_calibrate` held a cell that was 0.1 % wrong, so those fits are poor from any start. BT-1's annealed CeO₂, the sharpest measured pattern (0.18°), ended alike
 from 0.18° and 0.5° in 24 of 24.
 
-*Measured after it: a plan that holds the instrument's widths.* The maintainer had not seen this when he ruled.
+*Measured after it: a plan that holds the instrument's widths.* The maintainer had not seen this when he ruled. Shown it on
+2027-01-02, he confirmed 0.5°.
 `sample_refine` and `series_sample_refine` are for a calibrated instrument and never free W. On the 24 measured patterns,
 `sample_refine` with the right cell and two backgrounds lost 25 of 48 fits with the instrument left at 0.5°, against 13
 at 0.03° and 34 at the width of the narrowest strong line, each against the best fit of that pattern under it or
