@@ -343,5 +343,5 @@ seven search lines, where it drew from eight.  Every other system is unchanged.
 two free cell parameters, and ``BASE_POOL_SPARE`` the four beyond the parameters from three up.
 An orthorhombic search has fewer starts to try, so one that runs out of time can find other
 cells than before, and it can miss a flat cell that eight lines found.
-``INDEX_SHIFT_FROM_PAIRS`` prints the shift with its sign and the spread of its pairs, and the
+``INDEX_SHIFT_FROM_PAIRS`` prints the shift with its sign and standard error, and the
 search window beside it, where it printed the window as the shift.

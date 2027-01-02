@@ -3077,17 +3077,18 @@ ROWS: tuple[Row, ...] = (
                  "cell. Ruled by Mike on #1059, 2026-12-27: the message takes the tier of the "
                  "number behind it.")),
     Row("INDEX_SHIFT_FROM_PAIRS", "code", tier=3, ambiguity=3, approved="2026-12-27",
-        evidence=("states the best shift at PAIR_MIN_Z with its sign and the spread of its "
-                  "pairs, the window it opened, and each law's pair count. It says that the "
-                  "spread can be several times too small and does not say whether there is a "
-                  "shift: on 1,080 made lists the true error was 1.1 to 4 times the spread at "
+        evidence=("states the best shift at PAIR_MIN_Z with its sign and standard "
+                  "error (the pairs' scatter over the root of their number), the "
+                  "window it opened, and each law's pair count. It says that the error "
+                  "can be several times too small and does not say whether there is a "
+                  "shift: on 1,080 made lists the true error was 1.1 to 4 times that one at "
                   "the median, where about 0.7 is expected, and lists with no shift passed "
                   "three of it in 9 to 55 % of cases (#1059). It printed the window as the "
                   "shift before, 1.1 to 1.6 times it on 11 of 22 measured lists; on the "
                   "other 11 the shift was zero within its error (#1059). "
                   "The approval below is older than this text"),
-        grounds=("It gives the window the search used, the shift's size plus three times the "
-                 "spread of its pairs, and each law's pair count. It prints the best-agreeing "
+        grounds=("It gives the window the search used, the shift's size plus three of its "
+                 "standard errors, and each law's pair count. It prints the best-agreeing "
                  "law and does not call it "
                  "the cause, which the pairs cannot settle. Ruled by Mike on #1059, 2026-12-27: "
                  "the message takes the tier of the number behind it.")),
