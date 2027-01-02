@@ -256,11 +256,14 @@ from .refine import (
     Refinement,
     _check_declaration,
     _counts_follow_bodies,
+    _data_d_min,
     _declared_wavelengths,
     _empty_match_findings,
     _extract_reflections,
     _judge_magnetic_groups,
+    _judge_magnetic_reach,
     _kept_split,
+    _magnetic_statement,
     _on_their_phases,
     _refined_state,
     _refuse_modulation_outside_pawley,
@@ -2028,6 +2031,11 @@ class SequentialRefinement:
         it in memory on ``trees_``, and a directory also writes one ``<label>.jsonl``
         per fit there. A directory that already holds a log this series would write is
         refused before the first fit.
+    magnetic_check_to_data_dmin
+        How far below 1 Å a magnetic phase is checked against its own P 1 list, once,
+        when the data reach there. ``False`` stops at the data's lowest d or 0.5 Å,
+        whichever is larger, and data below 0.5 Å carry ``MAGNETIC_P1_CHECK_CAPPED``.
+        ``True`` goes to the data's lowest d, at a cost growing as 1/d³.
 
     Notes
     -----
@@ -2055,7 +2063,8 @@ class SequentialRefinement:
       measures from.
 
     It does not take the plan, the mode or the fit range, which are arguments
-    of :meth:`fit`, nor ``backend`` and ``solver``, which are arguments here.
+    of :meth:`fit`, nor ``backend``, ``solver`` and
+    ``magnetic_check_to_data_dmin``, which are arguments here.
     The fit's Le Bail or Pawley intensities stay behind too: the first pattern
     extracts its own.
 
@@ -2096,14 +2105,17 @@ class SequentialRefinement:
                  backend: str = "numpy", solver: str = DEFAULT_SOLVER,
                  carry: Sequence[str] = ("*",),
                  carry_hkl_intensities: bool = True,
-                 history: bool | str | Path = False):
+                 history: bool | str | Path = False,
+                 magnetic_check_to_data_dmin: bool = False):
         from .backend.api import check_backend
+        from .crystallography.magnetic.validate import check_verify
 
         check_backend(backend)
         check_choice("solver", solver, SOLVERS)
+        check_verify(magnetic_check_to_data_dmin, "magnetic_check_to_data_dmin")
         self._backend = backend
         self._solver = solver
-        stated = isinstance(structure, Structure)
+        start, stated = structure, isinstance(structure, Structure)
         told_ties = structure._ties if isinstance(structure, Refinement) else {}
         #: declares what the ``Refinement`` it starts from was told, on every
         #: pattern before the caller's own ``constrain`` (WP-2430)
@@ -2116,6 +2128,14 @@ class SequentialRefinement:
         # nor is one a ``Refinement`` already judged
         if stated:
             _judge_magnetic_groups(structure)
+        # and below 1 Å once, at the first fit whose patterns reach there
+        # (``Refinement``'s rule), never per pattern; a ``Refinement`` brings its
+        # caller's statement and how far it has checked that
+        self._magnetic_statement = (_magnetic_statement([structure]) if stated
+                                    else list(start._magnetic_statement))
+        self._magnetic_to_data_dmin = magnetic_check_to_data_dmin
+        self._magnetic_checked_to: float | None = (
+            None if stated else start._magnetic_checked_to)
         self.structure = structure.model_copy(deep=True)
         self.instrument = instrument.model_copy(deep=True)
         # a bare string is one pattern: split into characters, its ``*``
@@ -2541,6 +2561,21 @@ class SequentialRefinement:
         if staged is False:
             # the staged rung would repeat the first one from the same start
             ladder = [rung for rung in ladder if rung[0] != "warm_staged"]
+        # last of the refusals: the check costs seconds to minutes below 1 Å,
+        # and a word the fit would refuse anyway must not pay for it (the
+        # repeated name is refused again at the start of the run, harmlessly)
+        _refuse_duplicate_names(self.structure, "the series' structure")
+        reach_findings: list[Diagnostic] = []
+        if self._magnetic_statement:
+            self._magnetic_checked_to, reach_findings = _judge_magnetic_reach(
+                self._magnetic_statement,
+                min(_data_d_min(pat, self.instrument, two_theta_limits)
+                    for pat in patterns),
+                # as each pattern's ``Refinement`` merges it before its fit
+                starts=[merge_site_twins(self.structure)],
+                to_data_dmin=self._magnetic_to_data_dmin,
+                checked_to=self._magnetic_checked_to, what="SequentialRefinement",
+                override="SequentialRefinement(..., magnetic_check_to_data_dmin=True)")
 
         # after every check above that a hook of the caller's own switches off
         constrain = _told_first(self._told, constrain)
@@ -2571,11 +2606,13 @@ class SequentialRefinement:
         # is exactly the failure this line exists to prevent.
         cancel = runs.attach_cancel(runs.recorder_of(stream), cancel)
         try:
-            return self._run(
+            series = self._run(
                 patterns, names, xs, order, mode, base_plan, ladder,
                 two_theta_limits, reseed, reseed_factor, prepare, constrain,
                 on_result, stream, cancel, direction, x_label,
-                first_rung_factor, verify_steps, recorder, on_error)
+                first_rung_factor, verify_steps, recorder, on_error,
+                reach_findings)
+            return series
         except BaseException:
             if recorder is not None:
                 recorder.close("failed")
@@ -2587,7 +2624,8 @@ class SequentialRefinement:
     def _run(self, patterns, names, xs, order, mode, base_plan, ladder,
              two_theta_limits, reseed, reseed_factor, prepare, constrain,
              on_result, stream, cancel, direction, x_label, first_rung_factor,
-             verify_steps, recorder, on_error: str = "raise"):
+             verify_steps, recorder, on_error: str = "raise",
+             reach_findings=()):
         """The chain, split out of :meth:`fit` so the recorder has one exit.
 
         Exactly :meth:`fit`'s body from the first ``_chain`` call onwards, moved
@@ -2650,6 +2688,8 @@ class SequentialRefinement:
                 pass_name="backward" if direction == "backward" else "forward"))
             if record is not None:
                 record.stopped()    # no event says a stop between two patterns
+        # on the series before its record is written, which is inside this run
+        diagnostics.extend(reach_findings)
         series = SeriesResult(
             mode=mode, entries=entries, x_label=x_label,
             direction=direction,  # type: ignore[arg-type]
@@ -5146,8 +5186,9 @@ def refine_sequential(patterns: Sequence[PatternData],
                       carry_hkl_intensities: bool = True,
                       backend: str = "numpy", solver: str = DEFAULT_SOLVER,
                       history: bool | str | Path = False,
+                      magnetic_check_to_data_dmin: bool = False,
                       **kw) -> SeriesResult:
-    """One-shot functional API for a warm-started series.
+    """One-shot :class:`SequentialRefinement`.
 
     Parameters
     ----------
@@ -5178,6 +5219,11 @@ def refine_sequential(patterns: Sequence[PatternData],
         A directory to write each pattern's stage history to, one ``<label>.jsonl`` per
         fit. One that already holds a log this series would write is refused. ``False``
         keeps none, and ``True`` keeps them in memory, where this call loses them.
+    magnetic_check_to_data_dmin
+        How far below 1 Å a magnetic phase is checked against its own P 1 list, once,
+        when the data reach there. ``False`` stops at the data's lowest d or 0.5 Å,
+        whichever is larger, and data below 0.5 Å carry ``MAGNETIC_P1_CHECK_CAPPED``.
+        ``True`` goes to the data's lowest d, at a cost growing as 1/d³.
     **kw
         Passed on to ``SequentialRefinement.fit``: the series coordinate ``x``, the
         ``mode``, the ``plan``, ``direction`` and the rest, described in [Sequential
@@ -5190,9 +5236,11 @@ def refine_sequential(patterns: Sequence[PatternData],
     ``refine_sequential(patterns, ref, x=temperatures)`` from a finished fit.
     :class:`SequentialRefinement` says what a series takes from one.
     Keyword arguments beyond ``carry``/``carry_hkl_intensities``/``backend``/
-    ``solver``/``history`` go to :meth:`SequentialRefinement.fit`.
+    ``solver``/``history``/``magnetic_check_to_data_dmin`` go to
+    :meth:`SequentialRefinement.fit`.
     """
     series = SequentialRefinement(structure, instrument, carry=carry,
                                   carry_hkl_intensities=carry_hkl_intensities,
-                                  backend=backend, solver=solver, history=history)
+                                  backend=backend, solver=solver, history=history,
+                                  magnetic_check_to_data_dmin=magnetic_check_to_data_dmin)
     return series.fit(patterns, **kw)

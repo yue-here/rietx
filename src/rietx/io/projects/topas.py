@@ -7960,7 +7960,8 @@ def _moment_tail(moment, cell, allowed=(True, True, True)) -> str:
 def write_topas_inp(structure: Structure, path: str | Path, *,
                     diagnostics: list[Diagnostic] | None = None,
                     p1_expand: bool | Literal["auto"] = False, free=None, scale=None,
-                    instrument=None, pattern=None, strict: bool = True) -> None:
+                    instrument=None, pattern=None, verify: bool = True,
+                    strict: bool = True) -> None:
     """Write. See
     :func:`from_structure` for exactly what carries and what does not, and
     for ``p1_expand``, ``free``, ``scale``, ``instrument`` and ``pattern``.
@@ -7999,6 +8000,11 @@ def write_topas_inp(structure: Structure, path: str | Path, *,
         Makes the file a whole input for TOPAS, with the background and corrections of
         ``instrument``, which it needs. The data are written beside it as
         ``<stem>.xye``. ``None`` leaves the file without data.
+    verify
+        ``True`` checks each phase carrying moments with
+        :func:`~rietx.crystallography.magnetic.validate.validate_magnetic_phase` and
+        refuses one it finds in error (``MAGNETIC_P1_MISMATCH``) before anything is
+        written. ``False`` writes it anyway.
     strict
         ``True`` raises on a setting this writer refuses because the file cannot
         state it. ``False`` writes its closest equivalent, or leaves it out, and
@@ -8013,8 +8019,14 @@ def write_topas_inp(structure: Structure, path: str | Path, *,
 
     The name ``EXPORT_SETTING_CHANGED`` is provisional (WP-2378).
     """
+    from ...crystallography.magnetic.validate import check_verify, refuse_if_invalid
     from .export_loss import policy
 
+    check_verify(verify)
+    if verify:
+        for phase in structure.phases:
+            refuse_if_invalid(phase, "write_topas_inp",
+                              "Pass verify=False to write it anyway.")
     with policy(strict, diagnostics):
         _write_topas_inp(structure, path, diagnostics=diagnostics,
                          p1_expand=p1_expand, free=free, scale=scale,

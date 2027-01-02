@@ -163,6 +163,7 @@ from .refine import (
     _counts_follow_bodies,
     _covariance_diagnostics,
     _crossed_limit_diagnostics,
+    _data_d_min,
     _data_support_diagnostics,
     _declared_wavelengths,
     _degenerate_cell_diagnostics,
@@ -190,12 +191,14 @@ from .refine import (
     _is_flags_alone,
     _is_tof,
     _judge_magnetic_groups,
+    _judge_magnetic_reach,
     _kept_split,
     _landed_diagnostics,
     _lift_user_holds,
     _linear_stale_diagnostics,
     _lineless_phases,
     _low_angle_residual,
+    _magnetic_statement,
     _max_iter_diagnostics,
     _merge_unresolved,
     _moved_paths,
@@ -496,6 +499,11 @@ DIAGNOSTIC_SCOPES: dict[str, tuple[tuple[str, ...], str]] = {
                           "hump width per pattern, correlations, bounds and "
                           "ADPs for the joint solve"),
     # -- once: the shared structure ------------------------------------------
+    "_judge_magnetic_reach": (
+        (SPECIMEN,), "the caller's magnetic statement is one structure's; the "
+                     "check below 1 A reaches the lowest d over every pattern, "
+                     "so it is asked once at the fit, before the pattern loop "
+                     "(WP-1918, Mike 2026-12-10)"),
     "_restraints_not_applied_diagnostics": (
         (SPECIMEN,), "a declared row is the one structure's and the mode is the "
                      "one fit's; a path counts as moved when any pattern's "
@@ -2180,6 +2188,11 @@ class JointRefinement:
         What computes the derivatives, as for :class:`Refinement`.
     solver
         The driver, ``"lm"`` or ``"trf"``, as for :class:`Refinement`.
+    magnetic_check_to_data_dmin
+        How far below 1 Å a magnetic phase is checked against its own P 1 list, once,
+        when the data reach there. ``False`` stops at the data's lowest d or 0.5 Å,
+        whichever is larger, and data below 0.5 Å carry ``MAGNETIC_P1_CHECK_CAPPED``.
+        ``True`` goes to the data's lowest d, at a cost growing as 1/d³.
     **retired
         Takes no setting. It catches ``sharing=`` and ``parametric=``, which raise
         ``TypeError`` naming ``declare=``, and any other unknown keyword, which raises
@@ -2226,10 +2239,13 @@ class JointRefinement:
                  coordinates: CoordinateTable | None = None,
                  variables: dict[str, Parameter] | None = None,
                  backend: str = "numpy", solver: str = DEFAULT_SOLVER,
+                 magnetic_check_to_data_dmin: bool = False,
                  **retired):
         from .backend.api import check_backend
+        from .crystallography.magnetic.validate import check_verify
 
         refuse_retired("JointRefinement()", retired, _RETIRED_KEYWORDS)
+        check_verify(magnetic_check_to_data_dmin, "magnetic_check_to_data_dmin")
         declare = _joint_declaration(declare)
         check_backend(backend)
         check_choice("solver", solver, SOLVERS)
@@ -2259,6 +2275,13 @@ class JointRefinement:
                      else starts)
         for start in {id(s): s for s in starts}.values():
             _judge_magnetic_groups(start)       # a caller's statement (issue #597)
+        # and below 1 Å once, at the first fit whose patterns reach there;
+        # refined state (a leave-one-out refit's) is not re-judged there
+        # (``Refinement``'s rule)
+        self._magnetic_statement = _magnetic_statement(
+            list({id(s): s for s in starts}.values())) if _JUDGE_GROUPS.get() else []
+        self._magnetic_to_data_dmin = magnetic_check_to_data_dmin
+        self._magnetic_checked_to: float | None = None
         # No axis refusal here (T-5): ``MultiParameterTable`` registers a
         # bank's own DIFC/DIFA/TZERO/DIFB and ``ProfileTOF`` rows, as the single
         # table does.  The pair (this instrument against *this* pattern) is
@@ -3212,6 +3235,17 @@ class JointRefinement:
             raise ValueError("weights must be one positive number per pattern")
         # before a run is recorded or an event emitted (WP-1949)
         _refuse_joint_preview(events)
+        # after the last refusal: the check costs seconds to minutes below 1 Å
+        reach_findings: list[Diagnostic] = []
+        if self._magnetic_statement:
+            self._magnetic_checked_to, reach_findings = _judge_magnetic_reach(
+                self._magnetic_statement,
+                min(_data_d_min(d, ins, lim) for d, ins, lim in
+                    zip(data, self.mtable.instruments, limits, strict=True)),
+                starts=self.mtable.structures,
+                to_data_dmin=self._magnetic_to_data_dmin,
+                checked_to=self._magnetic_checked_to, what="JointRefinement",
+                override="JointRefinement(..., magnetic_check_to_data_dmin=True)")
 
         stream = _attach_progress(as_event_stream(events), progress)
         # beside the caller's stream, never inside it, and once per job
@@ -3271,6 +3305,7 @@ class JointRefinement:
                     "diagnostics": self.result_.diagnostics
                     + self._leave_one_out(data, limits, weights, stream, cancel,
                                           plan)})
+            self.result_.diagnostics.extend(reach_findings)
             self._restart_from = self.result_
             self._answer = self._freeze_answer(outcome)
             if stream is not None:
@@ -6872,7 +6907,9 @@ def refine_joint(data: list[PatternData], structure: Structure | list[Structure]
                  backend: str = "numpy", solver: str = DEFAULT_SOLVER,
                  events=None, cancel=None, telemetry=None,
                  label: str | None = None, progress=None,
-                 staged: bool | None = None, **retired) -> RefinementResult:
+                 staged: bool | None = None,
+                 magnetic_check_to_data_dmin: bool = False,
+                 **retired) -> RefinementResult:
     """One-shot joint refinement of ``structure`` against several ``data``/
     ``instruments`` pairs.  Functional wrapper over
     :class:`JointRefinement`; ``structure`` (one, or one per
@@ -6950,6 +6987,11 @@ def refine_joint(data: list[PatternData], structure: Structure | list[Structure]
         ``False`` frees everything the fit refines at once, and is refused for a
         plan with a ``turn_off`` stage. ``None``, the default, and ``True`` both
         free it in stages.
+    magnetic_check_to_data_dmin
+        How far below 1 Å a magnetic phase is checked against its own P 1 list, once,
+        when the data reach there. ``False`` stops at the data's lowest d or 0.5 Å,
+        whichever is larger, and data below 0.5 Å carry ``MAGNETIC_P1_CHECK_CAPPED``.
+        ``True`` goes to the data's lowest d, at a cost growing as 1/d³.
     **retired
         Takes no setting. It catches ``sharing=`` and ``parametric=``, which raise
         ``TypeError`` naming ``declare=``, and any other unknown keyword, which raises
@@ -6959,7 +7001,8 @@ def refine_joint(data: list[PatternData], structure: Structure | list[Structure]
     check_mode(mode)
     ref = JointRefinement(structure, instruments, declare=declare,
                           coordinates=coordinates, variables=variables,
-                          backend=backend, solver=solver)
+                          backend=backend, solver=solver,
+                          magnetic_check_to_data_dmin=magnetic_check_to_data_dmin)
     return ref.fit(data, mode=mode, plan=plan, two_theta_limits=two_theta_limits,
                    tof_limits=tof_limits, d_limits=d_limits, weights=weights,
                    events=events, cancel=cancel, telemetry=telemetry, label=label,

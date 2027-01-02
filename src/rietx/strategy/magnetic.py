@@ -1915,11 +1915,14 @@ def _supercell(parent, candidate, *, species, ions, magnitude, nuclear_group,
 def _trial_refinement(structure, instrument, ties=None, hold=(),
                       carried: CarriedTies = CarriedTies(), ip: int = 0):
     """The refinement one trial fit runs: ``structure`` with its holds and ties."""
+    from ..crystallography.magnetic.validate import refuse_if_invalid
     from ..refine import Refinement, _refined_state
 
-    # the class's own statement is judged; a carried phase is state the
-    # nuclear fit already moved, which is never judged again
+    # the class's own statement is judged, as ``Refinement`` judges a caller's;
+    # a carried phase is state the nuclear fit already moved, which is never
+    # judged again
     check_group_is_structure_symmetry(structure.phases[ip])
+    refuse_if_invalid(structure.phases[ip], "solve_magnetic")
     with _refined_state():
         ref = Refinement(structure, instrument.model_copy(deep=True))
     # a trial, so no automatic profile interval either (WP-2002): ``_fit``
