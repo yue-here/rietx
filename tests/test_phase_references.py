@@ -428,6 +428,95 @@ def test_a_merge_names_a_phase_only_the_other_side_has():
     assert [p.name for p in ref.structure.phases] == ["A", "B"]
 
 
+def _merged(ours, theirs, prefer="ours", start=None) -> tuple[rx.Refinement, list[str]]:
+    """A merge of two branches from one fitted step, and what it warned."""
+    ref = _model(history=True)
+    if start is not None:
+        start(ref.structure.phases[1])
+    ref.run_stage(_pattern(ref), SCALES)
+    shared = ref._head_id
+    theirs(ref)
+    other = ref._head_id
+    ref.checkout(shared)
+    ours(ref)
+    with warnings.catch_warnings(record=True) as said:
+        warnings.simplefilter("always", UserWarning)
+        ref.merge(other, prefer=prefer)
+    return ref, [str(w.message) for w in said]
+
+
+def _tie_size(ref):
+    ref.tie(SIZE, "phases.0.lor_size", scale=0.5)       # both 0, so the tie moves no value
+
+
+def _tie_size_by_formula(ref):
+    ref.add_variable("v", 0.0)
+    ref.tie(SIZE, expression="2 * v")
+
+
+@pytest.mark.parametrize("prefer", ["ours", "theirs"])
+@pytest.mark.parametrize("tied", [_tie_size, _tie_size_by_formula])
+def test_a_merge_names_a_value_that_a_tie_of_the_preferred_side_sets(prefer, tied):
+    """The value went onto the tied size, and the next verb wrote the tie's over it in silence."""
+    sides = [tied, lambda ref: ref.set_values({SIZE: 0.25})]
+    ref, (said,) = _merged(*sides[::1 if prefer == "ours" else -1], prefer=prefer)
+    assert f"ties the parameter to others: {SIZE}. The paths are" in said
+    assert ref.structure.phases[1].lor_size.value == 0.25      # the merged model is as before
+    ref.set_values({"phases.0.scale": 1.1})
+    assert ref.structure.phases[1].lor_size.value == 0.0
+
+
+def test_a_merge_leaves_a_cell_its_group_refuses_to_the_next_call():
+    """The symmetry tie of a cell is checked at every table build, so that loss is never silent."""
+    def orthorhombic(phase):
+        phase.space_group = "P m m m"
+
+    def cubic(ref):
+        _edit(ref, lambda phases: setattr(phases[1], "space_group", "P m -3 m"))
+
+    ref, said = _merged(cubic, lambda ref: ref.set_values({"phases.1.cell.b": 3.7}),
+                        start=orthorhombic)
+    assert said == [] and ref.history[ref._head_id].action.kind == "merge"
+    with pytest.raises(ValueError, match="ties phases.1.cell.b to a by symmetry"):
+        ref.parameters()
+
+
+def test_a_merge_says_nothing_of_a_tie_that_gives_the_merged_value():
+    def tied_and_moved(ref):
+        _tie_size(ref)
+        ref.set_values({"phases.0.lor_size": 0.3})
+
+    ref, said = _merged(_tie_size, tied_and_moved)
+    assert said == [] and ref.structure.phases[1].lor_size.value == pytest.approx(0.15)
+
+
+def test_a_merge_says_nothing_of_a_coordinate_whose_displacement_is_tied():
+    """A tied displacement is counted from the coordinate the model holds, so the merged place stands."""
+    def orthorhombic(phase):
+        phase.space_group, phase.atoms[1].x.value = "P m m m", 0.3
+
+    def tied(ref):
+        ref.add_variable("shift", 0.0)
+        ref.tie("phases.1.atoms.O1.dof.0", "vars.shift")
+
+    ref, said = _merged(tied, lambda ref: ref.set_values({"phases.1.atoms.O1.dof.0": 0.01}),
+                        start=orthorhombic)
+    ref.set_values({"phases.0.scale": 1.1})
+    assert said == [] and ref.structure.phases[1].atoms[1].x.value == pytest.approx(0.31)
+
+
+def test_a_merge_names_only_what_a_users_tie_sets():
+    """A moment's component is computed from its modulus and angles, and cubic ``b`` from ``a``.
+    Neither is a tie a caller declared, so a value given to one is not named."""
+    ref = _model("tie")
+    phase = ref.structure.phases[0]
+    phase.magnetic_symmetry, phase.space_group, phase.atoms[0].species = "1.1", "P 1", "Mn"
+    phase.atoms[0].moment = rx.Moment.from_values((0.0, 0.0, 2.0), "Mn2+")
+    component = "phases.0.atoms.La1.moment.crystalaxis_x"
+    assert component in {r.path for r in ref.parameters()}
+    assert ref._set_by_ties({component: 1.0, "phases.1.cell.b": 3.7, SIZE: 0.25}) == [SIZE]
+
+
 def test_a_step_picked_from_another_branch_frees_its_own_phase():
     ref, data, other = _branched(_rename_and_insert_in_front)
     ref.cherry_pick(ref.history[other].parents[0], data)

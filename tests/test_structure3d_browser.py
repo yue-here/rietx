@@ -448,16 +448,23 @@ def test_refused_occlusion_maps_are_said_and_asked_for_again(page):
     """WP-1538: a GPU with no room for the 64 MB of depth maps leaves the
     picture as it was and says so, and ticking the box again asks again.  The
     refusal is planted: ``texStorage3D`` allocates nothing and ``getError``
-    answers ``OUT_OF_MEMORY``."""
+    answers ``OUT_OF_MEMORY``.
+
+    Ticking the box draws the scene again, and a redraw rounds a few pixels the
+    other way: up to 105 of 400 000 by 1 level of 255 on Windows, with no refusal
+    planted too.  The occlusion itself moves 47 000 pixels by up to 65."""
     canvas = page.locator(CANVAS)
 
-    def tick(on: bool) -> bytes:
+    def picture() -> np.ndarray:
+        return np.asarray(imread(io.BytesIO(canvas.screenshot())), dtype=float)[..., :3]
+
+    def tick(on: bool) -> np.ndarray:
         pop = _drawing(page)
         pop.get_by_label("Ambient occlusion").set_checked(on)
         pop.get_by_role("button", name="Done", exact=True).click()
         page.mouse.move(0, 0)
         _settle(page)
-        return canvas.screenshot()
+        return picture()
 
     canvas.evaluate("""c => {
         const gl = c.getContext("webgl2");
@@ -468,9 +475,9 @@ def test_refused_occlusion_maps_are_said_and_asked_for_again(page):
             return WebGL2RenderingContext.prototype.getError.call(gl);
         };
     }""")
-    plain = canvas.screenshot()
+    plain = picture()
     refused = tick(True)
-    assert refused == plain
+    assert np.abs(refused - plain).max() < 2.5 / 255
     page.get_by_role("button", name="Show the console", exact=True).click()
     said = page.get_by_text("drawn without ambient occlusion")
     said.first.wait_for()
@@ -484,8 +491,7 @@ def test_refused_occlusion_maps_are_said_and_asked_for_again(page):
     }""")
     tick(False)
     shaded = tick(True)
-    a, b = (np.asarray(imread(io.BytesIO(x)), dtype=float)[..., :3] for x in (plain, shaded))
-    assert (a - b).mean() > 0.002                          # the retry drew it
+    assert (plain - shaded).mean() > 0.002                 # the retry drew it
 
 
 def _rasterised(browser, path: Path) -> np.ndarray:
