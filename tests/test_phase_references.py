@@ -18,6 +18,7 @@ import pytest
 import rietx as rx
 from rietx.schemas import PatternData, Structure
 from rietx.schemas.structure import (
+    AnisoU,
     BondRestraint,
     ExpressionRestraint,
     LinearRestraint,
@@ -466,19 +467,79 @@ def test_a_merge_names_a_value_that_a_tie_of_the_preferred_side_sets(prefer, tie
     assert ref.structure.phases[1].lor_size.value == 0.0
 
 
-def test_a_merge_leaves_a_cell_its_group_refuses_to_the_next_call():
-    """The symmetry tie of a cell is checked at every table build, so that loss is never silent."""
-    def orthorhombic(phase):
-        phase.space_group = "P m m m"
+def _orthorhombic(phase):
+    phase.space_group = "P m m m"
 
-    def cubic(ref):
-        _edit(ref, lambda phases: setattr(phases[1], "space_group", "P m -3 m"))
 
-    ref, said = _merged(cubic, lambda ref: ref.set_values({"phases.1.cell.b": 3.7}),
-                        start=orthorhombic)
-    assert said == [] and ref.history[ref._head_id].action.kind == "merge"
-    with pytest.raises(ValueError, match="ties phases.1.cell.b to a by symmetry"):
-        ref.parameters()
+def _orthorhombic_tensor(phase):
+    _orthorhombic(phase)
+    phase.atoms[1].aniso = AnisoU.from_values((0.01, 0.01, 0.01, 0.0, 0.0, 0.0))
+
+
+def _cubic(ref):
+    _edit(ref, lambda phases: setattr(phases[1], "space_group", "P m -3 m"))
+
+
+def _narrow(ref):
+    _edit(ref, lambda phases: setattr(phases[1].lor_size, "max", 0.1))
+
+
+#: start, what the preferred side changed, what the other set, the table's reason, and
+#: a value the preferred side can hold
+REFUSED = {
+    "cell": (_orthorhombic, _cubic, {"phases.1.cell.b": 3.7},
+             "ties phases.1.cell.b to a by symmetry", {"phases.1.cell.a": 3.7}),
+    "tensor": (_orthorhombic_tensor, _cubic, {"phases.1.atoms.O1.adp.1": 0.02},
+               "not compatible with the site symmetry", {"phases.1.atoms.O1.adp.0": 0.02}),
+    "limit": (None, _narrow, {SIZE: 0.25}, "breaks its own bounds", {SIZE: 0.1}),
+}
+
+
+@pytest.mark.parametrize("prefer", ["ours", "theirs"])
+@pytest.mark.parametrize("case", REFUSED)
+def test_a_merge_its_table_refuses_moves_nothing(case, prefer, tmp_path):
+    """The merge was recorded, and the next call raised.  It is refused as ``edit``
+    refuses a model (WP-1035), and both ways on that it names work."""
+    start, kept_side, moved, reason, can_hold = REFUSED[case]
+    log = tmp_path / "fit.jsonl"
+    ref = _model(history=log)
+    if start is not None:
+        start(ref.structure.phases[1])
+    ref.run_stage(_pattern(ref), SCALES)
+    shared = ref._head_id
+    sides = [kept_side, lambda ref: ref.set_values(moved)][::1 if prefer == "ours" else -1]
+    sides[1](ref)
+    other = ref._head_id
+    ref.checkout(shared)
+    sides[0](ref)
+    here = ref._head_id
+    structure, before, text = ref.structure, ref.snapshot(), log.read_bytes()
+
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        with pytest.raises(ValueError, match=reason) as refused:
+            ref.merge(other, prefer=prefer)
+    said = str(refused.value)
+    assert said.startswith(f"the merge of {other} into {here} is refused")
+    assert ref.structure is structure and ref.snapshot() == before
+    assert (ref._head_id, ref.history.head) == (here, here)
+    assert log.read_bytes() == text
+    ref.parameters()
+
+    swap = "theirs" if prefer == "ours" else "ours"
+    assert f"prefer={swap!r}" in said
+    kept = here if prefer == "ours" else other
+    if prefer == "theirs":
+        assert f"checkout({kept!r})" in said
+        ref.checkout(kept)
+    ref.set_values(can_hold)
+    ref.parameters()
+    ref.checkout(here)
+    with warnings.catch_warnings():     # a cubic tensor has one pattern of its own
+        warnings.filterwarnings("ignore", "the merge left out values")
+        ref.merge(other, prefer=swap)
+    values = {r.path: r.value for r in ref.parameters()}
+    assert {p: values[p] for p in moved} == pytest.approx(moved)
 
 
 def test_a_merge_says_nothing_of_a_tie_that_gives_the_merged_value():
