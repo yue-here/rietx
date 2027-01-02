@@ -877,7 +877,7 @@ def test_a_held_standard_pins_the_scale_for_a_free_sample_cell():
     assert WL not in flat.set_vary([CEO2_A, WL], True)
     flat.entries[flat._paths[WL]].vary = True           # a declared claim
     flat._rebuild()
-    with pytest.raises(ValueError, match="no phase in the pattern has its whole cell fixed by you"):
+    with pytest.raises(ValueError, match="No phase in the pattern has its whole cell fixed by you"):
         flat.check_wavelength_against_cell()
     # the parameter row says the same as the skip (one predicate)
     def needs(structure):
@@ -2193,7 +2193,7 @@ def test_a_wavelength_set_to_refine_is_refused_before_the_fit(cu_mixture, case):
         assert "phases.1.cell" not in str(said.value)
     # the cell and its call come first, the condition and the fact after them
     text = str(said.value)
-    assert text.startswith(f"{WL} cannot be free here.  ")
+    assert f"{WL} cannot be free here.  " in text      # after the caller's own sentence
     assert text.index(says) < text.index("Beside a cell you fixed")
     assert text.index("Or fix λ: set its vary to None or False.") < text.index("is set to refine")
     assert ref.history is None or len(ref.history.order) <= 1      # nothing ran

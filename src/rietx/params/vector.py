@@ -4276,7 +4276,7 @@ class ParameterTable:
                "fixed by you too), or fix λ.  ")
         # the fix first: an absent standard's is in the notes
         return (
-            f"{beside}.  {fix or notes}No phase in the pattern has its whole "
+            f"{beside}. {fix or notes}No phase in the pattern has its whole "
             f"cell fixed by you, and {why}.  {notes if fix else ''}"
             "Across several patterns of one specimen sharing a cell, N − 1 "
             "wavelengths are measurable: rietx.refine_joint")
