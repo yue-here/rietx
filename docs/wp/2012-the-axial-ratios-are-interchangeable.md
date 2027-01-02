@@ -375,6 +375,20 @@ seven: LaB6 and Nd2Ru2O7 at 0.413 Å, NAC, SRM 660c, a 0.1665 Å LaB6, fluorite 
 eighth, the 0.1665 Å DRX_33 cathode, 0.02 stopped at Rwp 0.241 against 0.072. All are development data. Settled by
 Claude on that measurement; the alternative was to keep 0.02. The audit row is `rietx.model.forward.AXIAL_HL_START`.
 
+**Added 2027-01-01: a fit whose starting width is far too narrow is lost more often from 0.01.** The D1B Co3O4 scan at 300 K
+(`1173q-300K.dat`, λ = 2.52 Å, 0.1° steps, lines 0.6° and wider) was fitted by Pawley under `instrument_calibrate` from 25 starts, all at
+the constructor's default width of about 0.03° or near it (0.02° to 0.06°), with a background from zero. They varied the cell, the width
+and the background. One was lost on the commit before `324c4486e7`, 19 on it and on main, and 12 on the released 1.14.0. A lost fit
+stopped at Rwp 0.31 to 0.33, and a good one at 0.026 to 0.044. From widths of 0.1° to 0.5°, none of 24 was lost on main. So a sound
+starting width removes the loss, and at a bad one the axial start decides 18 of the 25. Since the start is sized to the peaks
+(2026-12-27), main starts these at about 0.005.
+
+**CPD brucite depends on the start at any width tried.** Lab Cu Kα, Pawley, a plan that frees the tied pair last. From 0.005 and 0.01
+the pair ends on 0, with Rwp 0.163 and a = 3.14806(29) Å. From 0.02 it ends at 0.0298(3), with Rwp 0.128 and a = 3.14973(13) Å.
+Starting widths of 0.03° and 0.1° give the same split, and both answers say `converged` and `usable`. The `generality-review` agent found
+it in the 26-pattern run of 2027-01-01 and called the row weak: the DRX_33 case that chose 0.01 was the node cap, since lifted. Which
+start is better was settled the same day, at 0.015 (PR #2779). Development data.
+
 ### 2026-12-26 (hunt 9) — H/L and S/L are half-heights over the radius (ghostshift runner, branch `hunt89-fixes`)
 
 The help, the calibration guide and its example gave the full slit height over the radius. The code uses the

@@ -136,9 +136,16 @@ def _pattern(instrument, seed) -> rx.PatternData:
     return rx.PatternData(two_theta=TT.tolist(), intensity=counts.tolist())
 
 
+def _neutron(wavelength):
+    """Lines of 0.03 deg, held: the width the pinned numbers below were taken at."""
+    instrument = rx.Instrument.constant_wavelength_neutron(wavelength)
+    instrument.profile.w.value = 1e-3
+    return instrument
+
+
 @pytest.fixture(scope="module")
 def data():
-    return _pattern(rx.Instrument.constant_wavelength_neutron(LAM), seed=3)
+    return _pattern(_neutron(LAM), seed=3)
 
 
 def _plan(extra):
@@ -150,7 +157,7 @@ def _plan(extra):
 
 def _fit(data, alpha0, extra, *, auto_intervals=True, plan=None):
     ref = rx.Refinement(rx.Structure(phases=[_with_moment(_child(alpha0), (3.0, 0.2, 0.2))]),
-                        rx.Instrument.constant_wavelength_neutron(LAM))
+                        _neutron(LAM))
     ref._auto_intervals = auto_intervals
     return ref, ref.fit(data, plan=plan or _plan(extra))
 
@@ -194,7 +201,7 @@ def test_a_hold_through_variables_is_asked_in_the_answer_s_frame(data):
     from rietx.refine import _asks_moment_angle
 
     ref = rx.Refinement(rx.Structure(phases=[_with_moment(_child(60.002), (3.0, 0.2, 0.2))]),
-                        rx.Instrument.constant_wavelength_neutron(LAM))
+                        _neutron(LAM))
     stated = {r.path: r.value for r in ref.parameters()}
     for dof, name in (("dof1", "theta"), ("dof2", "phi")):
         ref.add_variable(name, stated[f"{MOMENT}.{dof}"], vary=True)
@@ -268,7 +275,7 @@ def test_the_probe_at_the_answer_agrees_with_a_fresh_compile():
     """
     start = _child(60.0)
     structure = rx.Structure(phases=[_with_moment(start, _truth_components(start))])
-    instrument = rx.Instrument.constant_wavelength_neutron(LAM)
+    instrument = _neutron(LAM)
     grid = rx.PatternData(two_theta=TT.tolist(), intensity=[1.0] * len(TT))
     table = ParameterTable(structure, instrument)
     table.set_vary([f"{MOMENT}.dof*", ALPHA], True)
@@ -306,8 +313,8 @@ def test_the_joint_path_keeps_the_hold_too():
     """The joint runner asks the same question of the same frame: two neutron
     histograms, α seeded 2e-3° off and freed.  On main nothing was held at the
     answer and the modulus came back with no esd."""
-    instruments = [rx.Instrument.constant_wavelength_neutron(LAM),
-                   rx.Instrument.constant_wavelength_neutron(2.45)]
+    instruments = [_neutron(LAM),
+                   _neutron(2.45)]
     patterns = [_pattern(ins, seed) for ins, seed in zip(instruments, (3, 4), strict=True)]
     joint = rx.JointRefinement(
         rx.Structure(phases=[_with_moment(_child(60.002), (3.0, 0.2, 0.2))]), instruments)
@@ -406,7 +413,7 @@ def test_a_restore_reads_the_start_values_in_the_start_frames():
     start_phase = _child(60.0)
     structure = rx.Structure(phases=[_with_moment(start_phase,
                                                   _truth_components(start_phase))])
-    instrument = rx.Instrument.constant_wavelength_neutron(LAM)
+    instrument = _neutron(LAM)
 
     def table_at_start():
         table = ParameterTable(structure, instrument)
@@ -481,8 +488,8 @@ def test_the_joint_second_solve_stopped_non_finite_puts_the_frame_back_too(monke
             "jacobian", (), tuple(mtable.free_paths)))
 
     monkeypatch.setattr(jointmod, "run_multi_least_squares", solve)
-    instruments = [rx.Instrument.constant_wavelength_neutron(LAM),
-                   rx.Instrument.constant_wavelength_neutron(2.45)]
+    instruments = [_neutron(LAM),
+                   _neutron(2.45)]
     patterns = [_pattern(ins, seed) for ins, seed in zip(instruments, (3, 4), strict=True)]
     joint = rx.JointRefinement(
         rx.Structure(phases=[_with_moment(_child(60.7), (3.0, 0.2, 0.2))]), instruments)

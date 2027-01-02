@@ -514,9 +514,16 @@ class StephensStrain(_InheritsDeclaredDefaults):
         The setting defaults to ``None``, left to the plan, whose
         sample-broadening stage frees the block (WP-2341).  ``vary=True``
         refines it in every fit, so the plan must free it at one of its stages.
+
+        A negative, infinite or nan ``microstrain`` is refused.
         """
         from ..crystallography.stephens import isotropic_coefficients
 
+        # asked before the square, which makes a negative strain a positive one
+        if not 0.0 <= microstrain < math.inf:
+            raise ValueError(
+                f"microstrain={microstrain!r} is not a strain: pass the spread of "
+                "ΔM/M, a width in ppm, such as 1000")
         return cls.from_values(
             isotropic_coefficients(cell.lengths_angles(), microstrain), vary=vary)
 
@@ -712,7 +719,7 @@ class Atom(_InheritsDeclaredDefaults):
         if self.aniso is not None and self.biso.vary:
             raise ValueError(
                 f"atom {self.label!r} has an anisotropic block, so biso does "
-                "not enter the model; set biso.vary=False and vary the aniso "
+                "not enter the model; set biso.vary=None and vary the aniso "
                 "components instead")
         return self
 

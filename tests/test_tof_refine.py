@@ -335,6 +335,8 @@ def _cw_models():
     st = Structure(phases=[phase])
     spline = BackgroundPSpline(breakpoints=[10.0, 20.0, 30.0, 40.0],
                                coefficients=[p(0.0) for _ in range(6)])
+    neutron = rx.Instrument.constant_wavelength_neutron(wavelength=1.5401)
+    neutron.profile.w.value = 1e-3      # the constructor's start when the hash was taken
     return [
         (st, Instrument(source=Source(lines=[
             EmissionLine(wavelength=1.540598),
@@ -350,7 +352,7 @@ def _cw_models():
             source=Source(lines=[EmissionLine(wavelength=1.540598)]),
             geometry=Geometry(kind="debye_scherrer",
                               goniometer_radius_mm=217.5))),
-        (st, rx.Instrument.constant_wavelength_neutron(wavelength=1.5401)),
+        (st, neutron),
     ]
 
 

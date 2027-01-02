@@ -4045,15 +4045,9 @@ class ParameterTable:
                       if ".cell." in p and p.rsplit(".", 1)[-1] in self._CELL_SUFFIXES)
         if cell:
             raise ValueError(
-                f"{lam[0]} and {cell[0]} cannot both be free: d = λ/(2 sin θ) "
-                "fixes only the product, so scaling λ and every reciprocal "
-                "lattice length together leaves every computed position "
-                "unchanged — an exactly flat direction no amount of data "
-                "removes.  Hold the cell (what a certified standard is for, "
-                "and how a wavelength is calibrated) or hold λ.  Across "
-                "several patterns of one specimen sharing a cell the "
-                "degeneracy breaks and N − 1 wavelengths are measurable: "
-                "rietx.refine_joint")
+                f"{lam[0]} and {cell[0]} cannot both be free. If the cell "
+                "is a standard's known cell, fix it (vary=False). Otherwise fix "
+                "the wavelength. One pattern measures only their ratio.")
 
     def constraint_block(self) -> tuple[sparse.csr_matrix, np.ndarray]:
         """The current (C, d) with rows in entry order, columns in θ order."""

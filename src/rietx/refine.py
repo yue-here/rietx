@@ -10475,13 +10475,11 @@ class Refinement:
                 how = ("is set to refine" if cell[0] in wanted
                        else "is freed by the plan")
                 raise ValueError(
-                    f"{lam_set[0]} is set to refine (vary=True) and {cell[0]} "
-                    f"{how}, and the two cannot both be free: d = λ/(2 sin θ) "
-                    "fixes only the product, so scaling λ and every reciprocal "
-                    "lattice length together leaves every computed position "
-                    "unchanged.  Fix the cell (vary=False, what a certified "
-                    "standard is for, and how a wavelength is calibrated), or "
-                    "set the wavelength's vary to None or False.")
+                    f"{lam_set[0]} and {cell[0]} cannot both be free. If the "
+                    "cell is a standard's known cell, fix it (vary=False). Otherwise "
+                    "set the wavelength's vary to None or False. The wavelength is "
+                    f"set to refine (vary=True), and the cell {how}. One pattern "
+                    "measures only their ratio.")
         pmodes = phase_modes(self.structure, mode)
         if _force_fixes(pmodes):
             reach = table.entry_reach()

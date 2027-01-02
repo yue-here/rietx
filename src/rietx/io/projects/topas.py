@@ -6297,8 +6297,9 @@ def to_structure(model: TopasModel, *, cell_limits: bool = True,
             """One atom; a tensor site builds its `AnisoU` (guarded above)."""
             if s.adps is not None and aniso:
                 # TOPAS u_ij are U^ij (Å², CIF convention) — see `_ADP_KEYS`.
-                # `biso` is the schema's inert record when `aniso` is present
-                # (vary must be False): the file's own beq where stated, else
+                # `biso` is the schema's inert record when `aniso` is present,
+                # left to the plan since nobody fixed it (a False would outlive
+                # the tensor): the file's own beq where stated, else
                 # 8π²·U_eq from the trace — the same fallback the CIF path
                 # uses — never the 0.5 seed over a stated tensor.
                 b_record = (s.beq if s.beq is not None else
@@ -6308,7 +6309,7 @@ def to_structure(model: TopasModel, *, cell_limits: bool = True,
                     u: rx.Parameter(value=s.adps.get(u, 0.0), unit="A^2")
                     for u in _ADP_KEYS})
                 displacement = {
-                    "biso": rx.Parameter(value=b_record, vary=False),
+                    "biso": rx.Parameter(value=b_record),
                     "aniso": block}
             else:
                 # The file's own number, not `max(beq, 0.0)`: a negative one is
@@ -7644,9 +7645,8 @@ def from_structure(structure: Structure, *,
                     f"y {_tail(atom.y, y)} z {_tail(atom.z, z)} "
                     f"occ {species} {_tail(atom.occ)}")
             if atom.aniso is not None:
-                # `to_structure` always builds an aniso site's `biso` held
-                # (`vary=False`) — it is the schema's inert record, not a
-                # refinable column — so the write-back forces `!` rather than
+                # An aniso site's `biso` is the schema's inert record, not a
+                # refinable column, so the write-back forces `!` rather than
                 # trusting `atom.biso.vary`, which keeps a malformed input
                 # Structure from round-tripping into a file that lies about
                 # which number the fit actually moved.
