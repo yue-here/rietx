@@ -348,8 +348,8 @@ def test_refuses_an_unconverged_extraction(nac):
 
 
 def test_an_extraction_on_a_wrong_cell_is_built_with_both_rwp_beside_it(nac):
-    """A 3 % cell error: the solver reports ``converged`` at Rwp ≈ 29, where
-    the background alone reaches 0.88.  No refusal says so (WP-2005); the
+    """A 3 % cell error: the solver reports ``converged`` at Rwp ≈ 6.8 (29 until
+    #1552), where the background alone reaches 0.88.  No refusal says so (WP-2005); the
     cost's record holds the two numbers."""
     data, st, ins = nac
     wrong = st.model_copy(deep=True)
@@ -360,16 +360,20 @@ def test_an_extraction_on_a_wrong_cell_is_built_with_both_rwp_beside_it(nac):
                      plan=rx.RefinementPlan(stages=[rx.Stage("b", ["instrument.background.*"])]))
     assert result.usable
     record = SolveCost.from_pawley(ref, data).records["extraction"]
-    assert record["rwp"] == pytest.approx(29.1, abs=0.5)
+    assert record["rwp"] == pytest.approx(6.77, abs=0.15)
     assert record["rwp_without_phases"] == pytest.approx(0.883, abs=1e-3)
 
 
 @pytest.mark.parametrize("seed", [0, 1])
 def test_a_weak_phase_s_lebail_extraction_carries_a_cost_that_ranks_the_truth(seed):
     """Why the refusal went (WP-2005): a phase 36σ strong on about 270
-    reflections, whose Le Bail partition ends above the background alone while
-    its cell is right to 0.1 %.  Its cost ranks the true structure above every
-    shuffle of its |F|², as the Pawley extraction's does."""
+    reflections, its cell right to 0.1 %.  Its cost ranks the true structure above
+    every shuffle of its |F|², as the Pawley extraction's does.
+
+    Until #1552 its Le Bail partition ended above the background alone (Rwp 6.89 %
+    against 6.71 %, seed 0), and the cost ranked all the same.  The partition now
+    keeps the counts below the background and ends where Pawley does, 5.68 % and
+    5.67 %."""
     from rietx.schemas.common import Parameter
     from tests import planted_series as ps
 
@@ -392,6 +396,7 @@ def test_a_weak_phase_s_lebail_extraction_carries_a_cost_that_ranks_the_truth(se
     model = compile_model(S, inst, data, mode="rietveld")
     truth = {tuple(np.abs(h)): f for h, f in
              zip(model.phases[0].reflections.index, _f2(model, _values(S, inst)))}
+    rwp = {}
     for mode in ("lebail", "pawley"):
         ref = rx.Refinement(*weak(), history=False)
         result = ref.fit(data, mode=mode, plan="mccusker_default", telemetry=False)
@@ -399,11 +404,13 @@ def test_a_weak_phase_s_lebail_extraction_carries_a_cost_that_ranks_the_truth(se
         assert ref.fitted_structure.phases[0].cell.a.value == pytest.approx(7.9, rel=1.5e-3)
         cost = SolveCost.from_pawley(ref, data)
         record = cost.records["extraction"]
-        assert (record["rwp"] > record["rwp_without_phases"]) == (mode == "lebail")
+        assert record["rwp"] < record["rwp_without_phases"]
+        rwp[mode] = record["rwp"]
         f2 = np.array([truth.get(tuple(np.abs(h)), 0.0) for h in cost.hkl])
         chi, _ = cost.chi2(f2)
         rng = np.random.default_rng(0)
         assert all(cost.chi2(rng.permutation(f2))[0] > chi for _ in range(200))
+    assert rwp["lebail"] == pytest.approx(rwp["pawley"], rel=0.02)
 
 
 def test_refuses_a_converged_extraction_carrying_any_error_level_code(nac_lebail,

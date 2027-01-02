@@ -132,18 +132,16 @@ A fixed parameter stays `refinable`, because you can change its setting.
 
 ## Fix a parameter across a series
 
-A sequential refinement builds a new `Refinement` for each pattern.
-To fix a parameter in every pattern, call `set_vary` inside the function you pass as `SequentialRefinement.fit`'s `constrain` argument.
-rietx calls it with each pattern's index and its `Refinement` before that pattern's fit.
+Name the parameter in `declare=rx.Declaration(held=[...])`.
+Every pattern then keeps the value your models carry, whatever the plan frees:
 
 <!-- api-doc: no-exec — it needs a list of patterns to fit -->
 ```python
-def constrain(index, ref):
-    ref.set_vary("phases.0.cell.*", False)
-
-series = rx.SequentialRefinement(structure, instrument)
-result = series.fit(patterns, plan="mccusker_default", constrain=constrain)
+series = rx.refine_sequential(patterns, structure, instrument, plan="mccusker_default",
+                              declare=rx.Declaration(held=["phases.0.cell.*"]))
 ```
+
+To fix it on some patterns only, call `ref.set_vary(path, False)` in a `constrain=` function ([Constraints on every pattern](../reference/series.md#constraints-on-every-pattern)).
 
 ## See also
 

@@ -228,10 +228,17 @@ assert bt1.source.polarization.value == 1.0
 assert bt1.source.dispersion is None
 ```
 
-Pass `fwhm_deg`.
-It sets `ProfileTCHZ.w` to the square of the width you observed and leaves `x` at its default, so the starting profile is a Gaussian of that width at every angle.
-A neutron instrument's lines are typically 0.2-0.5° wide, against about 0.03° for the default profile.
-The evaluation windows of each stage are sized from the starting width, so a 0.3° line started from the default is not found.
+Pass `fwhm_deg`, the peak width you see in the pattern, in degrees.
+It sets `ProfileTCHZ.w` to the square of that width and leaves `x` at its default, so the starting profile is a Gaussian of that width at every angle.
+Left out, it is 0.5°, and `None` raises.
+
+The evaluation windows of each stage are sized from the starting width, so a fit started far too narrow can miss the lines and stop at a wrong answer.
+From 0.5° none of 384 test fits did, over 24 measured patterns whose narrowest lines are 0.2° to 1.0° wide.
+From about 0.03°, the width the X-ray constructors start at, 94 did, and 88 of those had `status` `converged` and `usable` true.
+No measured pattern with lines under 0.18° has been tried. On calculated patterns with 0.10° lines, every fit from 0.5° ended where one started at the true width did.
+
+`sample_refine` and `series_sample_refine` hold the instrument's widths.
+They would keep 0.5° and could not fit a sharper line, so give them a [calibrated profile](../guides/calibrate.md).
 
 The width bounds are an X-ray instrument's.
 No width has a chosen ceiling. Each stops at the width of the 2θ axis, 180° for `x` and `y` and 180² deg² for `u`, `v` and `w`, which no peak reaches.
@@ -644,6 +651,7 @@ A height or area of 0 gives the same pattern as no component at all.
 The parameters are named by place in the list, as `instrument.extra_components.0.position` is the first component's position, so a new label never moves a refined value.
 Deleting a component renumbers the later ones, and `Refinement.edit` moves each tie, restraint and free path on them to the new number.
 It tells a component by its values and its label.
+A list changed in `ref.instrument` itself is refused at the next fit where a tie or a restraint names an entry that moved, so change a copy and pass it to `edit(instrument=...)`.
 Where two components are alike and one carries a tie or a restraint, deleting either is refused until a `label` tells them apart, set in an edit of its own.
 Most presets free `instrument.background.*` in their first stage, and that pattern does not reach them.
 `mccusker_structural` frees declared components in its `extra_components` stage, and nothing in the package adds one.

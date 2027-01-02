@@ -19,6 +19,8 @@ export interface Frame {
   background: number[];
   /** whether depth cueing was on when this frame was drawn (WP-1548) */
   depthCue: boolean;
+  /** whether ambient occlusion was on when this frame was drawn (WP-1538) */
+  ambientOcclusion: boolean;
 }
 
 /** Every frame any stand-in renderer drew, oldest first, and every export. */
@@ -29,12 +31,15 @@ export const exports: Array<{ view: View; options: ExportOptions }> = [];
  *  with a dead context that draws nothing (its sad face, in Chrome). */
 export const lifecycle = { created: 0, disposed: 0, onDeadCanvas: 0 };
 const dead = new WeakSet<HTMLCanvasElement>();
+/** Set `refuse` to stand for a GPU with no room for the occlusion maps. */
+export const occlusionMaps = { refuse: false };
 
 export function createRenderer(canvas: HTMLCanvasElement): Renderer | null {
   lifecycle.created += 1;
   if (dead.has(canvas)) lifecycle.onDeadCanvas += 1;
   let scene: Scene | null = null;
   let depthCue = false;
+  let ambientOcclusion = false;
   return {
     setScene(next: Scene) {
       scene = next;
@@ -42,8 +47,12 @@ export function createRenderer(canvas: HTMLCanvasElement): Renderer | null {
     setDepthCue(on: boolean) {
       depthCue = on;
     },
+    setAmbientOcclusion(on: boolean) {
+      ambientOcclusion = on;
+    },
+    occlusionFailed: () => ambientOcclusion && occlusionMaps.refuse,
     draw(view: View, background: number[]) {
-      if (scene) frames.push({ scene, view, background, depthCue });
+      if (scene) frames.push({ scene, view, background, depthCue, ambientOcclusion });
     },
     async exportPng(view: View, options: ExportOptions) {
       exports.push({ view, options });

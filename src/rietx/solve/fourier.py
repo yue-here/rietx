@@ -332,6 +332,8 @@ def fourier_maps_from_model(model: CompiledModel, values: dict[str, float],
             f"the fitted data hold the top of none of this phase's {n_off_data} "
             "reflections, only their tails, so none has a measured magnitude to "
             "map; fit a range that holds its peaks")
+    # the net counts are signed, so a weak line's I_obs can be negative (#1552):
+    # its |F_obs| is 0, as ``structure_r_factors`` takes it
     f_obs = np.sqrt(np.maximum(i_obs[live], 0.0) / mult[live])
     f_calc = np.sqrt(np.maximum(i_calc[live], 0.0) / mult[live])
     hkl = np.asarray(refl.hkl, dtype=np.intp)[live]

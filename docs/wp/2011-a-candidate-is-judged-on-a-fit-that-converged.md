@@ -186,6 +186,10 @@ stands under Pawley: an a·√2 cubic cell misses the truth's lines whose index
 sum doubled is not a sum of three squares, (321) among them, so its fit is
 worse for the lattice's sake and still reads over twice the truth's Rwp.
 
+**Corrected 2027-01-01 (#1552).** Most of the Le Bail column above was the extraction, which dropped the counts
+below the background. With them kept, one pass on the LaB6 cells matches Pawley (doubled 0.164, a×√5 0.233, +1 % 0.503,
+backgrounds within 0.1 count), and the magnetite rival reads 0.186 and 7.8 counts after up to ten. WP-2062's 24th session has the true cells.
+
 *No peak list* (`absent_source="fitted_background"`, reached only by a
 direct call): Pawley's honest background reads more absences on wrong
 cells (+1 % 0 → 14, a×√5 59 → 167, magnetite rival 0 → 3) and on two true
