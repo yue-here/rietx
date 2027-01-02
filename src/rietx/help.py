@@ -8721,6 +8721,23 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
             "term, and never because no moment was found."
         ),
     ),
+    "SeriesEntry.bodies": HelpEntry(
+        title="Body orientations",
+        description=(
+            "Each rigid body's orientation on this pattern: its quaternion with the sign "
+            "kept continuous along the chain, the turn in degrees from the lowest-index "
+            "accepted pattern that measured it, with its esd, and each torsion's angle in "
+            "degrees (bodies[i].torsions). A pattern whose fit measured no orientation "
+            "has no turn: the body's phase is absent, or no stage refined its rotation. "
+            "That reference reads 0 with no esd; any other turn without an esd was held "
+            "in the last stage of its own fit or the reference's, or that stage could "
+            "give it none. "
+            "The turn is unsigned and carries no axis. A body's "
+            "rotation.k and torsion twist rows read 0 on every pattern, because each is "
+            "the step its last stage took and a commit folds it into the orientation; "
+            "this is where the orientation is read. Empty on a structure with no body."
+        ),
+    ),
     "SeriesEntry.diagnostics": HelpEntry(
         title="Pattern findings",
         description=(
@@ -8886,8 +8903,9 @@ RESULT_FIELD_HELP: dict[str, HelpEntry] = {
         description=(
             "This pattern's own dot-path for each path of the entry that its model numbers "
             "differently, keyed by the entry's path. Every path of a series reads one "
-            "numbering, so a trajectory follows one phase by name and one atom by label "
-            "where a `prepare` hook added or removed either. `{}` where the two agree; "
+            "numbering, so a trajectory follows one phase by name, one atom by label and "
+            "one rigid body or torsion by name where a `prepare` hook added, removed or "
+            "reordered them. `{}` where the two agree; "
             "`None` in a series saved before 1.11, whose paths are each pattern's own."
         ),
     ),

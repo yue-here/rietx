@@ -105,7 +105,7 @@ def test_the_series_holds_its_own_copy(told, thermal_patterns):  # noqa: F811
     runner = SequentialRefinement(ref)
     ref.untie(B)
     runner.fit(thermal_patterns[:2], plan=PLAN, telemetry=False)
-    assert [_ratio(s) for s in runner.fitted_structures] == pytest.approx([2.0] * 2)
+    assert [_ratio(s) for s in runner.fitted_structures.values()] == pytest.approx([2.0] * 2)
     assert set(ref._ties) == {LA} and ref._variables["b_la"].value == at
 
 
@@ -115,9 +115,9 @@ def test_the_callers_own_hook_adds_to_what_the_fit_was_told(told, thermal_patter
 
     runner = SequentialRefinement(told)
     runner.fit(thermal_patterns[:2], plan=PLAN, constrain=constrain, telemetry=False)
-    assert [_ratio(s) for s in runner.fitted_structures] == pytest.approx([2.0] * 2)
+    assert [_ratio(s) for s in runner.fitted_structures.values()] == pytest.approx([2.0] * 2)
     at = told.instrument.zero_shift.value
-    assert [i.zero_shift.value for i in runner.fitted_instruments] == [at, at]
+    assert [i.zero_shift.value for i in runner.fitted_instruments.values()] == [at, at]
 
 
 @pytest.mark.parametrize("again", [
@@ -140,7 +140,7 @@ def test_without_a_plan_the_settings_of_the_fit_are_refined(thermal_patterns):  
                  True)
     runner = SequentialRefinement(ref)
     series = runner.fit(thermal_patterns[:2], telemetry=False)
-    assert [_ratio(s) for s in runner.fitted_structures] == pytest.approx([2.0] * 2)
+    assert [_ratio(s) for s in runner.fitted_structures.values()] == pytest.approx([2.0] * 2)
     assert "vars.b_la" in {p.path for p in series.entries[1].parameters}
 
 

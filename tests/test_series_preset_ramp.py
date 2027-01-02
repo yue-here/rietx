@@ -63,11 +63,11 @@ def test_the_preset_closes_the_transition_where_the_paper_puts_it():
                         plan="series_sample_refine")
 
     assert all(e.status == "converged" for e in series.entries)
-    for ins in runner.fitted_instruments:
+    for ins in runner.fitted_instruments.values():
         assert ins.zero_shift.value == calibrated.zero_shift.value
         assert ins.profile.model_dump() == calibrated.profile.model_dump()
     split = [abs(s.phases[0].cell.b.value - s.phases[0].cell.c.value)
-             for s in runner.fitted_structures]
+             for s in runner.fitted_structures.values()]
     closed = [gap < 1e-4 for gap in split]
     # open at 98.9 and 111.4 K, closed from 122.7 K: between 111 and 135 K
     assert closed == [False, False, True, True], split

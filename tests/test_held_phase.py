@@ -609,7 +609,8 @@ def test_below_the_onset_the_cell_is_where_it_was_put(ramp_series):
     the caller declared, which is the only number a reader can interpret.
     """
     temps, runner, _ = ramp_series
-    for structure, temperature in zip(runner.fitted_structures, temps):
+    for structure, temperature in zip(runner.fitted_structures.values(), temps,
+                                      strict=True):
         if temperature < 430.0:
             assert structure.phases[1].cell.a.value == RAMP_CAF2_A
 
@@ -892,7 +893,7 @@ def test_no_cell_leaves_the_physical_range_in_that_chain():
     runner.fit(_ramp_patterns(temperatures, grid=RAMP_RUN_GRID),
                x=temperatures, labels=[f"{t:.0f}C" for t in temperatures],
                plan=_ramp_agent_plan(), staged=None)
-    for structure in runner.fitted_structures:
+    for structure in runner.fitted_structures.values():
         assert structure.phases[1].cell.a.value == RAMP_CAF2_A
         host = structure.phases[0].cell.a.value
         assert 10.0 < host < 10.5, host
@@ -1364,8 +1365,8 @@ def test_the_hold_reaches_every_pattern_of_a_chain():
                         labels=[f"{t:.0f}C" for t in temperatures],
                         plan=plan, staged=None, constrain=constrain)
 
-    for entry, structure in zip(series.entries, runner.fitted_structures,
-                                strict=True):
+    for entry in series.entries:
+        structure = runner.fitted_structures[entry.index]
         # the value is the one handed in, on every pattern — not a walk that
         # stopped somewhere, and not a number anybody may quote
         assert structure.phases[1].cell.a.value == RAMP_CAF2_A, entry.label
@@ -1951,6 +1952,33 @@ def test_a_series_hands_on_an_unseen_phase_as_it_was_handed_in():
     assert same is fitted and none == set()
 
 
+def test_an_unseen_phase_is_put_back_from_the_one_it_is():
+    """From the last pattern's model, past both patterns' ``prepare``.  A renamed
+    phase is the one the hooks say.  A fresh phase under the name another phase had
+    is none of them: it took that one's cell, and the next pattern read it for
+    the phase that had been seen."""
+    from rietx.schemas.common import Diagnostic
+    from rietx.sequential import _unseen_as_handed_in
+
+    last, _ = _absent_phase_inputs()
+    last.phases[1].cell = type(last.phases[1].cell).cubic(5.3)
+    now, _ = _absent_phase_inputs()
+    name, declared = now.phases[1].name, now.phases[1].cell.a.value
+    now.phases[1].name = "renamed"
+    onto = {"phases.0": "phases.0", "phases.1": "phases.1"}
+
+    def unseen(ip):
+        return [Diagnostic(level="warning", code="PHASE_UNCONSTRAINED", message="",
+                           where=[f"phases.{ip}.scale"])]
+
+    carried, put_back = _unseen_as_handed_in(now, last, unseen(1), onto)
+    assert put_back == {1}
+    assert (carried.phases[1].name, carried.phases[1].cell.a.value) == ("renamed", 5.3)
+    now.phases.append(now.phases[1].model_copy(update={"name": name}, deep=True))
+    same, none = _unseen_as_handed_in(now, last, unseen(2), onto)
+    assert same is now and none == set() and now.phases[2].cell.a.value == declared
+
+
 def test_a_series_looks_for_a_phase_where_it_was_last_known():
     """The first pattern walks the absent phase's cell and then loses it.  The
     second pattern, which holds the phase, is started from the declared cell.
@@ -1972,7 +2000,7 @@ def test_a_series_looks_for_a_phase_where_it_was_last_known():
     series = rx.SequentialRefinement(structure, ins)
     plan = PlanSpec(stages=[_FIRST, _SECOND])
     result = series.fit([without, present, without, without], plan=plan)
-    first, second, *_ = series.fitted_structures
+    first, second, *_ = series.fitted_structures.values()
     assert first.phases[1].cell.a.value == 5.2
     row = {p.path: p for p in result.entries[1].parameters}["phases.1.cell.a"]
     assert row.value == second.phases[1].cell.a.value

@@ -100,6 +100,127 @@ def _rejected(fit) -> bool:
             or any(d.level == "error" for d in fit.diagnostics))
 
 
+class TorsionAngle(Base):
+    """One declared torsion's angle on one pattern of a series (WP-1811).
+
+    A row of :attr:`BodyOrientation.torsions`.  The torsion's twist
+    (``…torsions.t.twist``) is an increment a commit composes into the
+    record ``BodyTorsion.angle`` and zeroes, so its row reads 0.0 on every
+    pattern; this is the record.
+
+    Attributes
+    ----------
+    name
+        The torsion's name, as the body declares it.
+    angle
+        The angle in degrees from the template. It stays continuous along the chain, so
+        a torsion turning through 180° reads 179, 181.
+    stderr
+        The angle's esd in degrees. ``None`` where the last stage did not refine it.
+    """
+
+    name: str
+    #: degrees from the template, kept **continuous along the chain**: each
+    #: pattern's angle is the previous accepted pattern's plus their
+    #: difference taken into (−180, 180], so a torsion turning through ±180°
+    #: reads 179, 181 rather than 179, −179 (the moment angles' rule, #604).
+    #: The first accepted pattern keeps the record's (−180, 180].
+    angle: float
+    #: the esd (degrees) of the twist the last stage refined, which is the
+    #: angle's; ``None`` where the last stage did not free it
+    stderr: float | None = None
+
+
+class BodyOrientation(Base):
+    """One rigid body's orientation on one pattern of a series (WP-1811).
+
+    A row of :attr:`SeriesEntry.bodies`, written by
+    ``SequentialRefinement._chain`` from the kept fit and completed along the
+    chain by ``sequential._orient_along``.  The body's rotation DOFs
+    (``…rotation.k``) are increments a commit zeroes, so their rows read 0.0
+    on every pattern, and the orientation itself is the body's record
+    ``RigidBody.orientation``.  This carries it, with what a reader needs to
+    use it across patterns.
+
+    Attributes
+    ----------
+    path
+        The body's dot-path, ``phases.i.rigid_bodies.b``, in the series numbering.
+    name
+        The body's name.
+    quaternion
+        The orientation as a unit quaternion (w, x, y, z). Its sign follows the previous
+        accepted pattern's, so compare two orientations by ``turn``: q and −q are one.
+    covariance
+        The 3 × 3 covariance, in rad², of a small turn applied on the left, in the
+        Cartesian frame. ``None`` where the last stage measured no rotation.
+    reference
+        The ``index`` of the pattern the turn is measured from, the first accepted one
+        that measured the orientation. ``None`` where no accepted pattern refined it.
+    turn
+        The smallest angle from the reference's orientation, in degrees and unsigned; for
+        a linear body, the angle between the two lines. 0 on the reference. ``None``
+        where this pattern measured no orientation.
+    turn_esd
+        The turn's esd in degrees, from both patterns' covariances. ``None`` on the
+        reference, and where either covariance is ``None``.
+    torsions
+        One :class:`TorsionAngle` per torsion the body declares, in its order. Empty for a
+        body with none.
+    """
+
+    #: the body's dot-path, ``phases.i.rigid_bodies.b``, in the series
+    #: numbering
+    path: str
+    #: ``RigidBody.name``
+    name: str
+    #: the orientation as a unit quaternion (w, x, y, z), Hamilton's
+    #: convention as ``crystallography.rotation`` keeps it, with its sign
+    #: chosen **continuous along the chain**: q · q_prev ≥ 0 against the
+    #: previous accepted pattern in series order, the first accepted pattern
+    #: keeping the stored canonical sign (w ≥ 0).  q and −q are one rotation,
+    #: and the stored form flips every component of a body turning through
+    #: w = 0 (a dot of −0.9997 between neighbours 3° apart, WP-1811's rerun).
+    quaternion: tuple[float, float, float, float]
+    #: the covariance (rad², Cartesian frame) of a turn δω applied on the
+    #: left, Exp(δω)·R, the chart the body refines in, read off the last
+    #: stage's covariance after the commit re-charted it (WP-1805): for a body
+    #: not linear and on no special position the 3 × 3 block of its
+    #: ``…rotation.k`` rows, whose esds are its diagonal.  A held turn
+    #: direction contributes zero, as every esd is conditional on what was
+    #: held.  ``None`` where the last stage freed no rotation DOF or measured
+    #: none to a finite esd.
+    covariance: list[list[float]] | None = None
+    #: the :attr:`SeriesEntry.index` the turn is measured from: the first
+    #: accepted pattern of this chain in series order whose
+    #: :attr:`covariance` is not ``None`` (a quarantined pattern is never
+    #: one).  Where the chain has no such pattern, the first accepted one with
+    #: a stage that freed the rotation: an earlier stage refined it and the
+    #: last held it.  ``None`` where no accepted pattern refined the rotation
+    #: (a Pawley or a scale-only series), or the chain accepted none.
+    reference: int | None = None
+    #: the angle (degrees) of the smallest rotation taking the reference
+    #: pattern's orientation to this one, |Log(R·R_refᵀ)|: unsigned, and with
+    #: no axis, so a body that turns out and back reads a rise and a fall.  For a linear body
+    #: the angle between the two lines, since a turn about its own line moves
+    #: no atom.  0.0 on the reference.  ``None`` where :attr:`reference` is,
+    #: and where this pattern did not measure an orientation as its reference
+    #: did (its phase is absent, say): the quaternion is then the start
+    #: model's or a neighbour's, carried, and no evidence that the body stood
+    #: still.
+    turn: float | None = None
+    #: its esd (degrees): √(uᵀΣu + uᵀΣ_ref u), u the turn's unit axis and Σ,
+    #: Σ_ref the two patterns' :attr:`covariance` (two fits of two patterns,
+    #: independent).  First order and the same in any chart, since u is fixed
+    #: by the left Jacobian of Exp at the turn (Solà et al. 2018, eq. 145) and
+    #: by its transpose, the right one (eq. 147).
+    #: ``None`` on the reference, whose turn is 0 by definition, and where
+    #: either covariance is ``None``.
+    turn_esd: float | None = None
+    #: each declared torsion's angle, in ``RigidBody.torsions`` order
+    torsions: list[TorsionAngle] = Field(default_factory=list)
+
+
 def _passed_over(fit) -> bool:
     """Whether the chain carries nothing on from ``fit`` (WP-2005).
 
@@ -210,6 +331,15 @@ class SeriesEntry(Base):
     #: pattern carries no magnetic term at all — and never "no moment was
     #: found".
     magnetic: list[MomentEvidence] = Field(default_factory=list)
+    #: Each rigid body's orientation on **this pattern** (WP-1811), one
+    #: :class:`BodyOrientation` per body in ``Phase.rigid_bodies`` order,
+    #: phase by phase: the quaternion kept continuous along the chain, the
+    #: turn from the chain's first accepted pattern to measure it, and each
+    #: torsion's angle.  The body's ``…rotation.k`` and ``…twist`` rows in
+    #: :attr:`parameters` are increments a commit zeroes and read 0.0 here,
+    #: so this is where the orientation along a series is read.  Empty on a
+    #: structure with no body, and in a document written before the field.
+    bodies: list[BodyOrientation] = Field(default_factory=list)
     #: Eight records copied from this pattern's own
     #: :class:`~rietx.schemas.results.RefinementResult` by
     #: :func:`rietx.sequential._entry_from_result` (WP-2005).  Each holds the
@@ -386,7 +516,7 @@ class SeriesEntry(Base):
     #: numbering names differently, keyed by the series path (WP-1991).  Every
     #: path of the entry reads the series numbering
     #: (:attr:`SeriesResult.phase_names`), which is the pattern's own unless a
-    #: ``prepare`` hook added or removed a phase ahead of it; this
+    #: ``prepare`` hook added or removed a phase, or moved a rigid body; this
     #: is how to find the parameter in that pattern's model.  ``{}`` where the
     #: two numberings agree.  ``None`` in a document written before the field,
     #: whose paths are the pattern's own: nothing recorded the names to
@@ -430,6 +560,28 @@ class SeriesEntry(Base):
             if p.path == path:
                 return p.stderr
         return None
+
+    def body(self, name: str | None = None) -> BodyOrientation | None:
+        """This pattern's orientation row for body ``name``, or ``None``.
+
+        ``name`` is the body's dot-path (``BodyOrientation.path``) or its
+        ``RigidBody.name``; ``None`` takes the only body and refuses when
+        there is more than one, for :meth:`moment`'s reason.  A name two
+        phases' bodies share is refused too, its paths listed.
+        """
+        if name is None:
+            if len(self.bodies) > 1:
+                raise ValueError(
+                    f"this entry carries {len(self.bodies)} rigid bodies "
+                    f"({', '.join(b.name for b in self.bodies)}); name one by "
+                    "its path or name")
+            return self.bodies[0] if self.bodies else None
+        found = [b for b in self.bodies if name in (b.path, b.name)]
+        if len(found) > 1:
+            raise ValueError(
+                f"{len(found)} rigid bodies are named {name!r}; name one by its "
+                f"path: {', '.join(b.path for b in found)}")
+        return found[0] if found else None
 
     def moment(self, site: str | None = None) -> MomentEvidence | None:
         """This pattern's moment row for ``site``, or ``None``.
@@ -684,22 +836,46 @@ class QPATrajectory(Trajectory):
 #: A phase, and an atom of it, at the start of a dot-path.
 _NAMED_PATH = re.compile(rf"^phases\.(\d+)(?:\.atoms\.({SEGMENT}))?(?=\.|$)")
 
+#: A rigid body, and a torsion of it, at the start of a dot-path.
+_BODY_PATH = re.compile(
+    r"^phases\.\d+\.rigid_bodies\.\d+(?:\.torsions\.(\d+))?(?=\.|$)")
+#: The path :meth:`SeriesResult.body_trajectory` returns (WP-1811).
+_BODY_TURN_PATH = re.compile(r"^phases\.\d+\.rigid_bodies\.\d+\.turn$")
+#: The body rows of ``direction_gaps``, which no refined parameter carries: the
+#: orientation, and a torsion's whole angle.
+_BODY_GAP_PATH = re.compile(
+    r"^(phases\.\d+\.rigid_bodies\.\d+)\.(orientation|torsions\.\d+\.angle)$")
+
+
+def _body_key(path: str, name: str) -> tuple[str, str]:
+    """A body's key across patterns: its phase's series path and its name.
+
+    Its place in ``Phase.rigid_bodies`` is the pattern's own, which a
+    ``prepare`` hook can move; a finished entry's :attr:`BodyOrientation.path`
+    reads the series numbering (WP-1991), one path per body.
+    """
+    return path.rsplit(".rigid_bodies.", 1)[0], name
+
 
 def _own_path(entry: SeriesEntry, path: str) -> str | None:
     """The series path ``path`` as ``entry``'s own diagnostics spell it.
 
     A diagnostic's ``where`` keeps the pattern's numbering, and
     :attr:`SeriesEntry.pattern_paths` records it only for paths with a row, so
-    a path with none is read through a row of the same atom or phase.  ``None``
-    where another phase has the number in that pattern, or another atom in a
-    series saved before schema 0.64, whose paths count atoms.
+    a path with none is read through a row of the same atom, torsion, rigid
+    body or phase.  ``None`` where another phase, body or torsion has the
+    number in that pattern,
+    or another atom in a series saved before schema 0.64, whose paths count
+    atoms.
     """
     moved = entry.pattern_paths or {}
     m = _NAMED_PATH.match(path)
     if m is None:
         return path
-    # the atom's own prefix first, then its phase's
-    for depth in (4, 2) if m.group(2) is not None else (2,):
+    # the torsion's own prefix first, then the atom's or the body's, then the phase's
+    body = _BODY_PATH.match(path)
+    for depth in ((6, 4, 2) if body and body[1] else
+                  (4, 2) if body or m.group(2) is not None else (2,)):
         head, tail = path.split(".")[:depth], path.split(".")[depth:]
         for series_path, own in moved.items():
             if series_path.split(".")[:depth] == head:
@@ -732,6 +908,15 @@ def _unservable(series: "SeriesResult", path: str) -> str:
                 f"site {site!r} has a moment row here"
                 + (f" (available: {', '.join(sites)})" if sites else
                    " — no pattern of this series carries a moment row at all"))
+    elif _BODY_TURN_PATH.match(path):
+        bodies = series.body_names()
+        if path.removesuffix(".turn") in bodies:
+            return (f"no pattern in this series carries {path!r}: no accepted "
+                    "fit measured that body's orientation. Its rotation was never "
+                    "refined (Pawley and Le Bail refine no atoms), its phase was "
+                    "absent, or every fit was rejected")
+        return (f"no pattern in this series carries {path!r}: no such rigid body"
+                + (f" (available: {', '.join(bodies)})" if bodies else ""))
     elif series.is_derived_path(path):
         known = series.agreement_phases()
         what = "carries an agreement index"
@@ -842,6 +1027,16 @@ class DirectionGap(Base):
     Each walk's kept rung rides beside the gap.  One pattern can be kept cold
     in one walk and warm in the other, and the gap then measures the ladder as
     well as the order.
+
+    Attributes
+    ----------
+    element
+        On a rigid body's orientation row, and on the rows of its atoms it relabelled: the
+        symmetry element of the body the comparison used, as a body-frame unit quaternion
+        (w, x, y, z). (1, 0, 0, 0) is the identity. ``None`` on every other row.
+    backward_path
+        The backward chain's path this row was compared against, where that element
+        relabelled the atom. ``None`` where both chains were read at ``path``.
     """
 
     #: a parameter's dot-path, or ``qpa.<phase>`` for a weight fraction, whose
@@ -868,6 +1063,27 @@ class DirectionGap(Base):
     #: :attr:`SeriesEntry.rung` of this pattern in each chain
     forward_rung: Literal["warm", "warm_staged", "cold"]
     backward_rung: Literal["warm", "warm_staged", "cold"]
+    #: On a body's orientation row (path ``…rigid_bodies.b.orientation``,
+    #: WP-1811) and on the rows of its atoms it relabelled: the element g of
+    #: the body's proper point group (``crystallography.bodies.
+    #: body_rotations``) the comparison used, as a body-frame unit quaternion
+    #: (w, x, y, z), w ≥ 0: (1, 0, 0, 0) is the identity, else a turn by
+    #: 2·acos(w) about (x, y, z).  It is the symmetry operation applied to the
+    #: backward orientation before measuring, never the difference between the
+    #: chains, which is :attr:`gap`.  The orientation row's :attr:`gap` is the
+    #: smallest angle (degrees, never negative) between the forward
+    #: orientation and the backward one times any element, ``forward`` and
+    #: ``backward`` each chain's :attr:`BodyOrientation.turn`, each from its
+    #: own reference pattern and so not to be subtracted (0 where a chain
+    #: accepted no pattern to measure from), and
+    #: :attr:`gap_esd` the gap over √(uᵀ(Σ_f + Σ_b)u) along its axis u.
+    #: ``None`` on every other row.
+    element: tuple[float, float, float, float] | None = None
+    #: The backward chain's path this row compared against, where the element
+    #: relabelled a body atom (g maps atom j onto atom perm[j], so the forward
+    #: chain's atom j is the backward chain's atom perm[j]).  ``None`` where
+    #: the row compared :attr:`path` in both chains.
+    backward_path: str | None = None
 
 
 class DirectionCost(Base):
@@ -1598,6 +1814,11 @@ class SeriesResult(Base):
         if self.is_derived_path(path):
             raise KeyError(f"{path!r} names a derived curve, which "
                            "SeriesResult.resolve_trajectory() reads.")
+        if row := _BODY_GAP_PATH.match(path):
+            raise KeyError(f"{path!r} names a rigid body's row in direction_gaps, "
+                           "not a refined parameter. SeriesEntry.bodies holds the "
+                           "body's orientation and torsion angles on each pattern, and "
+                           f"SeriesResult.body_trajectory({row[1]!r}) its turn.")
         if wrong := no_such_name(path, self.paths(), len(self.phase_names or ())):
             raise KeyError(wrong)
         warnings.warn(_unservable(self, path), UserWarning, stacklevel=3)
@@ -1741,6 +1962,71 @@ class SeriesResult(Base):
         return traj
 
     # -- the moment arm (WP-1329) --------------------------------------
+    def body_names(self) -> list[str]:
+        """Rigid-body dot-paths carrying an orientation row, in first-seen
+        order (WP-1811); the peer of :meth:`magnetic_sites`."""
+        out: list[str] = []
+        for e in self.entries:
+            for row in e.bodies:
+                if row.path not in out:
+                    out.append(row.path)
+        return out
+
+    def body_trajectory(self, name: str | None = None) -> Trajectory:
+        """A body's turn (degrees) against the series axis, with its esds (WP-1811).
+
+        ``name`` is the body's dot-path or ``RigidBody.name``; ``None`` takes
+        the only body and refuses when there is more than one.  A body is
+        followed by its phase and name, whatever place a ``prepare`` hook gives
+        it; a name that two bodies of the series
+        answer to is refused, and the message lists them.  Each point is
+        :attr:`BodyOrientation.turn` and its ``turn_esd``, copied, never
+        recomputed.  The path is ``<body>.turn``, and
+        :meth:`resolve_trajectory` takes it.  Patterns with no row or no
+        turn are skipped, for :meth:`trajectory`'s reason.  A name or path no
+        body of the series has raises ``KeyError``, which lists the bodies.
+        """
+        traj, known = self._body_points(name)
+        if name is not None and known is not None:
+            raise KeyError(f"no rigid body {name!r} in this series"
+                           + (f" (available: {known})" if known else
+                              ": no pattern carries a rigid body"))
+        return traj
+
+    def _body_points(self, name: str | None) -> tuple[Trajectory, str | None]:
+        """:meth:`body_trajectory`'s points, and the bodies listed where none is
+        ``name`` (``None`` where one is, or the series has no entry), for
+        :meth:`to_table`, whose own refusal says why a curve is empty."""
+        # (phase path, body name) -> the paths it held, in first-seen order
+        bodies: dict[tuple[str, str], list[str]] = {}
+        for e in self.entries:
+            for row in e.bodies:
+                held = bodies.setdefault(_body_key(row.path, row.name), [])
+                if row.path not in held:
+                    held.append(row.path)
+        found = [key for key, held in bodies.items()
+                 if name is None or name == key[1] or name in held]
+        if len(found) > 1:
+            listed = ", ".join(f"{key[1]!r} at {bodies[key][0]}" for key in found)
+            which = "this series carries" if name is None else f"{name!r} answers to"
+            raise ValueError(f"{which} {len(found)} rigid bodies ({listed}); name "
+                             "one by a path or name no other has")
+        path = bodies[found[0]][0] if found else name or ""
+        traj = Trajectory(path=f"{path}.turn", x_label=self.x_label)
+        traj.phase, traj.atom = self._names_of(path)
+        for i, (e, xv) in enumerate(zip(self.entries, self.x, strict=True)):
+            row = next((r for r in e.bodies if found and _body_key(r.path, r.name) == found[0]), None)
+            if row is None or row.turn is None:
+                continue
+            traj.x.append(xv)
+            traj.value.append(float(row.turn))
+            traj.stderr.append(row.turn_esd)
+            traj.labels.append(e.label)
+            traj.positions.append(i)
+            traj.pattern_paths.append(f"{(e.pattern_paths or {}).get(row.path, row.path)}.turn")
+        known = ", ".join(f"{key[1]!r} at {held[0]}" for key, held in bodies.items())
+        return traj, None if found or not self.entries else known
+
     def magnetic_sites(self) -> list[str]:
         """Modulus dot-paths carrying a moment row, in first-seen order.
 
@@ -1835,6 +2121,8 @@ class SeriesResult(Base):
         unconditionally: ``instrument.zero_shift`` contains no prefix and
         cannot be mistaken for one.
         """
+        if _BODY_TURN_PATH.match(path):
+            return self.body_trajectory(path.removesuffix(".turn"))
         for prefix in self._TRAJECTORY_PREFIXES:
             if path.startswith(prefix):
                 name = path[len(prefix):]
@@ -1851,7 +2139,8 @@ class SeriesResult(Base):
 
     def is_derived_path(self, path: str) -> bool:
         """Whether the dot-path ``path`` names a *derived* curve rather than a refined
-        parameter: a weight fraction, a McCusker agreement index or a moment.
+        parameter: a weight fraction, a McCusker agreement index, a moment,
+        or a rigid body's turn, which each chain measures from its own reference.
 
         The one question a caller needs to put to the prefix set, asked here
         rather than by reading :attr:`_TRAJECTORY_PREFIXES`, so the tuple stays
@@ -1859,7 +2148,8 @@ class SeriesResult(Base):
         fraction and a moment carry a propagated one, an agreement index has
         none by construction.
         """
-        return path.startswith(self._TRAJECTORY_PREFIXES)
+        return (path.startswith(self._TRAJECTORY_PREFIXES)
+                or _BODY_TURN_PATH.match(path) is not None)
 
     def agreement_phases(self) -> list[str]:
         """Phase names carrying an agreement index, in first-seen order.
@@ -2037,7 +2327,9 @@ class SeriesResult(Base):
         resolved: dict[str, dict[int, tuple[float, float | None]]] = {}
         with_esd: list[bool] = []
         for p in paths:
-            traj = (self.resolve_trajectory(p) if self.is_derived_path(p)
+            traj = (self._body_points(p.removesuffix(".turn"))[0]
+                    if _BODY_TURN_PATH.match(p) else
+                    self.resolve_trajectory(p) if self.is_derived_path(p)
                     else self._points(p))
             if not traj.positions and self.entries:
                 raise ValueError(_unservable(self, p))

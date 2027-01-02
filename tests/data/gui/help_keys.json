@@ -611,6 +611,7 @@
   "result_fields:ResidualPeak.two_theta",
   "result_fields:SeriesEntry.absorption",
   "result_fields:SeriesEntry.air_scatter_chi2_share",
+  "result_fields:SeriesEntry.bodies",
   "result_fields:SeriesEntry.carried",
   "result_fields:SeriesEntry.diagnostics",
   "result_fields:SeriesEntry.floored",

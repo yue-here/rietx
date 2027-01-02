@@ -1395,4 +1395,4 @@ def test_a_series_carries_a_collapsed_pair(on_the_mirror, truth, tensor):
         back = rx.Refinement.from_node(tree, entry.node_id)
         assert _rwp(back.run_stage(data, HOLD)) == pytest.approx(first, rel=1e-3)
     if tensor:
-        assert _tensor(series.fitted_structures[-1])[3:5] == (U12, 5e-4)
+        assert _tensor(series.fitted_structures[2])[3:5] == (U12, 5e-4)

@@ -768,7 +768,7 @@ def _series_from(ref, prepare):
     series = rx.SequentialRefinement(ref, history=False)
     series.fit([data] * 2, prepare=prepare, plan=rx.RefinementPlan(
         stages=[rx.Stage("size", ["phases.*.lor_size"], max_iter=3)]))
-    return [{p.name: p.lor_size.value for p in s.phases} for s in series.fitted_structures]
+    return [{p.name: p.lor_size.value for p in s.phases} for s in series.fitted_structures.values()]
 
 
 def test_a_series_started_from_a_fit_keeps_its_tie_on_its_phase():

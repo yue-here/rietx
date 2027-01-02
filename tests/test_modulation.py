@@ -541,7 +541,7 @@ def test_a_series_carries_the_tied_vector_from_pattern_to_pattern():
     series = rx.SequentialRefinement(
         rx.Structure(phases=[_phase(_on(line, qx=true[0] + 0.002))]), _instrument())
     series.fit(data, mode="pawley", plan="mccusker_default")
-    for t, structure in zip(true, series.fitted_structures, strict=True):
+    for t, structure in zip(true, series.fitted_structures.values(), strict=True):
         vec = structure.phases[0].modulation.vectors[0]
         assert abs(vec.qx.value - t) < 1e-4, (vec.qx.value, t)
         assert vec.qy.value == pytest.approx(0.5 - vec.qx.value, abs=1e-15)
@@ -567,7 +567,7 @@ def test_a_series_started_from_a_fit_keeps_a_tie_on_the_vector():
     series = rx.SequentialRefinement(ref)
     fitted = series.fit([_planted(t, seed=7 + i) for i, t in enumerate(true)],
                         mode="pawley", plan=spec.to_plan())
-    for t, entry, structure in zip(true, fitted.entries, series.fitted_structures, strict=True):
+    for t, entry, structure in zip(true, fitted.entries, series.fitted_structures.values(), strict=True):
         rows = {r.path: r for r in entry.parameters}
         assert rows[QZ].value == rows["vars.g"].value
         assert abs(rows[QZ].value - t) < 4.0 * rows[QZ].stderr

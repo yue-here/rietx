@@ -11,20 +11,21 @@ hold onto its neighbour, and a tie between two heights onto two other points,
 with nothing said (WP-2382's 2026-12-18 code review).  Atoms and phases carry
 their constraints through a renumbering by label and name (#1264); these
 lists carry no label, so a point is told by its 2θ and an extra component, a
-peak equation or an emission line by its content
+peak equation or an emission line by its content, and a rigid body by its name
 (``crystallography.twins.entry_moves``).  The candidate is built the way a
 caller builds one: a deep copy of the working model, changed.
 """
 
 from __future__ import annotations
 
+import re
 import warnings
 
 import numpy as np
 import pytest
 
 import rietx as rx
-from rietx.crystallography.bodies import body_from_atoms
+from rietx.crystallography.bodies import add_body, body_from_atoms, place_body_atoms
 from rietx.schemas.common import Parameter
 from rietx.schemas.instrument import (
     BackgroundManual,
@@ -44,6 +45,7 @@ from rietx.schemas.structure import (
 from tests.test_schemas import make_lab6
 
 H = "instrument.background.h{}"
+BODY = "phases.0.rigid_bodies.{}"
 DROPPED = "this model no longer has and were dropped"
 
 
@@ -611,3 +613,201 @@ def test_a_restraint_on_a_background_term_cut_off_is_dropped():
     dropped = _changed(ref, cheb(3))
     assert len(dropped) == 1 and "instrument.background.c4" in dropped[0]
     assert _restrained(ref) == {0.0: "instrument.background.c1"}
+
+
+def _three_bodies():
+    """A ``Refinement`` on bodies A, B and C of one phase, C's turn tied to B's."""
+    phase = make_lab6().phases[0].model_copy(update={"space_group": "P 1"})
+    phase = rx.Phase.model_validate(phase.model_dump())
+    corner = [[0.0, 0.0, 0.0], [1.4, 0.0, 0.0], [0.0, 1.4, 0.0]]
+    for name, z in (("A", 0.1), ("B", 0.4), ("C", 0.7)):
+        phase = add_body(phase, name, [f"{name}{k}" for k in range(3)], ["C", "N", "O"],
+                         corner, (0.3, 0.3, z), orientation=(1.0, 0.0, 0.0, 0.0))
+    ref = rx.Refinement(rx.Structure(phases=[phase]),
+                        rx.Instrument.debye_scherrer(wavelength=0.7), history=False)
+    for k in range(3):
+        ref.tie(f"{BODY.format(2)}.rotation.{k}", f"{BODY.format(1)}.rotation.{k}")
+    return ref
+
+
+def _with_bodies(ref, *names):
+    """``ref``'s structure holding the bodies ``names`` in that order."""
+    dump = ref.structure.model_dump()
+    phase = dump["phases"][0]
+    bodies = {b["name"]: b for b in phase["rigid_bodies"]}
+    gone = {lab for n, b in bodies.items() if n not in names for lab in b["atoms"]}
+    phase["rigid_bodies"] = [bodies[n] for n in names]
+    phase["atoms"] = [a for a in phase["atoms"] if a["label"] not in gone]
+    return rx.Structure.model_validate(dump)
+
+
+@pytest.mark.parametrize("names, target, source", [
+    ("BC", 1, 0), ("CBA", 0, 1), ("ABC", 2, 1)])
+def test_a_tie_between_two_rigid_bodies_follows_their_names(names, target, source):
+    """A body is named by its place in a dot-path.  With A removed the tie of C
+    to B was dropped, naming no such parameter; with the list reversed it tied
+    A to B and nothing said so."""
+    ref = _three_bodies()
+    assert _edit(ref, structure=_with_bodies(ref, *names)) == []
+    assert {p: [q for q, _ in t.terms] for p, t in ref._ties.items()} == {
+        f"{BODY.format(target)}.rotation.{k}": [f"{BODY.format(source)}.rotation.{k}"]
+        for k in range(3)}
+
+
+def test_a_tie_on_a_removed_rigid_body_goes_with_it_and_is_named():
+    ref = _three_bodies()
+    said = _edit(ref, structure=_with_bodies(ref, "A", "C"))
+    assert len(said) == 1 and BODY.format(1) in said[0] and not ref._ties
+
+
+def test_a_tie_between_two_torsions_follows_their_names():
+    """A torsion is named by its place in its body, as the body is in its phase.
+    An edit that reverses both lists leaves the tie on the two it was made on,
+    and one that takes a torsion away takes its tie with it, saying so."""
+    from rietx.schemas.structure import BodyTorsion
+
+    ref = _three_bodies()
+    dump = ref.structure.model_dump()
+    for body in dump["phases"][0]["rigid_bodies"]:
+        a = body["atoms"]
+        body["torsions"] = [BodyTorsion(name=n, axis=(a[0], a[1]), moves=[a[2]]).model_dump()
+                            for n in "tu"]
+    ref = rx.Refinement(rx.Structure.model_validate(dump),
+                        rx.Instrument.debye_scherrer(wavelength=0.7), history=False)
+    ref.tie(f"{BODY.format(2)}.torsions.0.twist", f"{BODY.format(1)}.torsions.1.twist")
+
+    def edited(keep):
+        out = _with_bodies(ref, "C", "B", "A").model_dump()
+        for body in out["phases"][0]["rigid_bodies"]:
+            body["torsions"] = [t for t in body["torsions"][::-1] if t["name"] in keep]
+        return rx.Structure.model_validate(out)
+
+    assert _edit(ref, structure=edited("tu")) == []
+    # C's t and B's u, in the new places
+    assert {p: [q for q, _ in t.terms] for p, t in ref._ties.items()} == {
+        f"{BODY.format(0)}.torsions.1.twist": [f"{BODY.format(1)}.torsions.0.twist"]}
+    out = ref.structure.model_dump()
+    out["phases"][0]["rigid_bodies"][1]["torsions"].pop(0)
+    said = _edit(ref, structure=rx.Structure.model_validate(out))
+    assert len(said) == 1 and "torsions" in said[0] and not ref._ties
+
+
+def test_a_restraint_on_a_body_follows_its_name():
+    """A tie on a body followed the edit and a value restraint on it did not,
+    so the restraint held another body's origin with nothing said.  One on a
+    body the edit takes away is dropped by name."""
+    from rietx.schemas.structure import LinearRestraint, ValueRestraint
+
+    ref = _three_bodies()
+    ref.structure.phases[0].restraints = [
+        ValueRestraint(path=f"{BODY.format(2)}.origin.x", target=0.7, sigma=0.01)]
+    ref.structure.restraints = [LinearRestraint(
+        terms=[(f"{BODY.format(2)}.origin.x", 1.0), (f"{BODY.format(1)}.origin.x", -1.0)],
+        target=0.1, sigma=0.01)]
+    with pytest.warns(UserWarning, match=r"rigid_bodies\.2\.origin\.x is now on phases"):
+        ref.edit(structure=_with_bodies(ref, "C", "B", "A"))
+    assert ref.structure.phases[0].restraints[0].path == f"{BODY.format(0)}.origin.x"
+    assert [p for p, _ in ref.structure.restraints[0].terms] == [
+        f"{BODY.format(0)}.origin.x", f"{BODY.format(1)}.origin.x"]
+    said = _edit(ref, structure=_with_bodies(ref, "B", "A"))
+    assert not ref.structure.phases[0].restraints and not ref.structure.restraints
+    assert any("2 restraint(s) named" in s and BODY.format(0) in s for s in said)
+
+
+def test_a_restraint_leaves_with_the_last_body():
+    """The last body's place names nothing once it is gone, so the restraint
+    kept its path and the next fit refused it, offering another body's."""
+    from rietx.schemas.structure import ValueRestraint
+
+    ref = _three_bodies()
+    ref.structure.phases[0].restraints = [
+        ValueRestraint(path=f"{BODY.format(2)}.origin.x", target=0.7, sigma=0.01)]
+    said = _edit(ref, structure=_with_bodies(ref, "A", "B"))
+    assert not ref.structure.phases[0].restraints
+    assert any("1 restraint(s) named" in s for s in said)
+
+
+@pytest.mark.parametrize("on, place", [("A", 2), ("C", 0)])
+def test_a_restraint_follows_its_body_in_a_renamed_phase(on, place):
+    """The edit also renames the phase and adds another, so no phase of the old
+    name or contents is left to compare with.  The restraint stood on a place,
+    and another body had it, with nothing said."""
+    ref = _three_bodies()
+    ref.untie([*ref._ties])
+    was = BODY.format("ABC".index(on)) + ".origin.x"
+    ref.structure.phases[0].restraints = [ValueRestraint(path=was, target=0.3, sigma=0.01)]
+    structure = _with_bodies(ref, "C", "B", "A")
+    extra = structure.phases[0].model_copy(update={"name": "extra", "restraints": []}, deep=True)
+    structure.phases[0].name = "renamed"
+    structure.phases.append(extra)
+    now = f"{BODY.format(place)}.origin.x"
+    with pytest.warns(UserWarning, match=re.escape(f"{was} is now on {now}")):
+        ref.edit(structure=structure)
+    assert [r.path for r in ref.structure.phases[0].restraints] == [now]
+
+
+def test_a_restraint_leaves_with_its_body_in_a_renamed_phase():
+    """The same edit takes the body out: the restraint held the next body."""
+    ref = _three_bodies()
+    ref.untie([*ref._ties])
+    ref.structure.phases[0].restraints = [
+        ValueRestraint(path=f"{BODY.format(0)}.origin.x", target=0.3, sigma=0.01)]
+    structure = _with_bodies(ref, "B", "C")
+    extra = structure.phases[0].model_copy(update={"name": "extra", "restraints": []}, deep=True)
+    structure.phases[0].name = "renamed"
+    structure.phases.append(extra)
+    said = _edit(ref, structure=structure)
+    assert not ref.structure.phases[0].restraints
+    assert any("1 restraint(s) named" in s for s in said)
+
+
+def _renamed_body(ref, old, new):
+    structure = ref.structure.model_copy(deep=True)
+    next(b for b in structure.phases[0].rigid_bodies if b.name == old).name = new
+    return structure
+
+
+def test_a_body_renamed_where_it_stands_keeps_what_names_it():
+    """Renamed and nothing else: it alone holds what it held, as for an atom or a phase."""
+    ref = _three_bodies()
+    structure = _renamed_body(ref, "B", "X")
+    structure.phases[0].rigid_bodies.reverse()
+    assert _edit(ref, structure=structure) == []
+    assert {p: [q for q, _ in t.terms] for p, t in ref._ties.items()} == {
+        f"{BODY.format(0)}.rotation.{k}": [f"{BODY.format(1)}.rotation.{k}"]
+        for k in range(3)}
+
+
+@pytest.mark.parametrize("on", ["tie", "restraint"])
+def test_another_body_in_a_bodys_place_refuses_the_edit(on):
+    """Another body under another name took the tie of the one it replaced, and
+    nothing said so.  Without a constraint on B the same edit goes through."""
+    ref = _three_bodies()
+    if on == "restraint":
+        ref.untie([*ref._ties])
+        ref.structure.phases[0].restraints = [
+            ValueRestraint(path=f"{BODY.format(1)}.origin.x", target=0.3, sigma=0.01)]
+    other = _renamed_body(ref, "B", "D")
+    other.phases[0].rigid_bodies[1].origin.z.value = 0.45
+    other.phases[0] = place_body_atoms(other.phases[0])
+    with pytest.raises(ValueError, match="takes 'B' out of phase .* and brings in 'D'"):
+        ref.edit(structure=other)
+    assert [b.name for b in ref.structure.phases[0].rigid_bodies] == ["A", "B", "C"]
+    free = _three_bodies()
+    free.untie([*free._ties])
+    assert _edit(free, structure=other if on == "tie" else _without_restraints(other)) == []
+
+
+def _without_restraints(structure):
+    structure.phases[0].restraints = []
+    return structure
+
+
+def test_a_constraint_stays_with_a_bodys_name_and_says_so():
+    """Two bodies that swap names: what named B names the other one now."""
+    ref = _three_bodies()
+    structure = ref.structure.model_copy(deep=True)
+    a, b, _ = structure.phases[0].rigid_bodies
+    a.name, b.name = b.name, a.name
+    with pytest.warns(UserWarning, match="rigid body 'B', and what was 'B' is now 'A'"):
+        ref.edit(structure=structure)

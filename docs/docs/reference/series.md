@@ -52,14 +52,14 @@ The runner keeps more after a fit:
 | `SequentialRefinement.results_` | each pattern's full `RefinementResult`, with its curves |
 | `SequentialRefinement.trees_` | each pattern's history tree |
 | `SequentialRefinement.result_` | the `SeriesResult` that was returned |
-| `SequentialRefinement.forward_` | under `direction="both"`, the forward chain's `SeriesResult`, set before the backward chain starts; `None` on a one-direction run |
-| `SequentialRefinement.backward_` | the backward chain's `SeriesResult`, when one ran |
+| `SequentialRefinement.forward_` | the forward chain's `SeriesResult` under `direction="both"`, else `None` |
 | `SequentialRefinement.failures_` | the patterns on which every attempt raised, as `SeriesFailure` rows |
-| `SequentialRefinement.fitted_structures`, `SequentialRefinement.fitted_instruments` | each entry's refined models, in series order; a pattern that failed has none, so these can be shorter than the patterns |
-| `SequentialRefinement.structure`, `SequentialRefinement.instrument` | deep copies of the models you passed, so a fit leaves your originals as they were |
+| `SequentialRefinement.fitted_structures`, `SequentialRefinement.fitted_instruments` | the refined models, keyed by `SeriesEntry.index`; a failed pattern has no key |
+| `SequentialRefinement.backward_`, `SequentialRefinement.backward_fitted_structures`, `SequentialRefinement.backward_fitted_instruments` | the backward chain's result and models, or `None` |
+| `SequentialRefinement.structure`, `SequentialRefinement.instrument` | deep copies of the models you passed |
 
 `SequentialRefinement.forward_` lets an `events=` callback judge the forward trajectory when the first event stamped `series_pass="backward"` arrives.
-It carries every diagnostic of the forward chain and none from the comparison of the two chains, and it is not rewritten when the run finishes.
+It has the forward chain's diagnostics and none from the comparison, and is not rewritten when the run finishes.
 
 Five settings are constructor arguments, because they describe the whole chain: `backend`, `solver`, `history`, `SequentialRefinement.carry` and `SequentialRefinement.carry_hkl_intensities`.
 [Entry points](refinement.md#entry-points) gives where each setting of a single fit goes.
@@ -216,7 +216,7 @@ The curves stay on `SequentialRefinement.results_`.
 | `SeriesResult.x_label` | the axis name |
 | `SeriesResult.diagnostics` | the series diagnostics ([Series diagnostics](#series-diagnostics)) |
 | `SeriesResult.code_counts` | one `SeriesCodeCount` per per-pattern code and parameter, largest count first ([Per-pattern codes counted](#per-pattern-codes-counted)); `None` in a document written before the field existed |
-| `SeriesResult.direction_gaps` | under `direction="both"`, one `DirectionGap` per path and pattern, largest in esds first ([Forward and backward chains](#forward-and-backward-chains)); `None` when the comparison did not run |
+| `SeriesResult.direction_gaps` | under `direction="both"`, one `DirectionGap` per path and pattern, largest in esds first ([Forward and backward chains](#forward-and-backward-chains)) |
 | `SeriesResult.steps` | one `SeriesStep` per step of every refined path between consecutive patterns, largest in esds first ([Steps between patterns](#steps-between-patterns)); `None` in a document written before the field existed |
 | `SeriesResult.relative_paths`, `SeriesResult.angle_paths` | the paths whose value is a step from where each fit began, and the angle paths ([Paths to plot](#paths-to-plot)) |
 | `SeriesResult.phase_names`, `SeriesResult.atom_labels` | the series numbering ([below](#phases-and-atoms-added-or-removed)) |
@@ -247,6 +247,7 @@ In one in-situ run, 425 `BOUND_HIT` findings went unread across 68 patterns, and
 | `SeriesEntry.qpa` | the phase quantities, when the fit produced them |
 | `SeriesEntry.phase_agreement` | per-phase `PhaseAgreement` (R<sub>Bragg</sub>, R<sub>F</sub>), empty outside Rietveld mode |
 | `SeriesEntry.magnetic` | one `MomentEvidence` per magnetic site ([Magnetic moment across a transition](#magnetic-moment-across-a-transition)) |
+| `SeriesEntry.bodies` | each rigid body's [orientation](series-bodies.md) |
 | `SeriesEntry.restraints`, `SeriesEntry.absorption`, `SeriesEntry.microstructure`, `SeriesEntry.air_scatter_chi2_share`, `SeriesEntry.roughness_intensity_decrease`, `SeriesEntry.hump_width_ratios`, `SeriesEntry.low_angle_residual`, `SeriesEntry.overlap_groups` | that pattern's copy of the [result's](result.md) field of the same name, empty or `None` where the result's is |
 | `SeriesEntry.diagnostics` | that pattern's own diagnostics |
 | `SeriesEntry.n_iterations` | residual evaluations over every attempt on this pattern that returned a fit |
@@ -590,8 +591,10 @@ An agreement index has no esd, so it has no row.
 No gap is called a verdict, and the summary line names the largest.
 
 It is the only check that separates a measured trajectory from an ordering artefact.
-On the round-robin series the nine paths past 3 esds were all peak-shape terms, such as `lor_size`, `gauss_strain` and `instrument.profile.x`, and none was a cell parameter or a scale.
-A parameter near zero with an esd near zero can show thousands of esds with no physical size, so read the two values.
+On the round-robin series all nine paths past 3 esds were peak-shape terms such as `lor_size`, none a cell parameter or a scale.
+A parameter and an esd both near zero can show thousands of esds of no physical size, so read the two values.
+
+Rigid bodies have [their own rows](series-bodies.md#the-two-chains-compared).
 
 `SequentialRefinement.backward_` is the same object as `SeriesResult.backward`.
 Its `backward`, `direction_gaps` and `provenance` are `None`, its `steps` are never re-measured cold, and its `diagnostics` hold only the moment diagnostics.

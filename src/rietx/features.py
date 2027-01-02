@@ -265,6 +265,7 @@ FEATURES: dict[str, Feature] = {
             "parameterisation § Rigid bodies",
             "parameterisation § Placing the origin",
             "parameterisation § Z-matrix bodies",
+            "esds § A rigid body's turn along a series",
         ),
     ),
     "restraints": Feature(

@@ -109,7 +109,7 @@ def test_what_a_single_fit_was_told_holds_in_its_series(told, seeded):
     assert run["first_fit"] is seeded and len(run["result"].entries) == 2
     runner = run["runner"]
     for k, (entry, models) in enumerate(zip(run["result"].entries,
-                                            runner.fitted_structures, strict=True)):
+                                            runner.fitted_structures.values(), strict=True)):
         _as_told(entry.parameters, c)
         assert models.phases[0].cell.c.value == c
         assert models.phases[0].atoms[2].biso.value == 0.7
@@ -163,7 +163,7 @@ def test_an_unticked_group_since_tied_does_not_stop_the_run(told):
         _run(told, "series")
         a = told.project.refinement.structure.phases[1].cell.a.value
         runner = told._series_run["runner"]
-        assert [s.phases[1].cell.a.value for s in runner.fitted_structures] == [a, a]
+        assert [s.phases[1].cell.a.value for s in runner.fitted_structures.values()] == [a, a]
     finally:
         told.series_put({"held": []})
 

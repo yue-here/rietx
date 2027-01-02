@@ -5946,7 +5946,8 @@ class Refinement:
         if renamed_apart:
             warnings.warn(
                 f"{len(renamed_apart)} constraint(s) stay with a name that this change "
-                f"gave to another atom or phase: {'; '.join(renamed_apart)}. To keep one on "
+                f"gave to another atom, phase, rigid body or torsion: "
+                f"{'; '.join(renamed_apart)}. To keep one on "
                 f"what it was declared for, release it and declare it again.",
                 UserWarning, stacklevel=2)
         for sentence in restated:

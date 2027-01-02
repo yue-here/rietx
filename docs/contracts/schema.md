@@ -1577,6 +1577,14 @@ names a pattern whose moment modulus was under its floor and raised to it
 refined, and ``PhaseMicrostructure.size_agreement`` and ``strain_agreement`` are ``None``
 where a refined width has none (#2733).
 
+Also in 0.65 (WP-1811): ``SeriesEntry.bodies`` is new, one ``BodyOrientation`` for each rigid
+body on a pattern: its quaternion, its turn from the chain's reference pattern, and its
+torsions.  It is empty in a document stored before the field.  ``DirectionGap.element`` and
+``DirectionGap.backward_path`` are new, the body's symmetry element the two chains were compared
+under and the backward chain's path where that element relabels an atom.  Both are ``None``
+on every other row and in a document stored before them.  An older build refuses a series
+holding the keys.
+
 Also in 0.65 (#1059, Mike's ruling of 2026-12-23): two members of
 ``IndexCaveat``, ``ambiguity_unchecked`` and ``validation_raised``.
 ``IndexingResult.validated`` is ``False`` too where every validation fit that
