@@ -1,6 +1,6 @@
 # Indexing evidence and the route to a phase
 
-This page gives the evidence view of an indexing result, `IndexingEvidence` with one `CandidateEvidence` per candidate and each caveat's kind as a `CaveatEvidence`, the relations the GUI marks between candidates, the figures `plot_indexing` draws from a result, and how a candidate cell becomes a phase to refine and to screen for its extinction symbol.
+This page gives the evidence view of an indexing result, `IndexingEvidence` with one `CandidateEvidence` per candidate and each caveat's kind as a `CaveatEvidence`, the counts of what a size cap left out of a search, the relations the GUI marks between candidates, the figures `plot_indexing` draws from a result, and how a candidate cell becomes a phase to refine and to screen for its extinction symbol.
 
 The result these views are built from, and the confidence gate they feed, are in [The indexing search and its result](indexing.md).
 
@@ -85,6 +85,21 @@ That argues for showing Rwp, never for ranking on it.
 
 The result's own dump keeps the same shape: `IndexingResult` carries no top-level `cell` key, and the evidence view is the companion to dump beside it ([Answers as JSON](programs.md#answers-as-json)).
 The streamed per-system shortlists `index_pattern` sends on its event stream use the same fields without `confidence`: a grade waits for the end of the search.
+
+## What a size cap left out
+
+A cap that ends a system's search leaves it incomplete, and [`INDEX_SEARCH_INCOMPLETE`](diagnostics-indexing.md#index_search_incomplete) says so.
+A cap that drops single trials does not, and `IndexingResult.engine_stats` counts what it dropped, only where the cap was reached.
+
+| Key | Counts |
+|---|---|
+| `svd.<system>.calls_at_iteration_cap` | random starts that ran out of iterations |
+| `svd.<system>.calls_at_box_cap` | random starts whose cell needs too large a table of hkl |
+| `<engine>.<system>.cells_over_reflection_cap` | cells that predict too many reflections in the measured range |
+| `trial_error.probe.<system>.index_max` | the largest Miller index the dominant-zone check searched to the end |
+
+The dominant-zone check runs where trial and error found nothing, on systems with one or two free cell parameters.
+Without an `index_max` it did not finish, and a cell with one very different axis is not ruled out.
 
 ## Relations between candidates
 
