@@ -29,6 +29,7 @@ import pytest
 import rietx as rx
 from rietx.optimize.cancel import CancelToken, RefinementCancelled
 from rietx.report import build_report
+from rietx.schemas.results import MomentAngleTest
 from rietx.schemas.structure import Atom, Cell, MagneticSymmetry, Moment, Phase
 from tests.test_magnetic_cosited_support import _ortho_mixed
 from tests.test_magnetic_cosited_support import neutron as cosited_neutron
@@ -261,28 +262,46 @@ def test_the_sums_esd_is_scaled_as_every_parameter_esd_is(data, singles):
 
 def test_the_angles_a_positions_esd_leaves_out_are_named_bare():
     """A per-pattern angle is ``pattern.0.phases…`` in the joint stage record and
-    ``phases…`` in the pattern's own report."""
+    ``phases…`` in the pattern's own report.
+
+    The angles are held and the record is written here.  With the angles free,
+    rounding decides where this fit stops, because the two ions share one
+    position and the pattern barely separates them: intensities moved by 1e-15
+    of themselves left out four of pattern 0's angles or two (arm64 macOS,
+    2027-01-02), and the nightly's macOS job left out none.
+    """
     data = cosited_simulate(_ortho_mixed(1.2, 0.8))
     ref = rx.JointRefinement(
         _structure(_ortho_mixed(2.0, 1.0)), [cosited_neutron(), cosited_neutron()],
-        declare=rx.Declaration(per_pattern=["phases.*.atoms.*.moment.*"]))
+        declare=rx.Declaration(per_pattern=["phases.*.atoms.*.moment.dof0"]))
     result = ref.fit([data, data], plan=rx.RefinementPlan(stages=[
         rx.Stage("scale", ["phases.*.scale", "instrument.background.c*"]),
-        rx.Stage("moment", ["phases.*.atoms.*.moment.*"])]))
+        rx.Stage("moment", ["phases.*.atoms.*.moment.dof0"])]))
     assert result.status == "converged"
     OUT.mkdir(exist_ok=True)
     for h in range(2):
         result.for_pattern(h).plot(OUT / f"joint_moment_esds_bare_h{h}.png")
     from rietx.report.magnetic import stationary_angle_paths
-    left_out = stationary_angle_paths(result.stages[-1])
-    own = sorted(p.removeprefix("pattern.0.") for p in left_out
-                 if p.startswith("pattern.0."))
-    assert own
-    for row in ref.report(0).magnetic:
-        assert row.cosited_magnitude_esd is not None
-        assert sorted(row.cosited_esd_excludes) == own
+    # a different set per pattern, so neither can be read for the other
+    own = {0: ["phases.0.atoms.Cr2.moment.dof1", "phases.0.atoms.Fe1.moment.dof1",
+               "phases.0.atoms.Fe1.moment.dof2"],
+           1: ["phases.0.atoms.Cr2.moment.dof2"]}
+    joint = [f"pattern.{h}.{p}" for h, paths in own.items() for p in paths]
+    for h in own:
+        for row in ref.report(h).magnetic:
+            assert row.cosited_magnitude_esd is not None
+            assert row.cosited_esd_excludes == []   # nothing was left out yet
+    ref.result_.stages[-1].moment_angle_tests = [MomentAngleTest(
+        paths=joint, reached=True, statistic=0.2, cut=10.2, zeroed=True,
+        stationary_at=dict.fromkeys(joint, 0.0))]
+    for h, paths in own.items():
+        rows = ref.report(h).magnetic
+        assert rows
+        for row in rows:
+            assert row.cosited_magnitude_esd is not None
+            assert sorted(row.cosited_esd_excludes) == paths
     # the record on the result keeps the joint spelling
-    assert stationary_angle_paths(ref.result_.stages[-1]) == left_out
+    assert stationary_angle_paths(ref.result_.stages[-1]) == tuple(joint)
 
 
 def test_the_esds_are_the_fits_own_after_a_cancelled_refit(data):
