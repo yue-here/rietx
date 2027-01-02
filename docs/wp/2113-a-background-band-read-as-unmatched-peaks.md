@@ -1,6 +1,6 @@
 # WP-2113 — a background band read as unmatched peaks
 
-Milestone: unscheduled · Status: ✅ 2026-12-25 — opt-in `size_background=True` sizes the validation's Chebyshev background from the data; the default fits it as declared (ruled by Mike on #1472)
+Milestone: unscheduled · Status: ✅ 2027-01-02 — opt-in `size_background=True` sizes the validation's Chebyshev background from the data; the default fits it as declared (ruled by Mike on #1472)
 Track: What fires, and what stays silent
 Depends on: —
 
@@ -33,8 +33,8 @@ count, which is why the ranking does not move.
 
 **What exists beside it.** WP-1977 (closed) gave each residual peak flank evidence, which covers the flank
 lobe of a *profile* misfit, not a smooth band of *background* misfit. WP-1542 is about a Le Bail background
-left at its seed, and this validation is Pawley (`VALIDATION_MODE`). WP-2074 would report where a residual
-is coherent, and it fires no code.
+left at its seed, and this validation is Pawley (`VALIDATION_MODE`). WP-2074 (closed 2026-12-26) reports on demand where a
+residual is coherent, fires no code and does not change this count.
 
 **Two routes, not yet compared.** Let the validation's background follow the data (a higher order, or the
 P-spline). Or let the unmatched count require a peak's shape, so a run of channels along one band counts
@@ -108,6 +108,19 @@ the reference. It answers by kind 3: report the number with its meaning.
 
 ## Handover log
 
+- **2027-01-02** — the scan's scores travel with its pick, and the texts follow the third review of PR #1472.
+  `background_selection` holds the `BackgroundSelection` the scan returned: on `IndexingResult` from
+  `index_pattern`, which scans once for every candidate, and on `PawleyValidation` from a direct
+  `validate_by_pawley`. It is `None` where nothing was scanned, the scan raised, or no fit ran. Design
+  rule 1 has a pick return its ranking, so the field was adopted under that rule. Mike has not looked at it.
+  No number, threshold, message level or default is new. The note of a failed scan now says first what was
+  fitted, then why. The schema note is under 0.65 and the milestone entry in v1.16, since 1.15.0 shipped
+  without this work.
+
+  *Not covered here.* Layer 0 reads every maximum of a smooth band of misfit as a peak, in every report and
+  not only in this check. That wider cause has no owner yet: WP-2074 closed without it, and the rest of #1382
+  is left to Yue.
+  *Next:* nothing here.
 - **2026-12-25** — the sizing is opt-in (PR #1472, the ruling under Context). `size_background=False` is the
   default of `index_pattern` and `validate_by_pawley`, and `rietx index --size-background` asks for it; a
   call that says nothing returns what `main` returns. Declared as `flag_contamination` is (a keyword, a
@@ -139,7 +152,7 @@ the reference. It answers by kind 3: report the number with its meaning.
   `vary=False` and never refined; the cap note sent a reader with 16 or more declared terms to compare two
   identical fits; `plot_indexing` scanned again over the whole pattern instead of taking the recorded count;
   and a run cancelled during the scan kept a note about a background nobody fitted.
-  *Next:* nothing here; WP-2074 owns the band in every other report.
+  *Next:* nothing here. The band in every other report has no owner yet (see 2027-01-02).
 - **2026-11-09** — closed (PR #1472). An indexing run no longer reports dozens of impurity lines on a pure
   phase because the validation fit's background could not follow the data: the fit now takes its
   background's flexibility from the pattern, through the order scan the package already has, once per run.
@@ -177,7 +190,7 @@ the reference. It answers by kind 3: report the number with its meaning.
   `diagnose()` and a process-wide warnings filter on the GUI's worker thread; any scan failure keeps the
   declared background; a failed fit records its terms; no scan when nothing is validated), and the appended
   terms now carry the declared `vary` flag. Declined: 16 terms on a narrow window (a physics question, #1496);
-  Layer 0's band counting for every `FitReport` (WP-2074's Inherited).
+  Layer 0's band counting for every `FitReport` (no owner yet, see 2027-01-02).
 
   *Generality* (`generality-review`, run on the branch before the row was added; summarised): the action
   **weak** (one synthetic family, LaB6 a null arm, the scan mostly at its cap on real data and the cap's
@@ -187,8 +200,8 @@ the reference. It answers by kind 3: report the number with its meaning.
   answer: the row is added at tier 3 without `approved`; the real-corpus control above is the second family
   set; the four unmeasured cases are #1496.
 
-  *Next:* Yue rules on the tier-3 row (approve, or name the measurement it needs; #1496 lists four). Then
-  WP-2074 owns the Layer 0 band for every other report.
+  *Next:* Yue rules on the tier-3 row (approve, or name the measurement it needs; #1496 lists four). The Layer 0
+  band in every other report has no owner yet (see 2027-01-02).
 - **2026-11-08** — measured both routes, landed nothing (PR #1472, draft). Tree `63d7c120a`, `[dev]` venv,
   arm64 Mac. Candidate: the cubic F a = 5.4311 Å cell `index_pattern(..., preset="quick")` ranks first on the
   steep silicon (72 unmatched, Rwp 0.0981, reproduced), validated with `validate_by_pawley(..., peaks=,
