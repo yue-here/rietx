@@ -505,6 +505,18 @@ def test_a_merge_says_nothing_of_a_coordinate_whose_displacement_is_tied():
     assert said == [] and ref.structure.phases[1].atoms[1].x.value == pytest.approx(0.31)
 
 
+def test_a_merge_names_only_what_a_users_tie_sets():
+    """A moment's component is computed from its modulus and angles, and cubic ``b`` from ``a``.
+    Neither is a tie a caller declared, so a value given to one is not named."""
+    ref = _model("tie")
+    phase = ref.structure.phases[0]
+    phase.magnetic_symmetry, phase.space_group, phase.atoms[0].species = "1.1", "P 1", "Mn"
+    phase.atoms[0].moment = rx.Moment.from_values((0.0, 0.0, 2.0), "Mn2+")
+    component = "phases.0.atoms.La1.moment.crystalaxis_x"
+    assert component in {r.path for r in ref.parameters()}
+    assert ref._set_by_ties({component: 1.0, "phases.1.cell.b": 3.7, SIZE: 0.25}) == [SIZE]
+
+
 def test_a_step_picked_from_another_branch_frees_its_own_phase():
     ref, data, other = _branched(_rename_and_insert_in_front)
     ref.cherry_pick(ref.history[other].parents[0], data)

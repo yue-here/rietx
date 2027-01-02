@@ -8636,8 +8636,9 @@ class Refinement:
         return node.id
 
     def _set_by_ties(self, values: Mapping[str, float]) -> list[str]:
-        """The paths of ``values`` that the next table gives another value, because a
-        tie sets them (WP-2429)."""
+        """The paths of ``values`` that a user's tie gives another value at the next
+        table (WP-2429).  A row that is only computed from others, as a moment's
+        component is from its modulus and angles, was merged through them."""
         if not values:
             return []
         try:
@@ -8647,9 +8648,9 @@ class Refinement:
         self._declare_variables(table)
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")     # a tie that does not apply: the next call says so
-            self._apply_ties(table)
+            tied = self._apply_ties(table)
         table.refresh_ties()
-        return [e.path for e in table.entries if e.path in values
+        return [e.path for e in table.entries if e.path in tied and e.path in values
                 and not math.isclose(e.value, values[e.path], rel_tol=1e-9, abs_tol=1e-12)]
 
     def cherry_pick(self, node_id: str, data: PatternData) -> RefinementResult:
