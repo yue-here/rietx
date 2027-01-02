@@ -1565,8 +1565,8 @@ in, and one that disagrees with ``line`` is refused. A list of more than one vec
 is refused by name for now, so a second one will need no format change. Additive
 and defaulted to ``None``; an older build refuses a document carrying the key. The
 type is provisional by declaration. Nothing about what is modulated is stored.
-Apart from the restraint fields at the end of this entry, no other field or default of
-the pydantic models differs from 1.15.0's.
+Apart from the restraint fields and ``solved_lines`` at the end of this entry, no other
+field or default of the pydantic models differs from 1.15.0's.
 
 Also in 0.65, three changes of value or of what is accepted, with no field added.  A
 ``Parameter`` in a nested dict that leaves out ``min``, ``max`` or ``unit``
@@ -1597,6 +1597,17 @@ fields' names and not by the version, so a document an earlier 0.65 build wrote 
 way.  A history keeps a number that fits two images as both codes joined by ``|``, and
 ``HISTORY_RESTRAINT_IMAGE_UNSTATED`` names it; a ``Structure`` dump alone opens on the image
 release 1.15 fitted, with a Python warning.  An older build refuses a restraint holding the new fields.
+
+Also in 0.65 (#2531): ``RefinementState.solved_lines``, a ``SolvedLines``
+(``tof_range`` in µs, and ``hkl``, one list per phase): the lines a
+time-of-flight fit listed from past its bank's margin.  Additive and defaulted
+to ``None``, the 0.25 → 0.26 rule: ``None`` on a scan, once a width, a cell,
+the space group or the calibration changed after the fit, and in a node written
+before the field, whose curve is then drawn on the lines its stored widths list, as before.  An
+older build refuses a history carrying the key.  ``PatternResult.solved_lines`` is the same
+for a bank of a joint result, one list per phase in the phases' order, read by
+``JointRefinement.refit(result=)``: ``None`` on a scan and in a result written before the
+field, whose restart lists its own.  An edit after the fit does not clear it.
 
 Also in 0.65 (WP-2317, #2721): ``StageResult.predicted_chi2_reduction``, how far the step
 the shift test last read was predicted to lower χ², as a fraction of it, and

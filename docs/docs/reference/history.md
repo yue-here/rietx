@@ -193,13 +193,14 @@ A `merge` renders `ref.merge(...)` followed by its name as a comment.
 | `RefinementState.variables` | the named variables, by bare name |
 | `RefinementState.holds` | an old log's held paths, written onto the models as `False` at a checkout |
 | `RefinementState.reflections` | the intensities of each Le Bail or Pawley phase |
+| `RefinementState.solved_lines` | on a time-of-flight bank, the lines past its margin that the fit listed |
 
 | Field | Holds |
 |---|---|
 | `RecordedModeAndPlan.mode` | the project's mode, which at an edit can differ from `RefinementState.mode`, the last fit's |
 | `RecordedModeAndPlan.plan` | the project's stored plan, or `None` where none was chosen |
 
-The models do not hold the last seven fields of the state, so the node carries them.
+The models do not hold the last eight fields of the state, so the node carries them.
 A refine setting survives in the models, but the free set a plan's globs produced does not.
 A symmetry tie is derived again from the space group on every table build.
 A tie you declared follows from nothing in the models.
@@ -228,6 +229,25 @@ A node from rietx 1.14 or earlier records no plan, so the project's stays.
 `Refinement.merge` changes no setting.
 `Project.save` writes the settings put back to the project's file.
 The wavelengths that the `WAVELENGTH_CALIBRATION` check measures a refined λ against stay the ones the `Refinement` was built with.
+
+### Lines past the end of a bank
+
+A time-of-flight bank lists a line centred past the end of its data when the line's width and tail reach the data.
+The fit chooses these lines from the widths it starts at, and then refines the widths.
+Near the edge of a line's reach, the refined widths can give a different list from the one the fit used.
+So `RefinementState.solved_lines` stores the fit's own list as a `SolvedLines`, and a joint result keeps one for each bank in `PatternResult.solved_lines`.
+
+| Field | Holds |
+|---|---|
+| `SolvedLines.tof_range` | the first and last flight time the fit used, in µs |
+| `SolvedLines.hkl` | for each phase, the indices of its listed lines past the margin |
+
+`Refinement.predict` on the fitted range, `Refinement.suggest`, `Refinement.profile_interval` and `rietx.refine.replay` all use this list.
+It is `None` on an angle scan and in a node written before the field.
+It is also `None` once a width, a cell parameter, the space group or the calibration has changed after the fit.
+The incident spectrum and the background do not count: no line is listed from them.
+Without it, the list is made from the current widths.
+A new `Refinement.fit` always makes its own list, so a second fit started from an answer can lose or gain such a line, and its χ² can then change.
 
 ### Extracted intensities
 

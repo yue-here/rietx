@@ -3145,6 +3145,29 @@ class LowAngleResidual(Base):
     chi2_ratio: float
 
 
+class SolvedLines(Base):
+    """The lines a time-of-flight fit listed from past its bank's margin.
+
+    A line past the end of the data is listed when its width and tail reach
+    them (#2531), and the widths move in the solve.  So near the edge of its
+    reach the list a solve ran on cannot be recovered from the answer alone:
+    judged again there, the line can drop out and the curve is not the fit's.
+    Like a Le Bail intensity it is state, and it is stored.
+
+    Attributes
+    ----------
+    tof_range
+        The first and last flight time fitted, in µs. The list holds for this
+        range only, and a fit of another range makes its own.
+    hkl
+        One list per phase, in the phases' order: the ``[h, k, l]`` of each line
+        past the margin. An empty list is a phase with none.
+    """
+
+    tof_range: tuple[float, float]
+    hkl: list[list[list[int]]]
+
+
 class OverlapGroup(Base):
     """Reflections of a Pawley fit too close together to be measured apart.
 
@@ -3201,6 +3224,13 @@ class PatternResult(Base):
     pattern's residual block (1.0 = unit weight, each point's own esd
     governs); it is also recorded in ``Provenance.notes`` so a non-unit
     weighting is never silent.
+
+    Attributes
+    ----------
+    solved_lines
+        On a time-of-flight bank, the lines past the margin of its data that the
+        fit was solved with. ``JointRefinement.refit(result=)`` solves with them.
+        ``None`` on an angle scan and on a result written before the field.
     """
 
     label: str = ""
@@ -3235,6 +3265,7 @@ class PatternResult(Base):
     #: A satellite (WP-1326) is ``[h, k, l, m]`` — its parent H and its order —
     #: because H alone does not identify it; a nuclear row keeps three.
     tick_hkl: dict[str, list[list[int]]] = Field(default_factory=dict)
+    solved_lines: SolvedLines | None = None
     #: This pattern's own radiation, which a joint fit's other patterns
     #: need not share (WP-2042); :meth:`RefinementResult.for_pattern` swaps
     #: it in.  ``None`` on a result written before schema 0.60.

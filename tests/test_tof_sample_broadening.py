@@ -339,7 +339,10 @@ def test_the_frozen_windows_hold_the_broadened_peak(tof_data):
     wide = compile_tof_model(broadened(lor_size=4e-3, lor_strain=0.3), ins,
                              tof_data)
     n = narrow.phases[0].win[0]
-    w = wide.phases[0].win[0]
+    # the broadened phase lists the lines its tails carry in as well (#2531)
+    at = {tuple(h): k for k, h in enumerate(wide.phases[0].reflections.hkl.tolist())}
+    w = wide.phases[0].win[0][
+        [at[tuple(h)] for h in narrow.phases[0].reflections.hkl.tolist()]]
     assert np.all((w[:, 1] - w[:, 0]) >= (n[:, 1] - n[:, 0]))
     assert (w[:, 1] - w[:, 0]).sum() > 1.2 * (n[:, 1] - n[:, 0]).sum()
 

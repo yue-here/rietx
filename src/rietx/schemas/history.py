@@ -51,7 +51,7 @@ from .plan import (
 )
 from .plan import StageSpec as _StageSpec
 from .plan import TieAxialRatios as _TieAxialRatios
-from .results import Statistics
+from .results import SolvedLines, Statistics
 from .structure import Structure
 
 #: What produced a node.  **Every member is committed by some verb** — a
@@ -561,7 +561,17 @@ class RecordedModeAndPlan(Base):
 
 
 class RefinementState(Base):
-    """Everything needed to reconstruct a refinement exactly."""
+    """Everything needed to reconstruct a refinement exactly.
+
+    Attributes
+    ----------
+    solved_lines
+        On a time-of-flight bank, the lines past the margin of its data that the
+        fit behind these values was solved with. ``None`` on an angle scan, in a
+        state written before the field, and where a width, a cell, the space
+        group or the calibration changed since the fit: the list is then made
+        from the widths.
+    """
 
     structure: Structure
     instrument: Instrument
@@ -588,6 +598,7 @@ class RefinementState(Base):
     # ``None`` outside a project, and on a step from before the field.
     settings: RecordedModeAndPlan | None = None
     reflections: list[ReflectionState] = Field(default_factory=list)
+    solved_lines: SolvedLines | None = None
     # User constraints (WP-1070), path → the affine dependence declared for it.
     # Carried for the same reason as ``free_paths``: a tie is not a property of
     # the models — ``ParameterTable`` derives the *symmetry* ties from the space
